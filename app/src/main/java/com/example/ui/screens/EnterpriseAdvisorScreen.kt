@@ -483,10 +483,18 @@ fun EnterpriseAdvisorScreen(
                 .background(screenBg)
         ) {
 
-            // --- MINIMALIST CLEAN TOP BAR WITH ANIMATED STATE TRANSITIONS ---
+            // --- SOLID OPAQUE TOP BAR (Zero underlying text bleed-through) ---
+            val topBarBg = if (isDark) com.example.ui.theme.SolidTopBarDark else com.example.ui.theme.SolidTopBarLight
+            val topBarBorder = if (isDark) com.example.ui.theme.SolidTopBarBorderDark else com.example.ui.theme.SolidTopBarBorderLight
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(topBarBg)
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(topBarBg)
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                     )
@@ -497,57 +505,67 @@ fun EnterpriseAdvisorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Left: Rabbit AI | By Mahmoud (| Owner)
+                // Left: ZynxOS 3 | By Mahmoud (| Owner) — zero box behind By Mahmoud
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f, fill = false)
+                        .background(Color.Transparent)
                         .animateContentSize()
                 ) {
                     RabbitBrandLogo(
                         size = 24.dp,
-                        framed = true
+                        framed = false,
+                        animateGlow = false
                     )
 
                     Spacer(modifier = Modifier.width(6.dp))
 
-                    Text(
-                        text = "Rabbit AI",
-                        color = textPrimaryColor,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.2.sp,
-                        maxLines = 1
-                    )
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Rabbit AI",
+                                color = textPrimaryColor,
+                                fontFamily = com.example.ui.theme.OrbitronFontFamily,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.4.sp,
+                                maxLines = 1
+                            )
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
 
-                    val topBadgeUserText = remember(googleAccount) {
-                        val cleanName = googleAccount.displayName.trim()
-                        if (googleAccount.isSignedIn && cleanName.isNotBlank() && !cleanName.equals("Guest", ignoreCase = true)) {
-                            "| $cleanName"
-                        } else {
-                            "| User"
+                            val topBadgeLabels = remember(googleAccount) {
+                                com.example.ui.components.buildHeaderSignatureLabels(googleAccount)
+                            }
+
+                            com.example.ui.components.ByMahmoudCompactLiveBadge(
+                                text = "| By Mahmoud",
+                                cycleLabels = topBadgeLabels,
+                                cycleIntervalMs = 3200L,
+                                isDark = isDark,
+                                fontSize = 11.sp,
+                                showSparkle = false,
+                                useTestTag = true,
+                                onFiveTaps = { viewModel.openOwnerPinStudioModal() }
+                            )
                         }
+                        Text(
+                            text = if (isArabic) "صُنع لـ Rabbit Mobility" else "Made for Rabbit Mobility",
+                            color = textSecondaryColor,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
                     }
-
-                    com.example.ui.components.ByMahmoudCompactLiveBadge(
-                        text = "| By Mahmoud",
-                        alternateText = topBadgeUserText,
-                        cycleIntervalMs = 3200L,
-                        isDark = isDark,
-                        fontSize = 11.sp,
-                        showSparkle = false,
-                        useTestTag = true
-                    )
-
-
                 }
 
                 // Right: | Stats | Language | The three lines
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.animateContentSize()
+                    modifier = Modifier
+                        .background(Color.Transparent)
+                        .animateContentSize()
                 ) {
                     // Analytics Metrics Shortcut
                     IconButton(
@@ -558,6 +576,7 @@ fun EnterpriseAdvisorScreen(
                         modifier = Modifier
                             .size(28.dp)
                             .springTouchBounce(pressedScale = 0.85f)
+                            .background(Color.Transparent)
                             .testTag("top_bar_analytics_button")
                     ) {
                         Icon(
@@ -628,6 +647,8 @@ fun EnterpriseAdvisorScreen(
                     }
                 }
             }
+            HorizontalDivider(color = topBarBorder, thickness = 1.dp)
+            }
 
 
             // --- MAIN VIEWPORT ---
@@ -664,8 +685,9 @@ fun EnterpriseAdvisorScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // 2. V3.0 Neural Turbo Status Pill (100% Free)
+                            // 2. ZynxOS 3 Neural Turbo Status Pill (Tap -> Rabbit Mobility AI Pro)
                             FluidStaggeredEntrance(delayMillis = 45) {
+                                val billingState by viewModel.billingState.collectAsState()
                                 val statusShimmer = rememberFluidShimmerBrush(
                                     colors = listOf(
                                         Color(0x1F00F0FF),
@@ -678,7 +700,11 @@ fun EnterpriseAdvisorScreen(
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(statusShimmer)
                                         .border(1.dp, Color(0x6600F0FF), RoundedCornerShape(14.dp))
-                                        .padding(horizontal = 12.dp, vertical = 4.5.dp)
+                                        .clickable {
+                                            haptics.click()
+                                            viewModel.setTab(com.example.ui.RabbitNavTab.PRO_SUBSCRIPTION)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
                                         .testTag("home_v30_status_pill")
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -686,11 +712,15 @@ fun EnterpriseAdvisorScreen(
                                             modifier = Modifier
                                                 .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF10D876))
+                                                .background(if (billingState.isProEffective) Color(0xFFFBBF24) else Color(0xFF10D876))
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isArabic) "v3.0 • سرعة 50%+ أسرع" else "v3.0 • 50%+ Neural Turbo",
+                                            text = if (billingState.isProEffective) {
+                                                if (isArabic) "Rabbit AI • Pro مُفعل" else "Rabbit AI • AI Pro Active"
+                                            } else {
+                                                if (isArabic) "Rabbit AI • Neural Turbo" else "Rabbit AI • Neural Turbo"
+                                            },
                                             color = Color(0xFF00F0FF),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
@@ -708,7 +738,7 @@ fun EnterpriseAdvisorScreen(
                                     val userGreeting = if (googleAccount.isSignedIn && googleAccount.displayName.isNotBlank() && !googleAccount.displayName.equals("Guest", ignoreCase = true)) {
                                         if (isArabic) "أهلاً بك، ${googleAccount.displayName.trim()} 👋" else "Welcome, ${googleAccount.displayName.trim()} 👋"
                                     } else {
-                                        if (isArabic) "أهلاً بيك في رابيت AI" else "Welcome to Rabbit AI"
+                                        if (isArabic) "أهلاً بيك في Rabbit AI" else "Welcome to Rabbit AI"
                                     }
 
                                     Text(
@@ -831,7 +861,7 @@ fun EnterpriseAdvisorScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
-                                                    text = if (isArabic) "• بث سريع V3.0" else "• V3.0 Turbo Stream",
+                                                    text = if (isArabic) "• بث سريع Rabbit AI" else "• Rabbit AI Turbo Stream",
                                                     color = Color(0xFF00F0FF),
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold
@@ -1551,18 +1581,18 @@ fun ExpandableStylishAskBar(
                         }
                     }
 
-                    // Compact Glassmorphic Ovular Expanded Input Bar (Fits strictly within screen bounds)
+                    // Clean Siri/Bixby-style Frosted Ovular Input Capsule (Fits strictly within screen bounds)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(containerCornerRadius))
+                            .clip(RoundedCornerShape(26.dp))
                             .background(glassBackgroundBrush)
                             .border(
                                 width = pillBorderWidth,
                                 brush = dynamicBorderBrush,
-                                shape = RoundedCornerShape(containerCornerRadius)
+                                shape = RoundedCornerShape(26.dp)
                             )
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                             .testTag("gemini_bottom_ask_bar")
                     ) {
                         Row(
@@ -1570,9 +1600,9 @@ fun ExpandableStylishAskBar(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RabbitBrandLogo(
-                                size = 20.dp,
-                                framed = true,
-                                animateGlow = isLoading
+                                size = 22.dp,
+                                framed = false,
+                                animateGlow = isLoading || isVoiceRecording
                             )
 
                             Spacer(modifier = Modifier.width(10.dp))
@@ -1582,8 +1612,8 @@ fun ExpandableStylishAskBar(
                                 onValueChange = onTextChange,
                                 textStyle = TextStyle(
                                     color = if (isDark) TextPrimary else LightTextPrimary,
-                                    fontSize = 13.sp,
-                                    lineHeight = 17.sp
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp
                                 ),
                                 cursorBrush = SolidColor(Color(0xFF00F0FF)),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -1595,8 +1625,8 @@ fun ExpandableStylishAskBar(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 28.dp)
-                                            .padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                                            .heightIn(min = 30.dp)
+                                            .padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
                                         if (textInput.isEmpty()) {
@@ -1608,7 +1638,7 @@ fun ExpandableStylishAskBar(
                                                 },
                                                 color = if (isImageGenMode) Color(0xFFF472B6).copy(alpha = 0.85f)
                                                 else if (isDark) TextMuted else LightTextMuted,
-                                                fontSize = 12.5.sp,
+                                                fontSize = 13.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )

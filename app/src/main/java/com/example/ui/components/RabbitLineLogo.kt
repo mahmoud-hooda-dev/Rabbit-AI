@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.rabbitmobility.rabbitai.R
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -35,7 +36,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.R
 
 /**
  * Contour 1: Ear apex descending cleanly along outer ear to rounded snout, chin curve,

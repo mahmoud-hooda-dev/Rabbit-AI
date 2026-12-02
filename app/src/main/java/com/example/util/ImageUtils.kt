@@ -150,22 +150,47 @@ object ImageUtils {
                 }
             }
             val resolver = context.contentResolver
-            val imageUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return@withContext Result.failure(IllegalStateException("Unable to create gallery entry"))
+            val insertedUri = try {
+                resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            } catch (_: SecurityException) {
+                null
+            }
 
-            resolver.openOutputStream(imageUri)?.use { out ->
+            if (insertedUri != null) {
+                resolver.openOutputStream(insertedUri)?.use { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                        throw IllegalStateException("Failed to encode PNG bitmap")
+                    }
+                } ?: return@withContext Result.failure(IllegalStateException("Unable to open gallery stream"))
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val clearPending = ContentValues().apply {
+                        put(MediaStore.Images.Media.IS_PENDING, 0)
+                    }
+                    resolver.update(insertedUri, clearPending, null, null)
+                }
+                return@withContext Result.success(insertedUri)
+            }
+
+            // Fallback on Android 8.0-9.0 (API 26-28) without requesting legacy WRITE_EXTERNAL_STORAGE
+            val fallbackDir = File(
+                context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
+                "RabbitAI"
+            ).apply {
+                if (!exists()) mkdirs()
+            }
+            val fallbackFile = File(fallbackDir, fileName)
+            FileOutputStream(fallbackFile).use { out ->
                 if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                     throw IllegalStateException("Failed to encode PNG bitmap")
                 }
-            } ?: return@withContext Result.failure(IllegalStateException("Unable to open gallery stream"))
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val clearPending = ContentValues().apply {
-                    put(MediaStore.Images.Media.IS_PENDING, 0)
-                }
-                resolver.update(imageUri, clearPending, null, null)
             }
-            Result.success(imageUri)
+            val fallbackUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                fallbackFile
+            )
+            Result.success(fallbackUri)
         } catch (e: Exception) {
             Log.e(TAG, "Failed saving bitmap to gallery", e)
             Result.failure(e)

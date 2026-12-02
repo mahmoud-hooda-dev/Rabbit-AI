@@ -18,6 +18,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.ui.GoogleUserAccount
+import com.example.ui.theme.OrbitronFontFamily
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +58,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.sin
 
 private val GOOGLE_AI_AD_SPECTRUM = listOf(
@@ -80,10 +85,15 @@ fun ByMahmoudHeroSpotlight(
     isDark: Boolean = true,
     fontSize: TextUnit = 20.sp,
     compactMode: Boolean = false,
+    badgeText: String = "ZynxOS | By Mahmoud",
+    onFiveTaps: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "ByMahmoudHeroLights")
     val twoPi = (2.0 * PI).toFloat()
+
+    var tapCount by remember { mutableIntStateOf(0) }
+    var lastTapMs by remember { mutableLongStateOf(0L) }
 
     val orbitAngle by infinite.animateFloat(
         initialValue = 0f,
@@ -135,8 +145,28 @@ fun ByMahmoudHeroSpotlight(
     val hPad = if (compactMode) 12.dp else 18.dp
     val vPad = if (compactMode) 6.dp else 10.dp
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val tapModifier = if (onFiveTaps != null) {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            val now = System.currentTimeMillis()
+            tapCount = if (now - lastTapMs <= 2500L) tapCount + 1 else 1
+            lastTapMs = now
+            if (tapCount >= 5) {
+                tapCount = 0
+                onFiveTaps()
+            }
+        }
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
+            .background(Color.Transparent)
+            .then(tapModifier)
             .graphicsLayer {
                 alpha = clampedReveal
                 val s = 0.75f + (0.25f * clampedReveal)
@@ -147,90 +177,21 @@ fun ByMahmoudHeroSpotlight(
             .padding(horizontal = hPad, vertical = vPad),
         contentAlignment = Alignment.Center
     ) {
-        // Soft frameless volumetric aurora lights & orbiting 4-point sparkles (no rectangles)
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2f
-            val cy = h / 2f
-
-            val flares = listOf(
-                Triple(Color(0xFF4285F4), Offset(cx - w * 0.25f + cos(orbitAngle) * w * 0.16f, cy + sin(orbitAngle * 1.3f) * h * 0.30f), w * 0.52f),
-                Triple(Color(0xFF00F0FF), Offset(cx + cos(orbitAngle + 1.8f) * w * 0.22f, cy - sin(orbitAngle) * h * 0.28f), w * 0.46f),
-                Triple(Color(0xFFFF4D8D), Offset(cx + w * 0.20f + sin(orbitAngle * 1.1f) * w * 0.18f, cy + cos(orbitAngle + 0.8f) * h * 0.32f), w * 0.46f),
-                Triple(Color(0xFFFBBC05), Offset(cx + sin(orbitAngle + 3.2f) * w * 0.20f, cy + cos(orbitAngle * 1.4f) * h * 0.24f), w * 0.40f),
-                Triple(Color(0xFF10D876), Offset(cx - w * 0.12f + cos(orbitAngle + 4.4f) * w * 0.18f, cy - sin(orbitAngle * 1.2f) * h * 0.24f), w * 0.42f)
-            )
-            flares.forEach { (col, pos, radius) ->
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            col.copy(alpha = (if (isDark) 0.40f else 0.26f) * pulseGlow),
-                            col.copy(alpha = (if (isDark) 0.12f else 0.08f) * pulseGlow),
-                            Color.Transparent
-                        ),
-                        center = pos,
-                        radius = radius
-                    ),
-                    radius = radius,
-                    center = pos
-                )
-            }
-
-            // Twinkling 4-point AI sparkles floating around the text
-            val sparkleSpecs = listOf(
-                Triple(orbitAngle, Color(0xFF00F0FF), if (compactMode) 4.dp.toPx() else 5.5.dp.toPx()),
-                Triple(orbitAngle + 2.1f, Color(0xFFFBBC05), if (compactMode) 3.5.dp.toPx() else 4.8.dp.toPx()),
-                Triple(orbitAngle + 4.2f, Color(0xFFFF4D8D), if (compactMode) 3.8.dp.toPx() else 5.2.dp.toPx())
-            )
-            sparkleSpecs.forEachIndexed { idx, (ang, sparkCol, baseStarR) ->
-                val sx = cx + cos(ang) * (w * 0.50f)
-                val sy = cy + sin(ang * (1.2f + idx * 0.15f)) * (h * 0.52f)
-                val twinkle = 0.65f + 0.45f * sin(orbitAngle * 2f + idx * 1.4f)
-                val starR = baseStarR * twinkle
-                val starPath = createRoundedFourPointStarPath(
-                    centerX = sx,
-                    centerY = sy,
-                    outerRadius = starR,
-                    waistFactor = 0.22f,
-                    verticalStretch = 1.15f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(sparkCol.copy(alpha = 0.6f), Color.Transparent),
-                        center = Offset(sx, sy),
-                        radius = starR * 2.1f
-                    ),
-                    radius = starR * 2.1f,
-                    center = Offset(sx, sy)
-                )
-                rotate(degrees = starSpinDeg * (if (idx % 2 == 0) 0.5f else -0.5f), pivot = Offset(sx, sy)) {
-                    drawPath(path = starPath, color = sparkCol, style = Fill)
-                    drawCircle(color = Color.White.copy(alpha = 0.9f), radius = starR * 0.26f, center = Offset(sx, sy))
-                }
-            }
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.background(Color.Transparent),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Row(
+                modifier = Modifier.background(Color.Transparent),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                // Twinkling colorful 4-point AI star
+                // Crisp twinkling 4-point AI star on transparent background (no glow blob)
                 val emblemSize = if (compactMode) 14.dp else 18.dp
-                Canvas(modifier = Modifier.size(emblemSize)) {
+                Canvas(modifier = Modifier.size(emblemSize).background(Color.Transparent)) {
                     val c = Offset(size.width / 2f, size.height / 2f)
                     val r = size.minDimension * 0.48f
                     val scalePulse = 0.88f + 0.16f * sin(orbitAngle * 2f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x8800F0FF), Color(0x44EC4899), Color.Transparent),
-                            center = c,
-                            radius = r * 1.7f
-                        ),
-                        radius = r * 1.7f,
-                        center = c
-                    )
                     rotate(degrees = starSpinDeg * 0.45f, pivot = c) {
                         val starPath = createRoundedFourPointStarPath(
                             centerX = c.x,
@@ -258,16 +219,17 @@ fun ByMahmoudHeroSpotlight(
                 Spacer(modifier = Modifier.width(if (compactMode) 6.dp else 8.dp))
 
                 Text(
-                    text = "| By Mahmoud",
+                    text = badgeText,
                     style = TextStyle(
                         brush = Brush.linearGradient(
                             colors = GOOGLE_AI_AD_SPECTRUM,
                             start = Offset(textColorShift, 0f),
                             end = Offset(textColorShift + 260f, 36f)
                         ),
+                        fontFamily = OrbitronFontFamily,
                         fontSize = fontSize,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 0.45.sp
+                        letterSpacing = 0.55.sp
                     ),
                     maxLines = 1
                 )
@@ -351,41 +313,68 @@ private val TOP_BAR_AI_GRADIENT = listOf(
     Color(0xFF00F0FF)  // Seamless Cyan loop
 )
 
+fun buildHeaderSignatureLabels(googleAccount: GoogleUserAccount): List<String> {
+    val cleanName = googleAccount.displayName.trim()
+    val userLabel = if (googleAccount.isSignedIn && cleanName.isNotBlank() && !cleanName.equals("Guest", ignoreCase = true)) {
+        "| $cleanName"
+    } else {
+        "| User"
+    }
+    return if (googleAccount.isOwner) {
+        listOf("| By Mahmoud", userLabel, "| Owner")
+    } else {
+        listOf("| By Mahmoud", userLabel)
+    }
+}
+
 /**
  * Pure transparent compact signature for top headers & mastheads:
  * - Zero background pill, box, or ambient glow blob behind the text
  * - Vibrant multi-color AI gradient (cyan, blue, purple, pink) applied directly to the text font
+ * - Supports 2-label alternation ("| By Mahmoud" <-> "| User") or 3-section Owner cycling
+ *   ("| By Mahmoud" -> "| <User Name>" -> "| Owner")
  */
 @Composable
 fun ByMahmoudCompactLiveBadge(
     text: String = "By Mahmoud",
     alternateText: String? = null,
+    cycleLabels: List<String> = emptyList(),
     cycleIntervalMs: Long = 3200L,
     isDark: Boolean = true,
     fontSize: TextUnit = 11.sp,
     showSparkle: Boolean = false,
     useTestTag: Boolean = false,
+    onFiveTaps: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "ByMahmoudCompactLights")
 
-    var showPrimary by remember(text, alternateText) {
-        mutableStateOf(true)
+    var tapCount by remember { mutableIntStateOf(0) }
+    var lastTapMs by remember { mutableLongStateOf(0L) }
+
+    val resolvedLabels = remember(text, alternateText, cycleLabels) {
+        when {
+            cycleLabels.isNotEmpty() -> cycleLabels.filter { it.isNotBlank() }.distinct()
+            !alternateText.isNullOrBlank() && alternateText != text -> listOf(text, alternateText)
+            else -> listOf(text)
+        }.ifEmpty { listOf(text) }
     }
 
-    LaunchedEffect(text, alternateText, cycleIntervalMs) {
-        if (!alternateText.isNullOrBlank() && alternateText != text) {
-            showPrimary = true
+    var activeIndex by remember(resolvedLabels) {
+        mutableIntStateOf(0)
+    }
+
+    LaunchedEffect(resolvedLabels, cycleIntervalMs) {
+        activeIndex = 0
+        if (resolvedLabels.size > 1) {
             while (true) {
                 delay(cycleIntervalMs.coerceIn(2000L, 5000L))
-                showPrimary = !showPrimary
+                activeIndex = (activeIndex + 1) % resolvedLabels.size
             }
-        } else {
-            showPrimary = true
         }
     }
 
-    val displayedText = if (showPrimary || alternateText.isNullOrBlank()) text else alternateText
+    val displayedText = resolvedLabels[activeIndex.coerceIn(0, resolvedLabels.lastIndex)]
 
     val lightShift by infinite.animateFloat(
         initialValue = -80f,
@@ -406,8 +395,28 @@ fun ByMahmoudCompactLiveBadge(
         label = "CompactStarSpin"
     )
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val tapModifier = if (onFiveTaps != null) {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            val now = System.currentTimeMillis()
+            tapCount = if (now - lastTapMs <= 2500L) tapCount + 1 else 1
+            lastTapMs = now
+            if (tapCount >= 5) {
+                tapCount = 0
+                onFiveTaps()
+            }
+        }
+    } else {
+        Modifier
+    }
+
     Row(
         modifier = modifier
+            .background(Color.Transparent)
+            .then(tapModifier)
             .springTouchBounce(pressedScale = 0.94f)
             .padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,

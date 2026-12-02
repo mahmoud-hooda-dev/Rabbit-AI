@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.rabbitmobility.rabbitai.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -99,20 +100,26 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
 import com.example.ui.RabbitViewModel
 import com.example.ui.components.ByMahmoudCompactLiveBadge
 import com.example.ui.components.ByMahmoudHeroSpotlight
 import com.example.ui.components.RabbitBrandLogo
 import com.example.ui.components.RabbitLineDrawingLogo
 import com.example.ui.components.springTouchBounce
+import com.example.ui.theme.ColorOs17LiquidWaveBackground
+import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.util.rememberLiquidHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -125,10 +132,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * V3.0 Kinetic Editorial Prism Showcase (100% Redesigned Entrance & Feature Tour):
- * - Architectural grid + flowing aurora ribbon Canvas backdrop (theme-adaptive Obsidian Prism / Alabaster Silk).
+ * Rabbit AI ColorOS 17 Liquid-Glass Showcase (6 Interactive Cards):
+ * - Deep dark-navy backdrop accented by glowing cyan, electric-blue, and violet liquid wave ribbons.
  * - Multi-stage kinetic prism shockwave + continuous-stroke Rabbit line reveal + 3D perspective card pager.
- * - Distinct asymmetric editorial slides (01..06) with interactive live micro-widgets and zero overflow.
+ * - Distinct asymmetric editorial slides (01..06) highlighting Side-Button Wake-Up, Neural Turbo, and News/Pro ecosystem.
  */
 @Composable
 fun Version21IntroScreen(
@@ -141,40 +148,40 @@ fun Version21IntroScreen(
     val currentSlideIndex by viewModel.introSlideIndex.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
-    // Palette Tokens (Bioluminescent Emerald + Prism Cyan + Solar Amber + Rose)
+    // ColorOS 17 Liquid-Glass Navy Palette Tokens (Cyan + Electric Blue + Violet)
     val palette = remember(isDarkTheme) {
         if (isDarkTheme) {
             PrismPalette(
-                bgPrimary = Color(0xFF060911),
-                bgSecondary = Color(0xFF0C1220),
-                surfaceCard = Color(0xCC0F172A),
-                surfaceElevated = Color(0xE6131C31),
-                borderSubtle = Color(0x2E38BDF8),
+                bgPrimary = Color(0xFF040814),
+                bgSecondary = Color(0xFF070E22),
+                surfaceCard = Color(0xD60B152C),
+                surfaceElevated = Color(0xEC101D3A),
+                borderSubtle = Color(0x3800F0FF),
                 textPrimary = Color(0xFFF8FAFC),
                 textSecondary = Color(0xFF94A3B8),
-                watermark = Color(0x0D38BDF8),
-                gridLine = Color(0x1238BDF8),
-                accentEmerald = Color(0xFF10D876),
-                accentCyan = Color(0xFF00F0FF),
-                accentAmber = Color(0xFFFBBF24),
-                accentRose = Color(0xFFFB7185),
+                watermark = Color(0x1000F0FF),
+                gridLine = Color(0x123B82F6),
+                accentEmerald = Color(0xFF00F0FF),
+                accentCyan = Color(0xFF3B82F6),
+                accentAmber = Color(0xFF8B5CF6),
+                accentRose = Color(0xFFEC4899),
                 accentIndigo = Color(0xFF6366F1)
             )
         } else {
             PrismPalette(
-                bgPrimary = Color(0xFFF4F7FC),
-                bgSecondary = Color(0xFFE8EFF9),
-                surfaceCard = Color(0xEBFFFFFF),
+                bgPrimary = Color(0xFFF3F8FF),
+                bgSecondary = Color(0xFFE6F0FF),
+                surfaceCard = Color(0xF0FFFFFF),
                 surfaceElevated = Color(0xFFF8FAFF),
-                borderSubtle = Color(0x330284C7),
+                borderSubtle = Color(0x3D2563EB),
                 textPrimary = Color(0xFF0F172A),
                 textSecondary = Color(0xFF475569),
-                watermark = Color(0x100284C7),
+                watermark = Color(0x102563EB),
                 gridLine = Color(0x140F172A),
-                accentEmerald = Color(0xFF059669),
-                accentCyan = Color(0xFF0284C7),
-                accentAmber = Color(0xFFD97706),
-                accentRose = Color(0xFFE11D48),
+                accentEmerald = Color(0xFF0284C7),
+                accentCyan = Color(0xFF2563EB),
+                accentAmber = Color(0xFF7C3AED),
+                accentRose = Color(0xFFDB2777),
                 accentIndigo = Color(0xFF4F46E5)
             )
         }
@@ -333,7 +340,20 @@ fun Version21IntroScreen(
     ) {
         val density = LocalDensity.current
 
-        // --- ARCHITECTURAL GRID & FLOWING AURORA RIBBON CANVAS ---
+        // --- COLOROS 17 LIQUID-GLASS WAVE RIBBONS & ARCHITECTURAL GRID BACKDROP ---
+        ColorOs17LiquidWaveBackground(
+            isDark = isDarkTheme,
+            intensity = 1.0f,
+            modifier = Modifier.fillMaxSize()
+        )
+        Image(
+            painter = painterResource(id = R.drawable.img_zynxos3_liquid_banner),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (isDarkTheme) 0.14f else 0.08f)
+        )
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -546,11 +566,12 @@ fun Version21IntroScreen(
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = if (isArabic) "الإصدار V3.0 • تصميم جديد كلياً" else "V3.0 • KINETIC EDITION",
+                                text = if (isArabic) "RABBIT AI • تصميم ColorOS 17" else "RABBIT AI • LIQUID GLASS EDITION",
                                 color = palette.accentEmerald,
-                                fontSize = 11.5.sp,
+                                fontFamily = OrbitronFontFamily,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.6.sp
+                                letterSpacing = 1.5.sp
                             )
                         }
 
@@ -559,9 +580,10 @@ fun Version21IntroScreen(
                         Text(
                             text = "Rabbit AI",
                             color = palette.textPrimary,
-                            fontSize = 33.sp,
+                            fontFamily = OrbitronFontFamily,
+                            fontSize = 34.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = (-0.5).sp
+                            letterSpacing = 0.8.sp
                         )
 
                         if (authorRevealProgress.value > 0.02f) {
@@ -571,15 +593,17 @@ fun Version21IntroScreen(
                                 underlineProgress = authorUnderlineProgress.value,
                                 isDark = isDarkTheme,
                                 fontSize = 19.sp,
-                                compactMode = false
+                                compactMode = false,
+                                badgeText = "By Mahmoud"
                             )
                         }
 
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = if (isArabic) "أسرع 50%+ • إضاءة حواف حية • كل المزايا مجاناً" else "50%+ Speed • Living Edge Aurora • Free Full Access",
+                            text = if (isArabic) "أسرع 50%+ • إضاءة حواف حية • نماذج Gemini 4" else "50%+ Speed • Living Edge Aurora • Gemini 4 AI",
                             color = palette.textSecondary,
+                            fontFamily = SpaceGroteskFontFamily,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center
@@ -665,26 +689,27 @@ fun Version21IntroScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "RABBIT AI V3.0",
+                                        text = "RABBIT AI",
                                         color = palette.textPrimary,
+                                        fontFamily = OrbitronFontFamily,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.7.sp
+                                        letterSpacing = 0.8.sp
                                     )
                                     ByMahmoudCompactLiveBadge(
                                         text = "| By Mahmoud",
                                         isDark = isDarkTheme,
                                         fontSize = 10.sp,
-                                        showSparkle = true
+                                        showSparkle = false
                                     )
                                 }
                                 Text(
-                                    text = if (isArabic) "عرض المزايا الجديدة • 0${currentSlideIndex + 1}/06"
-                                    else "WHAT'S NEW • 0${currentSlideIndex + 1} / 06",
+                                    text = if (isArabic) "صُنع لـ Rabbit Mobility • 0${currentSlideIndex + 1}/06"
+                                    else "MADE FOR RABBIT MOBILITY • 0${currentSlideIndex + 1}/06",
                                     color = palette.accentEmerald,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp
+                                    letterSpacing = 0.7.sp
                                 )
                             }
                         }
@@ -907,9 +932,10 @@ fun Version21IntroScreen(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = "V3.0",
+                                    text = "RABBIT AI",
                                     color = palette.accentEmerald,
-                                    fontSize = 11.5.sp,
+                                    fontFamily = OrbitronFontFamily,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     letterSpacing = 0.8.sp,
                                     maxLines = 1
@@ -941,7 +967,7 @@ fun Version21IntroScreen(
                             ) {
                                 Text(
                                     text = if (currentSlideIndex == 5) {
-                                        if (isArabic) "ابدأ الآن" else "Enter V3.0"
+                                        if (isArabic) "ادخل Rabbit AI" else "Enter Rabbit AI"
                                     } else {
                                         if (isArabic) "التالي" else "Next"
                                     },
@@ -1014,16 +1040,17 @@ private fun PrismSlide1Hero(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         PrismTagPill(
-                            text = if (isArabic) "إصدار جديد بالكامل" else "MAJOR V3.0 REDESIGN",
+                            text = if (isArabic) "إطلاق RABBIT AI الرئيسي" else "RABBIT AI • FLAGSHIP LAUNCH",
                             accent = palette.accentEmerald
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (isArabic) "مرحباً بك في\nRabbit AI V3.0" else "Meet Rabbit AI\nVersion 3.0",
+                            text = if (isArabic) "مرحباً بك في\nRabbit AI" else "Meet Rabbit AI\nLiquid Glass",
                             color = palette.textPrimary,
-                            fontSize = 27.sp,
+                            fontFamily = OrbitronFontFamily,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Black,
-                            lineHeight = 31.sp
+                            lineHeight = 30.sp
                         )
                     }
 
@@ -1137,9 +1164,9 @@ private fun PrismSlide1Hero(
                         )
                         Text(
                             text = if (isArabic)
-                                "اسحب البطاقة أو اضغط «التالي» لاستعراض كل ميزة بالمحاكاة الحية"
+                                "صُنع لـ Rabbit Mobility • By Mahmoud — اسحب البطاقة أو اضغط «التالي» لاستكشاف Rabbit AI"
                             else
-                                "Swipe cards or tap Next to interact with live V3.0 previews",
+                                "Made for Rabbit Mobility • By Mahmoud — Swipe or tap Next to explore Rabbit AI",
                             color = palette.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1214,22 +1241,22 @@ private fun PrismSlide2VoiceAndAurora(
             StaggeredSlideItem(isActive = isActive, delayMillis = 30) {
                 Column {
                     PrismTagPill(
-                        text = if (isArabic) "إدخال صوتي مباشر • إضاءة حواف حية" else "VOICE MIC • LIVING EDGE AURORA",
+                        text = if (isArabic) "الاستيقاظ بالزر الجانبي • إضاءة حواف حية" else "SIDE-BUTTON WAKE-UP • EDGE AURORA",
                         accent = palette.accentCyan
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (isArabic) "تحدث بضغطة واحدة وإضاءة حواف غامرة" else "Tap-to-Talk Voice & Edge Aurora",
+                        text = if (isArabic) "التحكم الصوتي والزر الجانبي وإضاءة الحواف" else "Side-Button Wake-Up & Edge Aurora",
                         color = palette.textPrimary,
-                        fontSize = 21.sp,
+                        fontSize = 20.5.sp,
                         fontWeight = FontWeight.Black
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (isArabic)
-                            "أمْلِ سؤالك مباشرة عبر زر الميكروفون في شريط البحث مع إضاءة حواف طبيعية تندمج بسلاسة على أطراف الشاشة."
+                            "اضغط على الميكروفون أو اضغط مطولاً على الزر الجانبي لإطلاق Rabbit AI مع إضاءة حواف تتفاعل مع صوتك."
                         else
-                            "Dictate cleanly on-demand from the search bar mic while living aurora light washes organically across the display edges.",
+                            "Tap the mic or long-press your side button to summon Rabbit AI with voice-reactive edge aurora light.",
                         color = palette.textSecondary,
                         fontSize = 12.sp,
                         lineHeight = 17.sp
@@ -1444,7 +1471,7 @@ private fun PrismSlide3SpeedTurbo(
             StaggeredSlideItem(isActive = isActive, delayMillis = 30) {
                 Column {
                     PrismTagPill(
-                        text = if (isArabic) "أداء V3.0 التوربيني" else "50%+ SPEED • 20%+ STREAM TURBO",
+                        text = if (isArabic) "أداء Rabbit AI التوربيني" else "50%+ SPEED • RABBIT AI TURBO",
                         accent = palette.accentAmber
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1487,9 +1514,9 @@ private fun PrismSlide3SpeedTurbo(
                         )
                     }
 
-                    // Lane 1: V3.0 Turbo
+                    // Lane 1: Rabbit AI Turbo
                     SpeedRaceBar(
-                        label = "Rabbit V3.0 Turbo",
+                        label = "Rabbit AI Turbo",
                         progress = v3Race.value,
                         gradient = Brush.horizontalGradient(
                             listOf(palette.accentEmerald, palette.accentCyan)
@@ -1577,12 +1604,12 @@ private fun PrismSlide4FreeArtAndHome(
             StaggeredSlideItem(isActive = isActive, delayMillis = 30) {
                 Column {
                     PrismTagPill(
-                        text = if (isArabic) "مجاني للجميع • شاشات وبحث V3.0" else "100% FREE • MODULAR HOME • GLASS BAR",
+                        text = if (isArabic) "الذكاء الاحترافي • شاشات وبحث Rabbit AI" else "GEMINI 4 PRO • MODULAR HOME • GLASS BAR",
                         accent = palette.accentRose
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (isArabic) "استوديو الفن الذكي والشاشة الرئيسية" else "Free AI Studio & Modular Home",
+                        text = if (isArabic) "Rabbit Mobility AI Pro والشاشة الرئيسية" else "Gemini 4 Engine & Modular Home",
                         color = palette.textPrimary,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Black
@@ -1590,7 +1617,7 @@ private fun PrismSlide4FreeArtAndHome(
                 }
             }
 
-            // Free All-Access V3.0 Showcase Card
+            // Rabbit Mobility AI Pro + Free Starter Showcase Card
             StaggeredSlideItem(isActive = isActive, delayMillis = 90) {
                 Box(
                     modifier = Modifier
@@ -1623,7 +1650,7 @@ private fun PrismSlide4FreeArtAndHome(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isArabic) "وصول مفتوح بالكامل" else "ALL-ACCESS V3.0",
+                                text = if (isArabic) "منظومة RABBIT AI" else "RABBIT AI ECOSYSTEM",
                                 color = palette.accentEmerald,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1631,16 +1658,16 @@ private fun PrismSlide4FreeArtAndHome(
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = if (isArabic) "مجاني 100%" else "100% Free Forever",
+                                text = if (isArabic) "Rabbit Mobility AI Pro" else "Rabbit Mobility AI Pro",
                                 color = Color.White,
-                                fontSize = 20.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
                                 text = if (isArabic)
-                                    "توليد فني غير محدود • سرعة بث 50%+ • كل الأدوات مفتوحة"
+                                    "استمتع بالمجاني دائماً أو ارتقِ لفتح Gemini 4 Carbon و Hydrogen و Oxygen"
                                 else
-                                    "Unlimited AI Art • 50%+ Priority Stream • All Themes Open",
+                                    "Free Gemini Flash forever, or upgrade to unlock Gemini 4 Carbon, Hydrogen & Oxygen",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 11.sp
                             )
@@ -1653,7 +1680,7 @@ private fun PrismSlide4FreeArtAndHome(
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "FREE ✨",
+                                text = "PRO ✨",
                                 color = palette.accentEmerald,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold
@@ -1785,7 +1812,7 @@ private fun PrismSlide4FreeArtAndHome(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isArabic) "اسأل رابيت..." else "Ask Rabbit V3.0...",
+                            text = if (isArabic) "اسأل Rabbit AI..." else "Ask Rabbit AI...",
                             color = palette.textSecondary,
                             fontSize = 11.5.sp
                         )
@@ -1968,7 +1995,7 @@ private fun PrismSlide6SecurityAndLaunch(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (isArabic) "أمان واستقرار شامل V3.0" else "Hardened Privacy & Ready to Launch",
+                            text = if (isArabic) "أمان واستقرار شامل Rabbit AI" else "Hardened Privacy & Ready to Launch",
                             color = palette.textPrimary,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Black
@@ -2025,11 +2052,11 @@ private fun PrismSlide6SecurityAndLaunch(
                 EditorialRowTile(
                     icon = Icons.Default.Security,
                     tint = palette.accentEmerald,
-                    title = if (isArabic) "قائمة جانبية زنبركية وحدود مرنة" else "Spring Fluid Sidebar & Safe Bounds",
+                    title = if (isArabic) "قائمة جانبية صلبة وحدود مرنة" else "Solid Sidebar & Live Update Center",
                     desc = if (isArabic)
-                        "قائمة جانبية بحركة زنبركية ناعمة مع زر لإعادة تشغيل عرض V3.0 في أي وقت."
+                        "قائمة جانبية صلبة بدون تداخل نصوص مع زر لإعادة عرض Rabbit AI في أي وقت."
                     else
-                        "Spring-physics menu sidebar with instant search and a button to replay this V3.0 showcase anytime.",
+                        "Crisp solid menu sidebar, live News & Updates center, and replayable What's New in Rabbit AI.",
                     palette = palette
                 )
             }
@@ -2076,7 +2103,7 @@ private fun PrismSlide6SecurityAndLaunch(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = if (isArabic) "انطلق إلى Rabbit V3.0 🚀" else "Home 🚀",
+                                text = if (isArabic) "انطلق إلى Rabbit AI 🚀" else "Launch Rabbit AI 🚀",
                                 color = Color(0xFF04101A),
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Black,

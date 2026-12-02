@@ -168,25 +168,29 @@ fun rememberV30TypewriterText(
     }
 
     LaunchedEffect(fullText, animateOnMount, isStreaming) {
-        if (!animateOnMount && !isStreaming) {
+        if (!animateOnMount) {
             visibleCount = fullText.length
             return@LaunchedEffect
         }
         while (visibleCount < fullText.length) {
             val remaining = fullText.length - visibleCount
             val step = when {
-                remaining > 180 -> 14
-                remaining > 80 -> 8
-                remaining > 28 -> 5
-                else -> 3
+                remaining > 220 -> 24
+                remaining > 100 -> 14
+                remaining > 36 -> 8
+                else -> 4
             }
             visibleCount = (visibleCount + step).coerceAtMost(fullText.length)
-            delay(10L)
+            delay(8L)
         }
     }
 
-    val currentText = if (visibleCount >= fullText.length) fullText else fullText.take(visibleCount)
-    val isFinished = visibleCount >= fullText.length && !isStreaming
+    val currentText = if (!animateOnMount || visibleCount >= fullText.length) {
+        fullText
+    } else {
+        fullText.take(visibleCount)
+    }
+    val isFinished = currentText.length >= fullText.length && !isStreaming
     return currentText to isFinished
 }
 

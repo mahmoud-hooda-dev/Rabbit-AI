@@ -1,7 +1,13 @@
 package com.example.util
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +15,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,8 +25,10 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class VoiceRecognizerManager(context: Context) {
     private val appContext = context.applicationContext
+    private val audioManager = ContextCompat.getSystemService(appContext, AudioManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     private val _isListening = MutableStateFlow(false)
     val isListening: StateFlow<Boolean> = _isListening.asStateFlow()
@@ -39,10 +48,19 @@ class VoiceRecognizerManager(context: Context) {
 
     fun isOnDeviceRecognitionAvailable(): Boolean {
         return try {
-            SpeechRecognizer.isRecognitionAvailable(appContext)
+            SpeechRecognizer.isRecognitionAvailable(appContext) ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext))
         } catch (_: Exception) {
             false
         }
+    }
+
+    fun hasRecordAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            appContext,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
     }
 
     fun buildFallbackRecognizerIntent(isArabic: Boolean): Intent {
@@ -70,6 +88,16 @@ class VoiceRecognizerManager(context: Context) {
         _partialText.value = ""
 
         mainHandler.post {
+            if (!hasRecordAudioPermission()) {
+                _isListening.value = false
+                _rmsLevel.value = 0f
+                _errorMessage.value = if (isArabic) {
+                    "يرجى منح صلاحية الميكروفون"
+                } else {
+                    "Microphone permission required"
+                }
+                return@post
+            }
             if (!isOnDeviceRecognitionAvailable()) {
                 _isListening.value = false
                 if (onSystemFallbackRequired != null) {
@@ -84,6 +112,7 @@ class VoiceRecognizerManager(context: Context) {
                 return@post
             }
 
+            requestListeningAudioFocus()
             startRecognizerInternal()
         }
     }
@@ -96,6 +125,7 @@ class VoiceRecognizerManager(context: Context) {
             }
             _isListening.value = false
             _rmsLevel.value = 0f
+            abandonListeningAudioFocus()
         }
     }
 
@@ -157,7 +187,46 @@ class VoiceRecognizerManager(context: Context) {
             recognizer = null
             _isListening.value = false
             _rmsLevel.value = 0f
+            abandonListeningAudioFocus()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestListeningAudioFocus() {
+        val am = audioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                am.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_VOICE_CALL,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                )
+            }
+        } catch (_: Exception) {}
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonListeningAudioFocus() {
+        val am = audioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun createListener(): RecognitionListener = object : RecognitionListener {
@@ -171,7 +240,7 @@ class VoiceRecognizerManager(context: Context) {
         }
 
         override fun onRmsChanged(rmsdB: Float) {
-            val normalized = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.0f)
+            val normalized = ((rmsdB + 1.5f) / 10.5f).coerceIn(0.05f, 1.0f)
             _rmsLevel.value = normalized
         }
 
@@ -184,6 +253,7 @@ class VoiceRecognizerManager(context: Context) {
         override fun onError(error: Int) {
             _isListening.value = false
             _rmsLevel.value = 0f
+            abandonListeningAudioFocus()
             val msg = when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH ->
                     if (currentIsArabic) "لم يتم سماع كلام واضح، حاول مرة أخرى"
@@ -216,6 +286,7 @@ class VoiceRecognizerManager(context: Context) {
         override fun onResults(results: Bundle?) {
             _isListening.value = false
             _rmsLevel.value = 0f
+            abandonListeningAudioFocus()
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.map { it.trim() }
                 ?.filter { it.isNotBlank() }

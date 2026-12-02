@@ -31,3 +31,21 @@ val LightTextMuted = Color(0xFF64748B)     // Slate 500 readable muted text
 val LightBubbleUser = Color(0xFFE2E8F0)    // Slate 200 user bubble
 val LightBubbleAi = Color(0xFFFFFFFF)      // Pure white card for AI
 
+// --- ZYNXOS 3 • COLOROS 17 LIQUID-GLASS & DEEP NAVY TOKENS ---
+val ZynxDeepNavy = Color(0xFF040814)       // Deepest OLED Navy Base
+val ZynxMidnightNavy = Color(0xFF070E22)   // Rich Luminous Navy Canvas
+val ZynxCyanGlow = Color(0xFF00F0FF)       // Translucent Electric Cyan Ribbon
+val ZynxElectricBlue = Color(0xFF3B82F6)   // Luminous Electric Blue
+val ZynxVioletGlow = Color(0xFF8B5CF6)     // Translucent Violet Prism
+
+// Solid Opaque Navigation Surfaces (Zero underlying text bleed-through)
+val SolidDrawerDark = Color(0xFF070B14)
+val SolidDrawerLight = Color(0xFFFFFFFF)
+val SolidDrawerCardDark = Color(0xFF0D1424)
+val SolidDrawerCardLight = Color(0xFFF1F5F9)
+val SolidTopBarDark = Color(0xFF070B14)
+val SolidTopBarLight = Color(0xFFFFFFFF)
+val SolidTopBarBorderDark = Color(0xFF1E3A5F)
+val SolidTopBarBorderLight = Color(0xFFCBD5E1)
+
+

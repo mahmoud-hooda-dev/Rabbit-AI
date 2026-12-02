@@ -69,6 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Lock
+import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.parseCustomFontColor
@@ -80,37 +82,50 @@ data class GeminiModelOption(
     val name: String,
     val subtitleEn: String,
     val subtitleAr: String,
-    val tag: String
+    val tag: String,
+    val requiresPro: Boolean = false
 )
 
 val USER_STUDIO_MODELS = listOf(
     GeminiModelOption(
+        id = "gemini-4-carbon",
+        name = "Gemini 4 Carbon",
+        subtitleEn = "Pro Flagship reasoning, full architecture synthesis & zero throttle",
+        subtitleAr = "احترافي • أقصى قوة تحليل وهندسة برمجية بلا حدود",
+        tag = "PRO • Carbon",
+        requiresPro = true
+    ),
+    GeminiModelOption(
         id = "gemini-4-hydrogen",
-        name = "Gemini 4.0 Hydrogen",
-        subtitleEn = "Next-gen flagship speed, multimodal vision & ultra-smart reasoning",
-        subtitleAr = "الجيل الأحدث فائق الذكاء والسرعة مع تحليل الصور والكاميرا",
-        tag = "Flagship 4.0 ✨"
+        name = "Gemini 4 Hydrogen",
+        subtitleEn = "Pro Next-gen flagship speed, multimodal vision & ultra-smart reasoning",
+        subtitleAr = "احترافي • سرعة الجيل الرابع مع تحليل الصور والكاميرا",
+        tag = "PRO • Hydrogen",
+        requiresPro = true
+    ),
+    GeminiModelOption(
+        id = "gemini-4-oxygen",
+        name = "Gemini 4 Oxygen",
+        subtitleEn = "Pro Real-time conversational clarity, multilingual & voice synthesis",
+        subtitleAr = "احترافي • ذكاء محادثة فائق ودقة صوتية ولغوية عالية",
+        tag = "PRO • Oxygen",
+        requiresPro = true
     ),
     GeminiModelOption(
         id = "gemini-3.8-flash",
         name = "Gemini 3.8 Flash",
-        subtitleEn = "Recommended frontier performance & lightning response",
-        subtitleAr = "الموصى به • أداء رائد واستجابة فورية فائقة السرعة",
-        tag = "Recommended ⚡"
-    ),
-    GeminiModelOption(
-        id = "gemini-4-argon",
-        name = "Gemini 4.0 Argon",
-        subtitleEn = "Maximum reasoning depth for STEM, coding & deep diagnostics",
-        subtitleAr = "أقصى عمق تحليلي للهندسة والبرمجة والتشخيص المعقد",
-        tag = "Deep Reasoning 🧠"
+        subtitleEn = "Free Recommended frontier performance & lightning response",
+        subtitleAr = "مجاني وموصى به • أداء رائد واستجابة فورية سريعة",
+        tag = "Free • Recommended ⚡",
+        requiresPro = false
     ),
     GeminiModelOption(
         id = "gemini-3.5-flash-lite",
         name = "Gemini 3.5 Flash Lite",
-        subtitleEn = "Ultra-lightweight instant responses & high efficiency",
-        subtitleAr = "خفيف للغاية واقتصادي لاستجابات لحظية سريعة",
-        tag = "Ultra Fast 🚀"
+        subtitleEn = "Free Ultra-lightweight instant responses & high efficiency",
+        subtitleAr = "مجاني • خفيف للغاية لاستجابات لحظية سريعة",
+        tag = "Free • Ultra Fast 🚀",
+        requiresPro = false
     )
 )
 
@@ -321,6 +336,7 @@ fun UserStudioWindow(
     val haptics = rememberLiquidHaptics()
     val isArabic by viewModel.isArabic.collectAsState()
     val appConfig by viewModel.appConfig.collectAsState()
+    val billingState by viewModel.billingState.collectAsState()
     val currentTheme by viewModel.themeMode.collectAsState()
     val currentFontColorHex by viewModel.customFontColorHex.collectAsState()
     val currentFontSizeScale by viewModel.fontSizeScale.collectAsState()
@@ -409,7 +425,7 @@ fun UserStudioWindow(
                                         .padding(horizontal = 7.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "v3.0",
+                                        text = "ZynxOS 3",
                                         color = Color(0xFF38BDF8),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
@@ -550,7 +566,8 @@ fun UserStudioWindow(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             USER_STUDIO_MODELS.forEach { modelOpt ->
-                                val isSelected = stagedModel.equals(modelOpt.id, ignoreCase = true)
+                                val isLocked = modelOpt.requiresPro && !billingState.isProEffective
+                                val isSelected = !isLocked && stagedModel.equals(modelOpt.id, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -558,14 +575,24 @@ fun UserStudioWindow(
                                         .background(if (isSelected) Color(0xFF132036) else Color(0xFF111A2D))
                                         .border(
                                             width = if (isSelected) 1.6.dp else 1.dp,
-                                            color = if (isSelected) stagedAccentColor else Color(0x2894A3B8),
+                                            color = when {
+                                                isSelected -> stagedAccentColor
+                                                isLocked -> Color(0x448B5CF6)
+                                                else -> Color(0x2894A3B8)
+                                            },
                                             shape = RoundedCornerShape(12.dp)
                                         )
                                         .clickable {
                                             haptics.lightTick()
-                                            stagedModel = modelOpt.id
+                                            if (isLocked) {
+                                                viewModel.setTab(RabbitNavTab.PRO_SUBSCRIPTION)
+                                                onClose()
+                                            } else {
+                                                stagedModel = modelOpt.id
+                                            }
                                         }
                                         .padding(12.dp)
+                                        .testTag("user_studio_model_${modelOpt.id}")
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -579,7 +606,11 @@ fun UserStudioWindow(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = modelOpt.name,
-                                                    color = if (isSelected) stagedAccentColor else Color.White,
+                                                    color = when {
+                                                        isSelected -> stagedAccentColor
+                                                        isLocked -> Color(0xFFE2E8F0)
+                                                        else -> Color.White
+                                                    },
                                                     fontSize = 13.5.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -587,12 +618,22 @@ fun UserStudioWindow(
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(6.dp))
-                                                        .background(if (isSelected) stagedAccentColor.copy(alpha = 0.2f) else Color(0x2238BDF8))
+                                                        .background(
+                                                            when {
+                                                                isSelected -> stagedAccentColor.copy(alpha = 0.2f)
+                                                                isLocked -> Color(0x33F59E0B)
+                                                                else -> Color(0x2238BDF8)
+                                                            }
+                                                        )
                                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
-                                                        text = modelOpt.tag,
-                                                        color = if (isSelected) stagedAccentColor else Color(0xFF38BDF8),
+                                                        text = if (isLocked) "PRO 🔒" else modelOpt.tag,
+                                                        color = when {
+                                                            isSelected -> stagedAccentColor
+                                                            isLocked -> Color(0xFFFBBF24)
+                                                            else -> Color(0xFF38BDF8)
+                                                        },
                                                         fontSize = 9.5.sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -608,25 +649,34 @@ fun UserStudioWindow(
 
                                         Spacer(modifier = Modifier.width(10.dp))
 
-                                        Box(
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .clip(CircleShape)
-                                                .border(
-                                                    width = 2.dp,
-                                                    color = if (isSelected) stagedAccentColor else Color(0xFF64748B),
-                                                    shape = CircleShape
-                                                )
-                                                .background(if (isSelected) stagedAccentColor else Color.Transparent),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = "Selected",
-                                                    tint = Color.Black,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
+                                        if (isLocked) {
+                                            Icon(
+                                                imageVector = Icons.Default.Lock,
+                                                contentDescription = "Pro Locked",
+                                                tint = Color(0xFFFBBF24),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .border(
+                                                        width = 2.dp,
+                                                        color = if (isSelected) stagedAccentColor else Color(0xFF64748B),
+                                                        shape = CircleShape
+                                                    )
+                                                    .background(if (isSelected) stagedAccentColor else Color.Transparent),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = Color.Black,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1013,14 +1063,15 @@ fun UserStudioWindow(
                         }
                     }
 
-                    // 7. NATURAL AMBIENT EDGE AURORA SCREEN WASH
+                    // 7. NATURAL AMBIENT EDGE AURORA SCREEN WASH (5 Exclusive Pro Styles + Classic)
                     val edgeLightingEnabled by viewModel.edgeLightingEnabled.collectAsState()
+                    val selectedEdgeStyle by viewModel.edgeLightingStyle.collectAsState()
                     val isPreviewActive by viewModel.edgeLightingPreviewActive.collectAsState()
 
                     UserStudioSectionCard(
                         icon = Icons.Default.AutoAwesome,
-                        title = if (isArabic) "7. هالة الإضاءة المحيطية" else "7. Ambient Edge Aurora",
-                        subtitle = if (isArabic) "غمر لوني ناعم يتدفق من حواف الشاشة داخل المساحة أثناء تفكير الذكاء الاصطناعي" else "Soft, organic aurora clouds drifting inward from screen edges while AI thinks",
+                        title = if (isArabic) "7. هالة الإضاءة المحيطية (5 أنماط Pro)" else "7. Ambient Edge Aurora (5 Pro Styles)",
+                        subtitle = if (isArabic) "غمر لوني ناعم يتدفق من حواف الشاشة مع 5 أنماط حصرية لمشتركي Pro" else "Soft organic aurora edge wash with 5 exclusive styles in Rabbit Mobility AI Pro",
                         accentColor = Color(0xFF00F0FF),
                         borderBrush = Brush.horizontalGradient(
                             listOf(Color(0xFF00F0FF), Color(0xFF8B5CF6), Color(0xFFD946EF))
@@ -1040,6 +1091,94 @@ fun UserStudioWindow(
                         )
 
                         if (edgeLightingEnabled) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (isArabic) "اختر نمط الإضاءة (5 أنماط حصرية في Pro)" else "Choose Edge Lighting Style (5 Exclusive Pro Styles)",
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                EdgeLightingStyle.entries.chunked(2).forEach { rowStyles ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowStyles.forEach { style ->
+                                            val isLocked = style.requiresPro && !billingState.isProEffective
+                                            val isSelected = !isLocked && selectedEdgeStyle == style
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 44.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(
+                                                        if (isSelected) style.primaryColor.copy(alpha = 0.22f)
+                                                        else Color(0xFF111A2D)
+                                                    )
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = when {
+                                                            isSelected -> style.primaryColor
+                                                            isLocked -> Color(0x448B5CF6)
+                                                            else -> Color(0x2894A3B8)
+                                                        },
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    )
+                                                    .clickable {
+                                                        haptics.click()
+                                                        if (!viewModel.selectEdgeLightingStyle(style)) {
+                                                            viewModel.setTab(RabbitNavTab.PRO_SUBSCRIPTION)
+                                                            onClose()
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                                    .testTag("edge_style_${style.id}"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(10.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                Brush.linearGradient(
+                                                                    listOf(style.primaryColor, style.secondaryColor)
+                                                                )
+                                                            )
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = if (isArabic) style.titleAr else style.titleEn,
+                                                        color = if (isSelected) Color.White else Color(0xFFCBD5E1),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                if (isLocked) {
+                                                    Text(
+                                                        text = "PRO 🔒",
+                                                        color = Color(0xFFFBBF24),
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (rowStyles.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1072,11 +1211,11 @@ fun UserStudioWindow(
                         }
                     }
 
-                    // 8. V3.0 HOME SCREEN WIDGET STYLE SELECTOR
+                    // 8. ZYNXOS 3 HOME SCREEN WIDGET STYLE SELECTOR
                     val currentHomeStyle by viewModel.homeScreenStyle.collectAsState()
                     UserStudioSectionCard(
                         icon = Icons.Default.AutoAwesome,
-                        title = if (isArabic) "8. نمط الشاشة الرئيسية (V3.0 Widgets)" else "8. Home Screen Widget Style (V3.0)",
+                        title = if (isArabic) "8. نمط الشاشة الرئيسية (ZynxOS 3)" else "8. Home Screen Widget Style (ZynxOS 3)",
                         subtitle = if (isArabic) "اختر تصميم البطاقات على الشاشة الرئيسية" else "Pick Focused, Modular Widgets Grid, or Telemetry layout",
                         accentColor = Color(0xFF8B5CF6)
                     ) {
@@ -1142,7 +1281,7 @@ fun UserStudioWindow(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Rabbit AI v3.0 • User Studio",
+                                    text = "ZynxOS 3 • User Studio",
                                     color = if (stagedTheme == AppThemeMode.LIGHT) Color(0xFF0F172A) else stagedFontColor,
                                     fontSize = (14 * stagedFontSizeScale).sp,
                                     fontWeight = FontWeight.Bold

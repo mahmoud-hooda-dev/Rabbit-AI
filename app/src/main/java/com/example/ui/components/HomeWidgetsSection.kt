@@ -58,7 +58,7 @@ import com.example.ui.theme.SurfaceElevated
 import com.example.util.rememberLiquidHaptics
 
 /**
- * Modular, customizable Home Screen Widget Styles for Rabbit AI V3.0:
+ * Modular, customizable Home Screen Widget Styles for ZynxOS 3:
  * - FOCUSED: Clean, serene Gemini/One UI-inspired greeting + voice input & AI art studio shortcuts.
  * - COMMAND_GRID: Modular 2x2 tactile shortcut widgets (Voice Search, AI Art, Hubs, Support).
  * - EXECUTIVE: Telemetry + Neural Speed card & Quick Support bar.
@@ -283,7 +283,7 @@ fun HomeScreenModularWidgets(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isArabic) "أداء V3.0 السريع" else "V3.0 Neural Turbo Telemetry",
+                                            text = if (isArabic) "أداء ZynxOS 3 السريع" else "ZynxOS 3 Neural Telemetry",
                                             color = textPrimary,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold

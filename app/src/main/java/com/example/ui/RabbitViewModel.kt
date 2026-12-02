@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.ExecutiveDiagnosticResult
@@ -15,12 +16,15 @@ import com.example.data.model.UserEcoProfileEntity
 import com.example.data.mobility.MobilityHub
 import com.example.data.mobility.RabbitZoneCatalog
 import com.example.data.repository.RabbitRepository
+import com.example.util.ChatPersistenceHelper
 import com.example.util.GamingTtsManager
+import com.example.util.RabbitDeviceActionExecutor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -33,6 +37,9 @@ import kotlinx.coroutines.TimeoutCancellationException
 
 enum class RabbitNavTab(val label: String) {
     ADVISOR("Ask AI"),
+    PRO_SUBSCRIPTION("Rabbit Pro"),
+    NEWS_CENTER("Update & Ads Center"),
+    ABOUT_APP("About App"),
     SUGGESTIONS("Suggestions"),
     TELEMATICS("Telematics"),
     ZONES("Cairo Hubs"),
@@ -113,6 +120,14 @@ data class AppDiagnosisState(
     val summaryAr: String = ""
 )
 
+private val OWNER_EMAIL_SET = setOf(
+    "mahmouddodda2011mm@gmail.com",
+    "ronzaaboelkhair2012@gmail.com"
+)
+
+fun isOwnerEmailAddress(email: String): Boolean =
+    OWNER_EMAIL_SET.any { it.equals(email.trim(), ignoreCase = true) }
+
 data class GoogleUserAccount(
     val email: String = "",
     val displayName: String = "Guest",
@@ -120,7 +135,7 @@ data class GoogleUserAccount(
     val isVerified: Boolean = false
 ) {
     val isOwner: Boolean
-        get() = isSignedIn && isVerified && email.trim().equals("mahmouddodda2011mm@gmail.com", ignoreCase = true)
+        get() = isSignedIn && isVerified && isOwnerEmailAddress(email)
 }
 
 data class AppUpdateState(
@@ -149,6 +164,347 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
 
     private val prefs = application.getSharedPreferences("rabbit_app_prefs", android.content.Context.MODE_PRIVATE)
     private val installGatePrefs = application.getSharedPreferences("rabbit_install_gate", android.content.Context.MODE_PRIVATE)
+
+    // --- RABBIT MOBILITY AI PRO BILLING BRIDGE (Zero fake free unlock) ---
+    val billingBridge = com.example.billing.AndroidBillingBridge(application)
+    val billingState: StateFlow<com.example.billing.BillingEntitlementState> = billingBridge.state
+
+    private val _billingNoticeBanner = MutableStateFlow<String?>(null)
+    val billingNoticeBanner: StateFlow<String?> = _billingNoticeBanner.asStateFlow()
+
+    fun purchaseProSubscription(productId: String): com.example.billing.PurchaseAttemptResult {
+        val result = billingBridge.requestSubscriptionPurchase(productId)
+        _billingNoticeBanner.value = if (_isArabic.value) result.messageAr else result.messageEn
+        return result
+    }
+
+    fun clearBillingNoticeBanner() {
+        _billingNoticeBanner.value = null
+    }
+
+    fun onPurchaseSuccess(purchaseToken: String): Boolean {
+        val ok = billingBridge.onPurchaseSuccess(purchaseToken)
+        if (ok) {
+            _billingNoticeBanner.value = if (_isArabic.value) {
+                "تم تفعيل Rabbit Mobility AI Pro بنجاح ✨"
+            } else {
+                "Rabbit Mobility AI Pro unlocked ✨"
+            }
+        }
+        return ok
+    }
+
+    fun setOwnerPreviewProMode(enabled: Boolean) {
+        billingBridge.setOwnerPreviewProMode(enabled)
+    }
+
+    // --- ZYNXOS NEWS & ADS CENTER + DYNAMIC REMOTE FEED (Pure HTTP, Zero Firebase) ---
+    private val _remoteFeed = MutableStateFlow(
+        com.example.data.remote.ZynxRemoteFeedService.loadCachedOrFallback(application)
+    )
+    val remoteFeed: StateFlow<com.example.data.remote.ZynxRemoteFeed> = _remoteFeed.asStateFlow()
+
+    private val _isCheckingFeedUpdates = MutableStateFlow(false)
+    val isCheckingFeedUpdates: StateFlow<Boolean> = _isCheckingFeedUpdates.asStateFlow()
+
+    private val _updateAlertDialogFeed = MutableStateFlow<com.example.data.remote.ZynxRemoteFeed?>(null)
+    val updateAlertDialogFeed: StateFlow<com.example.data.remote.ZynxRemoteFeed?> = _updateAlertDialogFeed.asStateFlow()
+
+    private val _updateCheckStatusBanner = MutableStateFlow<String?>(null)
+    val updateCheckStatusBanner: StateFlow<String?> = _updateCheckStatusBanner.asStateFlow()
+
+    // --- PIN-2514 OWNER STUDIO MODAL (5-Tap on "By Mahmoud") ---
+    private val _showOwnerPinStudioModal = MutableStateFlow(false)
+    val showOwnerPinStudioModal: StateFlow<Boolean> = _showOwnerPinStudioModal.asStateFlow()
+
+    private val _isOwnerPinUnlocked = MutableStateFlow(false)
+    val isOwnerPinUnlocked: StateFlow<Boolean> = _isOwnerPinUnlocked.asStateFlow()
+
+    private val _earlyAccessBetaEnabled = MutableStateFlow(
+        prefs.getBoolean("zynxos_early_access_beta", false)
+    )
+    val earlyAccessBetaEnabled: StateFlow<Boolean> = _earlyAccessBetaEnabled.asStateFlow()
+
+    fun setEarlyAccessBetaEnabled(enabled: Boolean): Boolean {
+        if (enabled && !billingState.value.isProEffective) {
+            _billingNoticeBanner.value = if (_isArabic.value) {
+                "الوصول المبكر لتحديثات ZynxOS متاح مع Rabbit Mobility AI Pro"
+            } else {
+                "Early Access to ZynxOS updates requires Rabbit Mobility AI Pro"
+            }
+            return false
+        }
+        _earlyAccessBetaEnabled.value = enabled
+        prefs.edit().putBoolean("zynxos_early_access_beta", enabled).apply()
+        return true
+    }
+
+    fun openOwnerPinStudioModal() {
+        _showOwnerPinStudioModal.value = true
+    }
+
+    fun closeOwnerPinStudioModal() {
+        _showOwnerPinStudioModal.value = false
+    }
+
+    fun verifyOwnerStudioPin(pin: String): Boolean {
+        val ok = pin.trim() == "2514"
+        if (ok) {
+            _isOwnerPinUnlocked.value = true
+        }
+        return ok
+    }
+
+    fun refreshRemoteFeedAndCheckUpdates(promptIfUpToDate: Boolean = true) {
+        if (_isCheckingFeedUpdates.value) return
+        viewModelScope.launch {
+            _isCheckingFeedUpdates.value = true
+            try {
+                val fresh = com.example.data.remote.ZynxRemoteFeedService.fetchRemoteFeed(getApplication())
+                _remoteFeed.value = fresh
+                val newerAvailable = com.example.data.remote.ZynxRemoteFeedService.isNewerVersion(
+                    latestVersion = fresh.latestVersion,
+                    currentVersion = com.example.data.remote.ZynxRemoteFeedService.CURRENT_VERSION
+                )
+                if (newerAvailable) {
+                    _updateAlertDialogFeed.value = fresh
+                    _updateCheckStatusBanner.value = com.example.data.remote.ZynxRemoteFeedService.formatMajorOsTitle(fresh.latestVersion)
+                } else if (promptIfUpToDate) {
+                    _updateCheckStatusBanner.value = if (_isArabic.value) {
+                        "أنت على أحدث إصدار ZynxOS ${com.example.data.remote.ZynxRemoteFeedService.CURRENT_VERSION}"
+                    } else {
+                        "Up to date — ZynxOS ${com.example.data.remote.ZynxRemoteFeedService.CURRENT_VERSION}"
+                    }
+                }
+            } finally {
+                _isCheckingFeedUpdates.value = false
+            }
+        }
+    }
+
+    fun checkLocalOrRemoteUpdateNow(): Boolean {
+        val current = _remoteFeed.value
+        val newerAvailable = com.example.data.remote.ZynxRemoteFeedService.isNewerVersion(
+            latestVersion = current.latestVersion,
+            currentVersion = com.example.data.remote.ZynxRemoteFeedService.CURRENT_VERSION
+        )
+        if (newerAvailable) {
+            _updateAlertDialogFeed.value = current
+            _updateCheckStatusBanner.value = com.example.data.remote.ZynxRemoteFeedService.formatMajorOsTitle(current.latestVersion)
+        }
+        refreshRemoteFeedAndCheckUpdates(promptIfUpToDate = !newerAvailable)
+        return newerAvailable
+    }
+
+    fun dismissUpdateAlertDialog() {
+        _updateAlertDialogFeed.value = null
+    }
+
+    fun clearUpdateCheckStatusBanner() {
+        _updateCheckStatusBanner.value = null
+    }
+
+    fun publishOwnerNewsPost(title: String, body: String, category: String = "Official News") {
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        if (cleanTitle.isBlank() || cleanBody.isBlank()) return
+        val newPost = com.example.data.remote.ZynxNewsPost(
+            id = "news_${System.currentTimeMillis()}",
+            title = cleanTitle,
+            body = cleanBody,
+            author = "Mahmoud • Owner",
+            category = category.ifBlank { "Official News" },
+            timestampLabel = "Just now"
+        )
+        val updated = _remoteFeed.value.copy(
+            newsPosts = listOf(newPost) + _remoteFeed.value.newsPosts,
+            fetchedAtMillis = System.currentTimeMillis()
+        )
+        _remoteFeed.value = updated
+        com.example.data.remote.ZynxRemoteFeedService.saveFeedToCache(getApplication(), updated)
+    }
+
+    fun publishOwnerOnlineAd(title: String, subtitle: String, imageUrl: String, targetUrl: String, ctaLabel: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return
+        val newAd = com.example.data.remote.ZynxAdBanner(
+            id = "ad_${System.currentTimeMillis()}",
+            title = cleanTitle,
+            subtitle = subtitle.trim().ifBlank { "Special offer from ZynxOS & Rabbit Mobility" },
+            badge = "Promotions & Ads",
+            imageUrl = imageUrl.trim(),
+            ctaLabel = ctaLabel.trim().ifBlank { "Explore Now" },
+            targetUrl = targetUrl.trim().ifBlank { "https://rabbitmobility.com" }
+        )
+        val updated = _remoteFeed.value.copy(
+            adBanners = listOf(newAd) + _remoteFeed.value.adBanners,
+            fetchedAtMillis = System.currentTimeMillis()
+        )
+        _remoteFeed.value = updated
+        com.example.data.remote.ZynxRemoteFeedService.saveFeedToCache(getApplication(), updated)
+    }
+
+    fun updateOwnerBannerAndVersion(
+        bannerImageUrl: String,
+        latestVersion: String,
+        changelog: String
+    ) {
+        val cleanVer = latestVersion.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .ifBlank { com.example.data.remote.ZynxRemoteFeedService.CURRENT_VERSION }
+        val updated = _remoteFeed.value.copy(
+            bannerImageUrl = bannerImageUrl.trim(),
+            latestVersion = cleanVer,
+            changelog = changelog.trim().ifBlank { _remoteFeed.value.changelog },
+            fetchedAtMillis = System.currentTimeMillis()
+        )
+        _remoteFeed.value = updated
+        com.example.data.remote.ZynxRemoteFeedService.saveFeedToCache(getApplication(), updated)
+    }
+
+    fun buildCurrentGistJson(): String =
+        com.example.data.remote.ZynxRemoteFeedService.buildFullGistJson(_remoteFeed.value)
+
+    // --- OneOS GitHub Real OTA APK Updater State ---
+    private val _gitHubRelease = MutableStateFlow<com.example.util.GitHubReleaseInfo?>(null)
+    val gitHubRelease: StateFlow<com.example.util.GitHubReleaseInfo?> = _gitHubRelease.asStateFlow()
+
+    private val _isCheckingGitHub = MutableStateFlow(false)
+    val isCheckingGitHub: StateFlow<Boolean> = _isCheckingGitHub.asStateFlow()
+
+    private val _gitHubDownloadProgress = MutableStateFlow<Float?>(null)
+    val gitHubDownloadProgress: StateFlow<Float?> = _gitHubDownloadProgress.asStateFlow()
+
+    private val _gitHubDownloadedMb = MutableStateFlow(0f)
+    val gitHubDownloadedMb: StateFlow<Float> = _gitHubDownloadedMb.asStateFlow()
+
+    private val _gitHubTotalMb = MutableStateFlow(48.5f)
+    val gitHubTotalMb: StateFlow<Float> = _gitHubTotalMb.asStateFlow()
+
+    private val _gitHubUpdateStatusMessage = MutableStateFlow<String?>(null)
+    val gitHubUpdateStatusMessage: StateFlow<String?> = _gitHubUpdateStatusMessage.asStateFlow()
+
+    fun checkForGitHubUpdates(context: Context) {
+        if (_isCheckingGitHub.value) return
+        viewModelScope.launch {
+            _isCheckingGitHub.value = true
+            _gitHubUpdateStatusMessage.value = if (_isArabic.value) "جارٍ فحص تحديثات GitHub..." else "Checking GitHub releases..."
+            try {
+                val result = com.example.util.OneOsGitHubUpdater.checkLatestRelease()
+                val release = result.getOrNull()
+                _gitHubRelease.value = release
+                if (release != null && release.isNewer) {
+                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                        "يتوفر تحديث جديد: ${release.title} (${release.tagName})"
+                    } else {
+                        "New release available: ${release.title} (${release.tagName})"
+                    }
+                } else if (release != null) {
+                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                        "أنت على أحدث إصدار v${com.example.util.OneOsGitHubUpdater.CURRENT_VERSION} ✓"
+                    } else {
+                        "App is up to date (v${com.example.util.OneOsGitHubUpdater.CURRENT_VERSION}) ✓"
+                    }
+                } else {
+                    refreshRemoteFeedAndCheckUpdates(promptIfUpToDate = true)
+                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                        "ZynxOS 3.0.0 محدث بالكامل ✓"
+                    } else {
+                        "ZynxOS 3.0.0 is up to date ✓"
+                    }
+                }
+            } catch (e: Exception) {
+                _gitHubUpdateStatusMessage.value = e.localizedMessage ?: "Check completed"
+            } finally {
+                _isCheckingGitHub.value = false
+            }
+        }
+    }
+
+    fun downloadAndInstallGitHubApk(context: Context, downloadUrl: String? = null) {
+        val targetUrl = downloadUrl ?: _gitHubRelease.value?.apkDownloadUrl ?: return
+        viewModelScope.launch {
+            _gitHubDownloadProgress.value = 0.05f
+            try {
+                val apkFile = com.example.util.OneOsGitHubUpdater.downloadApk(
+                    context = context,
+                    downloadUrl = targetUrl
+                ) { progress, downloaded, total ->
+                    _gitHubDownloadProgress.value = progress
+                    _gitHubDownloadedMb.value = downloaded
+                    _gitHubTotalMb.value = total
+                }
+                _gitHubDownloadProgress.value = 1f
+                com.example.util.OneOsGitHubUpdater.installApk(context, apkFile)
+            } catch (e: Exception) {
+                _gitHubUpdateStatusMessage.value = "Download error: ${e.localizedMessage ?: "Failed"}"
+                _gitHubDownloadProgress.value = null
+            }
+        }
+    }
+
+    // --- News & Community: User Likes & Real Comments ---
+    fun toggleLikePost(postId: String) {
+        val feed = _remoteFeed.value
+        val updatedNews = feed.newsPosts.map { post ->
+            if (post.id == postId) {
+                val newLiked = !post.isLikedByMe
+                val newLikes = if (newLiked) post.likesCount + 1 else (post.likesCount - 1).coerceAtLeast(0)
+                post.copy(isLikedByMe = newLiked, likesCount = newLikes)
+            } else post
+        }
+        val updatedFeed = feed.copy(newsPosts = updatedNews)
+        _remoteFeed.value = updatedFeed
+        com.example.data.remote.ZynxRemoteFeedService.saveFeedToCache(getApplication(), updatedFeed)
+
+        viewModelScope.launch {
+            val json = org.json.JSONObject().apply {
+                put("action", "toggle_like")
+                put("postId", postId)
+                put("timestamp", System.currentTimeMillis())
+            }.toString()
+            com.example.data.remote.ZynxRemoteFeedService.syncLikeOrCommentToServer(payloadJson = json)
+        }
+    }
+
+    fun addCommentToPost(postId: String, text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        val currentAccount = _googleAccount.value
+        val authorName = if (currentAccount.isSignedIn && currentAccount.displayName.isNotBlank()) {
+            currentAccount.displayName
+        } else {
+            "Community Member"
+        }
+        val newComment = com.example.data.remote.ZynxComment(
+            id = "c_${System.currentTimeMillis()}",
+            author = authorName,
+            text = clean,
+            timestampLabel = "Just now",
+            isOwner = currentAccount.isOwner
+        )
+        val feed = _remoteFeed.value
+        val updatedNews = feed.newsPosts.map { post ->
+            if (post.id == postId) {
+                post.copy(comments = post.comments + newComment)
+            } else post
+        }
+        val updatedFeed = feed.copy(newsPosts = updatedNews)
+        _remoteFeed.value = updatedFeed
+        com.example.data.remote.ZynxRemoteFeedService.saveFeedToCache(getApplication(), updatedFeed)
+
+        viewModelScope.launch {
+            val json = org.json.JSONObject().apply {
+                put("action", "add_comment")
+                put("postId", postId)
+                put("author", authorName)
+                put("text", clean)
+                put("timestamp", System.currentTimeMillis())
+            }.toString()
+            com.example.data.remote.ZynxRemoteFeedService.syncLikeOrCommentToServer(payloadJson = json)
+        }
+    }
 
     private val _selectedVoiceProfile = MutableStateFlow(
         run {
@@ -195,6 +551,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             isIsolatedPartition = true
         ),
         EnterpriseProfile(
+            id = "owner_secondary",
+            name = "Ronza (Owner)",
+            email = "ronzaaboelkhair2012@gmail.com",
+            role = "Executive Co-Owner",
+            isOwner = true,
+            isIsolatedPartition = true
+        ),
+        EnterpriseProfile(
             id = "enterprise_operations",
             name = "Cairo Fleet Ops",
             email = "ops@rabbit-mobility.com",
@@ -221,8 +585,10 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             if (!savedProfileId.isNullOrBlank()) {
                 defaultEnterpriseProfiles.find { it.id == savedProfileId } ?: defaultEnterpriseProfiles.last()
             } else if (_googleAccount.value.isSignedIn) {
-                if (_googleAccount.value.isOwner) defaultEnterpriseProfiles.first()
-                else defaultEnterpriseProfiles[1]
+                defaultEnterpriseProfiles.find {
+                    it.email.equals(_googleAccount.value.email.trim(), ignoreCase = true)
+                } ?: if (_googleAccount.value.isOwner) defaultEnterpriseProfiles.first()
+                else defaultEnterpriseProfiles.firstOrNull { !it.isOwner && it.email.isNotBlank() } ?: defaultEnterpriseProfiles.last()
             } else {
                 defaultEnterpriseProfiles.last() // Guest Sandbox by default for neutral unauthenticated layout
             }
@@ -478,12 +844,37 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     )
     val appConfig: StateFlow<com.example.util.GlobalAppConfig> = _appConfig.asStateFlow()
 
-    // --- CYBER EDGE LIGHTING SYSTEM ---
+    // --- CYBER EDGE LIGHTING SYSTEM (5 Exclusive Pro Styles + Classic) ---
     private val _edgeLightingEnabled = MutableStateFlow(prefs.getBoolean("edge_lighting_enabled", true))
     val edgeLightingEnabled: StateFlow<Boolean> = _edgeLightingEnabled.asStateFlow()
 
+    private val _edgeLightingStyle = MutableStateFlow(
+        com.example.ui.components.EdgeLightingStyle.fromId(
+            prefs.getString("edge_lighting_style", com.example.ui.components.EdgeLightingStyle.CLASSIC_CYAN.id)
+        )
+    )
+    val edgeLightingStyle: StateFlow<com.example.ui.components.EdgeLightingStyle> = _edgeLightingStyle.asStateFlow()
+
     private val _edgeLightingPreviewActive = MutableStateFlow(false)
     val edgeLightingPreviewActive: StateFlow<Boolean> = _edgeLightingPreviewActive.asStateFlow()
+
+    fun selectEdgeLightingStyle(style: com.example.ui.components.EdgeLightingStyle): Boolean {
+        if (style.requiresPro && !billingState.value.isProEffective) {
+            _billingNoticeBanner.value = if (_isArabic.value) {
+                "أنماط إضاءة الحواف الحصرية متاحة مع Rabbit Mobility AI Pro"
+            } else {
+                "${style.titleEn} Edge Lighting requires Rabbit Mobility AI Pro"
+            }
+            return false
+        }
+        _edgeLightingStyle.value = style
+        prefs.edit().putString("edge_lighting_style", style.id).apply()
+        if (!_edgeLightingEnabled.value) {
+            setEdgeLighting(true)
+        }
+        triggerEdgeLightingPreview(3200)
+        return true
+    }
 
     fun toggleEdgeLighting() {
         val next = !_edgeLightingEnabled.value
@@ -743,7 +1134,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 Triple(0.68f, "1/5: Downloading OTA APK Package...", "Transferred 33.0 MB / 48.5 MB (Complete)"),
                 Triple(0.80f, "2/5: Verifying Cryptographic Signature...", "SHA-256 APK checksum OK • Google Play signing match"),
                 Triple(0.90f, "3/5: Hot-Patching DEX & Native Bytecode...", "Flashing Compose runtime & Gemini Flash 3.8 engine"),
-                Triple(0.96f, "4/5: Migrating Room Database & Schemas...", "Syncing local SQLite entities with Firestore cloud"),
+                Triple(0.96f, "4/5: Migrating Room Database & Schemas...", "Syncing local SQLite entities & offline cache"),
                 Triple(1.00f, "5/5: Whole APK Update Finalized!", "Relaunching Rabbit AI $targetVer with zero downtime")
             )
 
@@ -807,8 +1198,8 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        val isOwnerEmail = trimmedEmail.equals("mahmouddodda2011mm@gmail.com", ignoreCase = true)
-        if (isOwnerEmail && trimmedPassword != "2882011Mm") {
+        val isPrimaryOwnerEmail = trimmedEmail.equals("mahmouddodda2011mm@gmail.com", ignoreCase = true)
+        if (isPrimaryOwnerEmail && trimmedPassword != "2882011Mm") {
             onError(
                 if (_isArabic.value)
                     "كلمة المرور غير صحيحة لحساب المالك. تم رفض الوصول."
@@ -889,8 +1280,22 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private val _isOfflineServiceOpen = MutableStateFlow(false)
+    val isOfflineServiceOpen: StateFlow<Boolean> = _isOfflineServiceOpen.asStateFlow()
+
+    fun openOfflineService() {
+        _isOfflineServiceOpen.value = true
+    }
+
+    fun closeOfflineService() {
+        _isOfflineServiceOpen.value = false
+    }
+
     fun retryConnection() {
         networkMonitor.refresh()
+        if (networkMonitor.isOnline.value) {
+            _isOfflineServiceOpen.value = false
+        }
     }
 
     init {
@@ -900,20 +1305,29 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.seedInitialDataIfEmpty()
         }
-        // Sync past chat sessions from Room database
+        // Sync past chat sessions from Room database & restore active session if empty on launch
         viewModelScope.launch {
             repository.allChatSessions.collect { sessionEntities ->
-                if (sessionEntities.isNotEmpty()) {
-                    val converted = sessionEntities.map { entity ->
-                        ChatSession(
-                            id = entity.id,
-                            title = entity.title,
-                            timestamp = entity.timestamp,
-                            messages = parseStoredMessages(entity.messagesJson),
-                            userEmail = entity.userEmail
-                        )
+                val converted = sessionEntities.map { entity ->
+                    ChatSession(
+                        id = entity.id,
+                        title = entity.title,
+                        timestamp = entity.timestamp,
+                        messages = ChatPersistenceHelper.parseStoredMessages(entity.messagesJson),
+                        userEmail = entity.userEmail
+                    )
+                }
+                _pastSessions.value = converted
+
+                if (!hasHydratedInitialSession) {
+                    hasHydratedInitialSession = true
+                    if (_chatMessages.value.isEmpty()) {
+                        val activeSaved = converted.firstOrNull { it.id == activeSessionId }
+                        if (activeSaved != null && activeSaved.messages.isNotEmpty()) {
+                            _chatMessages.value = activeSaved.messages
+                            _currentDiagnostic.value = activeSaved.messages.lastOrNull { !it.isUser }?.diagnosticResult
+                        }
                     }
-                    _pastSessions.value = converted
                 }
             }
         }
@@ -942,6 +1356,21 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     )
     val accentColorHex: StateFlow<String> = _accentColorHex.asStateFlow()
 
+    fun selectAiModel(modelId: String): Boolean {
+        val isPro = billingState.value.isProEffective
+        if (RabbitEnterpriseAiEngine.isProModel(modelId) && !isPro) {
+            _billingNoticeBanner.value = if (_isArabic.value) {
+                "نموذج ${RabbitEnterpriseAiEngine.displayNameFor(modelId)} متاح مع Rabbit Mobility AI Pro"
+            } else {
+                "${RabbitEnterpriseAiEngine.displayNameFor(modelId)} requires Rabbit Mobility AI Pro"
+            }
+            return false
+        }
+        _appConfig.value = _appConfig.value.copy(aiModel = modelId)
+        prefs.edit().putString("custom_ai_model", modelId).apply()
+        return true
+    }
+
     fun applyUserStudioSettings(
         model: String,
         themeMode: com.example.ui.theme.AppThemeMode,
@@ -950,7 +1379,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         accentColorHex: String,
         voiceProfile: com.example.util.AiVoiceProfile = _selectedVoiceProfile.value
     ) {
-        _appConfig.value = _appConfig.value.copy(aiModel = model)
+        val isPro = billingState.value.isProEffective
+        val safeModel = if (RabbitEnterpriseAiEngine.isProModel(model) && !isPro) {
+            _appConfig.value.aiModel.takeUnless { RabbitEnterpriseAiEngine.isProModel(it) }
+                ?: RabbitEnterpriseAiEngine.MODEL_FLASH_38
+        } else {
+            model
+        }
+        _appConfig.value = _appConfig.value.copy(aiModel = safeModel)
         _themeMode.value = themeMode
         _customFontColorHex.value = fontColorHex
         _fontSizeScale.value = fontSizeScale
@@ -959,7 +1395,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         ttsManager.setVoiceProfile(voiceProfile)
 
         prefs.edit()
-            .putString("custom_ai_model", model)
+            .putString("custom_ai_model", safeModel)
             .putString("rabbit_app_theme_mode", themeMode.name)
             .putString("rabbit_custom_font_color", fontColorHex)
             .putFloat("rabbit_font_size_scale", fontSizeScale)
@@ -1097,6 +1533,12 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _chatMessages = MutableStateFlow<List<RabbitChatMessage>>(emptyList())
     val chatMessages: StateFlow<List<RabbitChatMessage>> = _chatMessages.asStateFlow()
 
+    private var activeSessionId: String = prefs.getString("active_chat_session_id", null)
+        ?: java.util.UUID.randomUUID().toString().also { generated ->
+            prefs.edit().putString("active_chat_session_id", generated).apply()
+        }
+    private var hasHydratedInitialSession: Boolean = false
+
     // Saved chat sessions for Gemini-style right drawer access
     private val _pastSessions = MutableStateFlow<List<ChatSession>>(emptyList())
     val pastSessions: StateFlow<List<ChatSession>> = _pastSessions.asStateFlow()
@@ -1111,7 +1553,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         val PREF_KEY_V21_INTRO_SHOWN: String
-            get() = "rabbit_v30_changes_seen_v${com.example.BuildConfig.VERSION_CODE}"
+            get() = "rabbit_v30_changes_seen_v${com.rabbitmobility.rabbitai.BuildConfig.VERSION_CODE}"
         private const val PREF_KEY_INSTALL_SIGNATURE = "rabbit_v30_install_signature"
     }
 
@@ -1127,9 +1569,9 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 pm.getPackageInfo(app.packageName, 0)
             }
-            "v${com.example.BuildConfig.VERSION_CODE}_${pkgInfo.firstInstallTime}_${pkgInfo.lastUpdateTime}"
+            "v${com.rabbitmobility.rabbitai.BuildConfig.VERSION_CODE}_${pkgInfo.firstInstallTime}_${pkgInfo.lastUpdateTime}"
         } catch (_: Exception) {
-            "v${com.example.BuildConfig.VERSION_CODE}_0_0"
+            "v${com.rabbitmobility.rabbitai.BuildConfig.VERSION_CODE}_0_0"
         }
     }
 
@@ -1227,61 +1669,25 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         submitDiagnosticQuery()
     }
 
-    private fun serializeMessages(messages: List<RabbitChatMessage>): String {
-        val array = org.json.JSONArray()
-        for (m in messages) {
-            val obj = org.json.JSONObject()
-            obj.put("id", m.id)
-            obj.put("isUser", m.isUser)
-            obj.put("text", m.text)
-            obj.put("timestamp", m.timestamp)
-            array.put(obj)
+    private fun persistCurrentChatSession() {
+        val snapshot = _chatMessages.value
+        if (snapshot.isEmpty()) return
+        val sessionId = activeSessionId
+        val email = _googleAccount.value.email
+        viewModelScope.launch {
+            ChatPersistenceHelper.upsertChatSession(
+                context = getApplication(),
+                sessionId = sessionId,
+                messages = snapshot,
+                userEmail = email
+            )
         }
-        return array.toString()
-    }
-
-    private fun parseStoredMessages(json: String): List<RabbitChatMessage> {
-        if (json.isBlank()) return emptyList()
-        val list = mutableListOf<RabbitChatMessage>()
-        try {
-            val array = org.json.JSONArray(json)
-            for (i in 0 until array.length()) {
-                val obj = array.getJSONObject(i)
-                list.add(
-                    RabbitChatMessage(
-                        id = obj.optString("id", java.util.UUID.randomUUID().toString()),
-                        isUser = obj.optBoolean("isUser", false),
-                        text = obj.optString("text", ""),
-                        timestamp = obj.optLong("timestamp", System.currentTimeMillis())
-                    )
-                )
-            }
-        } catch (_: Exception) {}
-        return list
     }
 
     fun startNewChat() {
-        if (_chatMessages.value.isNotEmpty()) {
-            val firstPrompt = _chatMessages.value.firstOrNull { it.isUser }?.text ?: "Rabbit Session"
-            val title = if (firstPrompt.length > 32) firstPrompt.take(30) + "..." else firstPrompt
-            val session = ChatSession(
-                title = title,
-                messages = _chatMessages.value,
-                userEmail = _googleAccount.value.email
-            )
-            _pastSessions.value = listOf(session) + _pastSessions.value
-            viewModelScope.launch {
-                repository.saveChatSession(
-                    com.example.data.model.ChatSessionEntity(
-                        id = session.id,
-                        title = session.title,
-                        timestamp = session.timestamp,
-                        messagesJson = serializeMessages(session.messages),
-                        userEmail = session.userEmail
-                    )
-                )
-            }
-        }
+        persistCurrentChatSession()
+        activeSessionId = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString("active_chat_session_id", activeSessionId).apply()
         _chatMessages.value = emptyList()
         _currentDiagnostic.value = null
         _currentQuery.value = ""
@@ -1289,13 +1695,51 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun restoreSession(session: ChatSession) {
+        activeSessionId = session.id
+        prefs.edit().putString("active_chat_session_id", activeSessionId).apply()
         _chatMessages.value = session.messages
         _currentDiagnostic.value = session.messages.lastOrNull { !it.isUser }?.diagnosticResult
         _currentTab.value = RabbitNavTab.ADVISOR
     }
 
+    fun restoreSessionById(sessionId: String) {
+        val found = _pastSessions.value.firstOrNull { it.id == sessionId }
+        if (found != null) {
+            restoreSession(found)
+        } else {
+            viewModelScope.launch {
+                val matched = kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                    var target: com.example.data.model.ChatSessionEntity? = null
+                    while (target == null) {
+                        val currentList = repository.allChatSessions.firstOrNull()
+                        target = currentList?.firstOrNull { it.id == sessionId }
+                        if (target == null) delay(80L)
+                    }
+                    target
+                }
+                if (matched != null) {
+                    restoreSession(
+                        ChatSession(
+                            id = matched.id,
+                            title = matched.title,
+                            timestamp = matched.timestamp,
+                            messages = ChatPersistenceHelper.parseStoredMessages(matched.messagesJson),
+                            userEmail = matched.userEmail
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun deleteSession(sessionId: String) {
         _pastSessions.value = _pastSessions.value.filter { it.id != sessionId }
+        if (sessionId == activeSessionId) {
+            activeSessionId = java.util.UUID.randomUUID().toString()
+            prefs.edit().putString("active_chat_session_id", activeSessionId).apply()
+            _chatMessages.value = emptyList()
+            _currentDiagnostic.value = null
+        }
         viewModelScope.launch {
             repository.deleteChatSession(sessionId)
         }
@@ -1435,6 +1879,36 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             "Analyze this image"
         }
 
+        if (!wantsImageGeneration && imagesToSend.isEmpty()) {
+            val quickAction = RabbitDeviceActionExecutor.tryExecuteQuickCommand(getApplication(), displayQuery)
+            if (quickAction != null && quickAction.handled) {
+                val replyText = quickAction.localizedMessage(_isArabic.value)
+                val badge = quickAction.actionBadge.takeIf { it.isNotBlank() }?.let { "⚡ $it\n\n" }.orEmpty()
+                val fullReply = "$badge$replyText".trim()
+                val actionDiagnostic = ExecutiveDiagnosticResult(
+                    query = displayQuery,
+                    issueCategory = "Device Action",
+                    executiveSummary = replyText,
+                    fullMarkdownResponse = fullReply,
+                    isFromAi = true,
+                    isGeneralChat = true
+                )
+                _chatMessages.value = _chatMessages.value +
+                    RabbitChatMessage(isUser = true, text = displayQuery) +
+                    RabbitChatMessage(
+                        isUser = false,
+                        text = fullReply,
+                        diagnosticResult = actionDiagnostic
+                    )
+                _currentQuery.value = ""
+                persistCurrentChatSession()
+                if (_autoVoiceBriefing.value) {
+                    ttsManager.speak(replyText)
+                }
+                return
+            }
+        }
+
         if (!networkMonitor.isOnline.value) {
             val userMessage = RabbitChatMessage(
                 isUser = true,
@@ -1450,6 +1924,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             _currentQuery.value = ""
             _attachedImages.value = emptyList()
             _isImageGenMode.value = false
+            persistCurrentChatSession()
             return
         }
 
@@ -1462,11 +1937,17 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         _currentQuery.value = ""
         _attachedImages.value = emptyList()
         _isImageGenMode.value = false
+        persistCurrentChatSession()
 
         viewModelScope.launch {
             _isLoading.value = true
             _isGeneratingImage.value = wantsImageGeneration
             ttsManager.stop()
+            val shouldStreamVoice = _autoVoiceBriefing.value && !wantsImageGeneration
+            if (shouldStreamVoice) {
+                val queryHasArabic = displayQuery.any { it in '\u0600'..'\u06FF' }
+                ttsManager.beginLiveSpeechStream(isArabic = _isArabic.value || queryHasArabic)
+            }
             val startTimeMs = System.currentTimeMillis()
             val streamingMessageId = java.util.UUID.randomUUID().toString()
             var streamingBubbleAdded = false
@@ -1502,26 +1983,50 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                         customPrompt = _appConfig.value.customSystemPrompt,
                         temperature = _appConfig.value.aiTemperature,
                         attachedImages = imagesToSend,
+                        isProUnlocked = billingState.value.isProEffective,
                         onPartialText = { partial ->
-                            if (partial.isNotBlank()) {
+                            val cleanPartial = partial
+                                .replace(Regex("""\[\[ACTION:[^\]]*(?:\]\]|$)"""), "")
+                                .trim()
+                            if (cleanPartial.isNotBlank()) {
+                                if (shouldStreamVoice) {
+                                    ttsManager.onLivePartialText(cleanPartial)
+                                }
                                 if (!streamingBubbleAdded) {
                                     streamingBubbleAdded = true
                                     _chatMessages.value = _chatMessages.value + RabbitChatMessage(
                                         id = streamingMessageId,
                                         isUser = false,
-                                        text = partial,
+                                        text = cleanPartial,
                                         isStreaming = true
                                     )
                                 } else {
                                     _chatMessages.value = _chatMessages.value.map { msg ->
-                                        if (msg.id == streamingMessageId) msg.copy(text = partial, isStreaming = true) else msg
+                                        if (msg.id == streamingMessageId) msg.copy(text = cleanPartial, isStreaming = true) else msg
                                     }
                                 }
                             }
                         }
                     )
                 }
-                _currentDiagnostic.value = result
+                val rawFull = result.fullMarkdownResponse.ifBlank { result.executiveSummary }
+                val actionParse = RabbitDeviceActionExecutor.executeGeminiActionTags(getApplication(), rawFull)
+                val cleanedSummary = result.executiveSummary
+                    .replace(Regex("""\[\[ACTION:[^\]]*\]\]"""), "")
+                    .trim()
+                val combinedBadge = when {
+                    actionParse.executedActions.size > 1 -> "Multi-Task (${actionParse.executedActions.size}): " +
+                        actionParse.executedActions.mapNotNull { it.actionBadge.takeIf { b -> b.isNotBlank() } }.joinToString(" → ")
+                    else -> actionParse.executedActions.firstOrNull()?.actionBadge.orEmpty()
+                }
+                val actionBanner = combinedBadge.takeIf { it.isNotBlank() }?.let { "⚡ $it\n\n" }.orEmpty()
+                val cleanedResult = result.copy(
+                    executiveSummary = cleanedSummary.ifBlank {
+                        actionParse.executedActions.firstOrNull()?.localizedMessage(_isArabic.value) ?: result.executiveSummary
+                    },
+                    fullMarkdownResponse = (actionBanner + actionParse.cleanedText).trim()
+                )
+                _currentDiagnostic.value = cleanedResult
                 val elapsedMs = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(12L).toInt()
                 _analyticsState.value = _analyticsState.value.copy(
                     avgLatencyMs = ((_analyticsState.value.avgLatencyMs * 3 + elapsedMs) / 4).coerceAtLeast(45),
@@ -1531,9 +2036,9 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 val aiMessage = RabbitChatMessage(
                     id = if (streamingBubbleAdded) streamingMessageId else java.util.UUID.randomUUID().toString(),
                     isUser = false,
-                    text = result.executiveSummary,
-                    diagnosticResult = result,
-                    generatedBitmaps = result.generatedImages,
+                    text = cleanedResult.executiveSummary,
+                    diagnosticResult = cleanedResult,
+                    generatedBitmaps = cleanedResult.generatedImages,
                     isStreaming = false
                 )
                 _chatMessages.value = if (streamingBubbleAdded) {
@@ -1541,12 +2046,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     _chatMessages.value + aiMessage
                 }
+                persistCurrentChatSession()
 
-                if (_autoVoiceBriefing.value && result.generatedImages.isEmpty()) {
-                    val fullSpeech = result.fullMarkdownResponse.ifBlank { result.executiveSummary }
-                    ttsManager.speak(fullSpeech)
+                if (shouldStreamVoice && cleanedResult.generatedImages.isEmpty()) {
+                    val fullSpeech = actionParse.cleanedText.ifBlank { cleanedResult.executiveSummary }
+                    ttsManager.finishLiveSpeechStream(fullSpeech)
                 }
             } catch (e: TimeoutCancellationException) {
+                ttsManager.cancelLiveSpeechStream()
                 Log.e("RabbitViewModel", "AI generation timed out", e)
                 val errText = if (wantsImageGeneration) {
                     RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
@@ -1557,9 +2064,11 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
                     RabbitChatMessage(isUser = false, text = errText)
+                persistCurrentChatSession()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ttsManager.cancelLiveSpeechStream()
                 Log.e("RabbitViewModel", "AI call failed", e)
                 val errText = if (wantsImageGeneration) {
                     RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
@@ -1573,6 +2082,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
                     RabbitChatMessage(isUser = false, text = errText)
+                persistCurrentChatSession()
             } finally {
                 _isGeneratingImage.value = false
                 _isLoading.value = false

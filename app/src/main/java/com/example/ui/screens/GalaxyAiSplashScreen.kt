@@ -59,8 +59,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.RabbitViewModel
+import com.example.ui.components.ByMahmoudHeroSpotlight
 import com.example.ui.components.RabbitBrandLogo
 import com.example.ui.components.RabbitLineDrawingLogo
+import com.example.ui.theme.ColorOs17LiquidWaveBackground
+import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.util.rememberLiquidHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -236,6 +240,12 @@ fun GalaxyAiSplashScreen(
                 .background(opaqueBackdropBrush),
             contentAlignment = Alignment.Center
         ) {
+            // ColorOS 17 Deep Navy & Translucent Cyan/Blue/Violet Liquid-Glass Wave Backdrop
+            ColorOs17LiquidWaveBackground(
+                isDark = isDarkTheme,
+                intensity = 1.05f,
+                modifier = Modifier.fillMaxSize()
+            )
             // Consume background touches so they never pass through to the workspace behind splash
             Box(
                 modifier = Modifier
@@ -276,10 +286,22 @@ fun GalaxyAiSplashScreen(
                     Text(
                         text = "Rabbit AI",
                         color = primaryTextColor,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
+                        fontFamily = OrbitronFontFamily,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.4.sp,
                         textAlign = TextAlign.Center
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    ByMahmoudHeroSpotlight(
+                        revealProgress = rabbitLineProgress.value.coerceIn(0.3f, 1f),
+                        underlineProgress = rabbitLineProgress.value,
+                        isDark = isDarkTheme,
+                        fontSize = 14.sp,
+                        compactMode = true,
+                        badgeText = "By Mahmoud"
                     )
                 }
             }
@@ -334,8 +356,9 @@ fun GalaxyAiSplashScreen(
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
-                                text = if (isArabic) "يُرجى الاتصال بالإنترنت للوصول إلى رابيت AI" else "Please connect to the internet to access Rabbit AI",
+                                text = if (isArabic) "يُرجى الاتصال بالإنترنت للوصول إلى Rabbit AI" else "Please connect to the internet to access Rabbit AI",
                                 color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569),
+                                fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
                             )

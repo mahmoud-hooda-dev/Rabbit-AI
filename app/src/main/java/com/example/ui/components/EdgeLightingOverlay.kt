@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -17,11 +20,106 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.RabbitViewModel
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+/**
+ * Edge Lighting visual presets:
+ * - [CLASSIC_CYAN] is available to all users.
+ * - The 5 exclusive styles ([AURORA_BOREALIS], [NEON_PLASMA], [SOLAR_GOLD], [LIQUID_VIOLET], [EMERALD_MATRIX])
+ *   are unlocked with "Rabbit Mobility AI Pro".
+ */
+enum class EdgeLightingStyle(
+    val id: String,
+    val titleEn: String,
+    val titleAr: String,
+    val requiresPro: Boolean,
+    val primaryColor: Color,
+    val secondaryColor: Color,
+    val tertiaryColor: Color,
+    val quaternaryColor: Color,
+    val highlightColor: Color
+) {
+    CLASSIC_CYAN(
+        id = "classic_cyan",
+        titleEn = "Classic Cyan",
+        titleAr = "سماوي كلاسيكي",
+        requiresPro = false,
+        primaryColor = Color(0xFF00E5FF),
+        secondaryColor = Color(0xFF6366F1),
+        tertiaryColor = Color(0xFFA855F7),
+        quaternaryColor = Color(0xFFEC4899),
+        highlightColor = Color(0xFF10B981)
+    ),
+    AURORA_WAVE(
+        id = "aurora_wave",
+        titleEn = "Aurora Wave",
+        titleAr = "موجة الشفق",
+        requiresPro = true,
+        primaryColor = Color(0xFF00F5D4),
+        secondaryColor = Color(0xFF00BBF9),
+        tertiaryColor = Color(0xFF38BDF8),
+        quaternaryColor = Color(0xFF7B2CBF),
+        highlightColor = Color(0xFF10D876)
+    ),
+    CYBER_GOLD(
+        id = "cyber_gold",
+        titleEn = "Cyber Gold",
+        titleAr = "ذهب سايبر",
+        requiresPro = true,
+        primaryColor = Color(0xFFFBBF24),
+        secondaryColor = Color(0xFFF59E0B),
+        tertiaryColor = Color(0xFFEF4444),
+        quaternaryColor = Color(0xFFFDE047),
+        highlightColor = Color(0xFFFB923C)
+    ),
+    HYPER_VIOLET(
+        id = "hyper_violet",
+        titleEn = "Hyper Violet",
+        titleAr = "هايبر بنفسجي",
+        requiresPro = true,
+        primaryColor = Color(0xFFC084FC),
+        secondaryColor = Color(0xFF8B5CF6),
+        tertiaryColor = Color(0xFF3B82F6),
+        quaternaryColor = Color(0xFFEC4899),
+        highlightColor = Color(0xFFE879F9)
+    ),
+    LIQUID_CRIMSON(
+        id = "liquid_crimson",
+        titleEn = "Liquid Crimson",
+        titleAr = "قرمزي سائل",
+        requiresPro = true,
+        primaryColor = Color(0xFFF43F5E),
+        secondaryColor = Color(0xFFE11D48),
+        tertiaryColor = Color(0xFFFB7185),
+        quaternaryColor = Color(0xFFFDA4AF),
+        highlightColor = Color(0xFFBE123C)
+    ),
+    PRISM_RAINBOW(
+        id = "prism_rainbow",
+        titleEn = "Prism Rainbow",
+        titleAr = "قوس قزح منشوري",
+        requiresPro = true,
+        primaryColor = Color(0xFF10D876),
+        secondaryColor = Color(0xFF38BDF8),
+        tertiaryColor = Color(0xFFC084FC),
+        quaternaryColor = Color(0xFFF43F5E),
+        highlightColor = Color(0xFFFBBF24)
+    );
+
+    companion object {
+        val EXCLUSIVE_PRO_STYLES: List<EdgeLightingStyle>
+            get() = entries.filter { it.requiresPro }
+
+        fun fromId(rawId: String?): EdgeLightingStyle =
+            entries.firstOrNull { it.id.equals(rawId?.trim(), ignoreCase = true) } ?: CLASSIC_CYAN
+    }
+}
 
 /**
  * Convenience overload bound to [RabbitViewModel] state so the natural edge aurora
@@ -38,12 +136,21 @@ fun EdgeLightingOverlay(
     val isGeneratingImage by viewModel.isGeneratingImage.collectAsState()
     val isPreviewActive by viewModel.edgeLightingPreviewActive.collectAsState()
     val appConfig by viewModel.appConfig.collectAsState()
+    val selectedStyle by viewModel.edgeLightingStyle.collectAsState()
+    val billingState by viewModel.billingState.collectAsState()
+
+    val effectiveStyle = if (selectedStyle.requiresPro && !billingState.isProEffective) {
+        EdgeLightingStyle.CLASSIC_CYAN
+    } else {
+        selectedStyle
+    }
 
     EdgeLightingOverlay(
         isEnabled = isEnabled,
         isLoading = isLoading || isGeneratingImage,
         isPreviewActive = isPreviewActive,
         accentHex = appConfig.themeAccentColorHex,
+        lightingStyle = effectiveStyle,
         modifier = modifier
     )
 }
@@ -63,6 +170,7 @@ fun EdgeLightingOverlay(
     isLoading: Boolean,
     isPreviewActive: Boolean = false,
     accentHex: String = "#00D2FF",
+    lightingStyle: EdgeLightingStyle = EdgeLightingStyle.CLASSIC_CYAN,
     modifier: Modifier = Modifier
 ) {
     val active = isEnabled && (isLoading || isPreviewActive)
@@ -75,10 +183,14 @@ fun EdgeLightingOverlay(
     )
     if (intensity <= 0.01f) return
 
-    val accentColor = try {
-        Color(android.graphics.Color.parseColor(accentHex))
-    } catch (_: Exception) {
-        Color(0xFF00D2FF)
+    val accentColor = if (lightingStyle == EdgeLightingStyle.CLASSIC_CYAN) {
+        try {
+            Color(android.graphics.Color.parseColor(accentHex))
+        } catch (_: Exception) {
+            lightingStyle.primaryColor
+        }
+    } else {
+        lightingStyle.primaryColor
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "livingEdgeAuroraTransition")
@@ -88,7 +200,7 @@ fun EdgeLightingOverlay(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8400, easing = LinearEasing),
+            animation = tween(durationMillis = if (lightingStyle.requiresPro) 6800 else 8400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "auroraOrbitPrimary"
@@ -98,7 +210,7 @@ fun EdgeLightingOverlay(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12200, easing = LinearEasing),
+            animation = tween(durationMillis = if (lightingStyle.requiresPro) 9800 else 12200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "auroraOrbitSecondary"
@@ -114,13 +226,25 @@ fun EdgeLightingOverlay(
         label = "auroraBreathPhase"
     )
 
-    val cyanTone = Color(0xFF00E5FF)
-    val indigoTone = Color(0xFF6366F1)
-    val violetTone = Color(0xFFA855F7)
-    val roseTone = Color(0xFFEC4899)
-    val mintTone = Color(0xFF10B981)
+    val cyanTone = lightingStyle.primaryColor
+    val indigoTone = lightingStyle.secondaryColor
+    val violetTone = lightingStyle.tertiaryColor
+    val roseTone = lightingStyle.quaternaryColor
+    val mintTone = lightingStyle.highlightColor
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    val auroraWashModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                renderEffect = AndroidRenderEffect
+                    .createBlurEffect(22f, 22f, Shader.TileMode.CLAMP)
+                    .asComposeRenderEffect()
+            }
+    } else {
+        modifier.fillMaxSize()
+    }
+
+    Canvas(modifier = auroraWashModifier) {
         val w = size.width
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas

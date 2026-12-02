@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -43,19 +44,19 @@ private val RabbitDarkColorScheme = darkColorScheme(
     onPrimary = TextOnMint,
     primaryContainer = Color(0xFF064E2E),
     onPrimaryContainer = Color(0xFFA7F3D0),
-    secondary = RabbitLime,
-    onSecondary = Color(0xFF1E2F02),
-    secondaryContainer = Color(0xFF2C3E08),
-    onSecondaryContainer = Color(0xFFECFCCB),
-    tertiary = RabbitCyan,
+    secondary = ZynxElectricBlue,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF172554),
+    onSecondaryContainer = Color(0xFFDBEAFE),
+    tertiary = ZynxCyanGlow,
     onTertiary = Color(0xFF00363A),
-    background = RabbitObsidian,
+    background = ZynxDeepNavy,
     onBackground = TextPrimary,
-    surface = RabbitSurface,
+    surface = SolidDrawerDark,
     onSurface = TextPrimary,
-    surfaceVariant = RabbitNavySteel,
+    surfaceVariant = SolidDrawerCardDark,
     onSurfaceVariant = TextSecondary,
-    outline = RabbitBorder,
+    outline = SolidTopBarBorderDark,
     error = AlertRed,
     onError = TextPrimary
 )
@@ -156,15 +157,21 @@ fun MyApplicationTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        @Suppress("DEPRECATION")
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                val barColor = if (darkTheme) RabbitObsidian.toArgb() else LightBackground.toArgb()
-                window.statusBarColor = barColor
-                window.navigationBarColor = barColor
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
-                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    @Suppress("DEPRECATION")
+                    val barColor = if (darkTheme) RabbitObsidian.toArgb() else LightBackground.toArgb()
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = barColor
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = barColor
+                }
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
             }
         }
     }

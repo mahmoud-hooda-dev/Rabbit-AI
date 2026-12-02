@@ -1,7 +1,9 @@
 package com.example
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -9,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -57,6 +60,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalNavigationDrawer
@@ -121,11 +125,21 @@ import com.example.util.configureAppCheck
 import com.example.util.rememberLiquidHaptics
 import kotlinx.coroutines.launch
 
+import android.content.Intent
+import com.example.assistant.AssistantWakeActivity
+import com.example.ui.components.DefaultAssistantPromptDialog
+import com.example.util.AssistantRoleHelper
+import com.example.util.SideButtonLocator
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        com.example.ads.RabbitAdMobConfig.ensureInitialized(this)
         enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val initialExternalQuery = intent?.getStringExtra("extra_initial_query")
+        val initialRestoreSessionId = intent?.getStringExtra("extra_restore_session_id")
         setContent {
             val viewModel: RabbitViewModel = viewModel()
 
@@ -151,7 +165,12 @@ class MainActivity : ComponentActivity() {
                 fontSizeScale = fontSizeScale,
                 accentColorHex = accentColorHex
             ) {
-                RabbitAiApp(viewModel = viewModel, isDarkTheme = isDarkTheme)
+                RabbitAiApp(
+                    viewModel = viewModel,
+                    isDarkTheme = isDarkTheme,
+                    initialExternalQuery = initialExternalQuery,
+                    initialRestoreSessionId = initialRestoreSessionId
+                )
             }
         }
     }
@@ -160,7 +179,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun RabbitAiApp(
     viewModel: RabbitViewModel = viewModel(),
-    isDarkTheme: Boolean = true
+    isDarkTheme: Boolean = true,
+    initialExternalQuery: String? = null,
+    initialRestoreSessionId: String? = null
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     val googleAccount by viewModel.googleAccount.collectAsState()
@@ -175,6 +196,8 @@ fun RabbitAiApp(
 
     val showUserStudioWindow by viewModel.showUserStudioWindow.collectAsState()
     val showOwnerStudioWindow by viewModel.showOwnerStudioWindow.collectAsState()
+    val showOwnerPinStudioModal by viewModel.showOwnerPinStudioModal.collectAsState()
+    val isOfflineServiceOpen by viewModel.isOfflineServiceOpen.collectAsState()
 
     // Shared VoiceRecognizerManager for bottom Search Bar voice dictation
     val context = LocalContext.current
@@ -194,11 +217,98 @@ fun RabbitAiApp(
         )
     }
 
-    BackHandler(enabled = showVersion21Intro || showSplashScreen || showUserStudioWindow || showOwnerStudioWindow || currentTab != RabbitNavTab.ADVISOR || drawerState.isOpen) {
+    var hasNotificationPermission by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        )
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted
+    }
+
+    var showDefaultAssistantDialog by remember { mutableStateOf(false) }
+    var isDefaultAssistantHeld by remember {
+        mutableStateOf(AssistantRoleHelper.isDefaultAssistantHeld(context))
+    }
+    val sideButtonPlacement = remember(context) { SideButtonLocator.resolvePlacement(context) }
+
+    val assistantRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val heldNow = AssistantRoleHelper.isDefaultAssistantHeld(context)
+        isDefaultAssistantHeld = heldNow
+        AssistantRoleHelper.markAssistantPromptHandled(context)
+        if (heldNow) {
+            showDefaultAssistantDialog = false
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    if (isArabic) "تم تعيين Rabbit AI كمساعد افتراضي! اضغط مطولاً على الزر الجانبي للاستيقاظ."
+                    else "Rabbit AI is now your Default Assistant! Long-press your side button anytime."
+                )
+            }
+        }
+    }
+
+    val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val heldNow = AssistantRoleHelper.isDefaultAssistantHeld(context)
+                if (heldNow && !isDefaultAssistantHeld) {
+                    showDefaultAssistantDialog = false
+                }
+                isDefaultAssistantHeld = heldNow
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycleOwner?.lifecycle?.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(initialExternalQuery, initialRestoreSessionId) {
+        if (!initialRestoreSessionId.isNullOrBlank()) {
+            viewModel.restoreSessionById(initialRestoreSessionId)
+        } else if (!initialExternalQuery.isNullOrBlank()) {
+            viewModel.submitQueryDirectly(initialExternalQuery)
+        }
+    }
+
+    LaunchedEffect(showVersion21Intro, showSplashScreen) {
+        if (!showVersion21Intro && !showSplashScreen) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission) {
+                val notifPrefs = context.getSharedPreferences("rabbit_assistant_prefs", Context.MODE_PRIVATE)
+                if (!notifPrefs.getBoolean("post_notifications_prompted", false)) {
+                    notifPrefs.edit().putBoolean("post_notifications_prompted", true).apply()
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (AssistantRoleHelper.shouldShowDownloadAssistantPrompt(context)) {
+                kotlinx.coroutines.delay(450L)
+                isDefaultAssistantHeld = AssistantRoleHelper.isDefaultAssistantHeld(context)
+                showDefaultAssistantDialog = true
+            }
+        }
+    }
+
+    BackHandler(enabled = showVersion21Intro || showSplashScreen || showOwnerPinStudioModal || showUserStudioWindow || showOwnerStudioWindow || isOfflineServiceOpen || currentTab != RabbitNavTab.ADVISOR || drawerState.isOpen) {
         if (showVersion21Intro) {
             viewModel.dismissVersion21Intro()
         } else if (showSplashScreen) {
             viewModel.dismissSplashScreen()
+        } else if (showOwnerPinStudioModal) {
+            viewModel.closeOwnerPinStudioModal()
+        } else if (isOfflineServiceOpen) {
+            viewModel.closeOfflineService()
         } else if (showUserStudioWindow) {
             viewModel.closeUserStudioWindow()
         } else if (showOwnerStudioWindow) {
@@ -211,7 +321,7 @@ fun RabbitAiApp(
     }
 
     val isDrawerTargetOpen = drawerState.targetValue == DrawerValue.Open || drawerState.isOpen
-    val isBackdropBlurred = isDrawerTargetOpen || showUserStudioWindow || showOwnerStudioWindow
+    val isBackdropBlurred = isDrawerTargetOpen || showUserStudioWindow || showOwnerStudioWindow || showOwnerPinStudioModal
     val backdropBlurDp by animateDpAsState(
         targetValue = if (isBackdropBlurred) 18.dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -234,12 +344,25 @@ fun RabbitAiApp(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
-                scrimColor = if (isDarkTheme) Color(0x88030712) else Color(0x550F172A),
+                scrimColor = if (isDarkTheme) Color(0xBC030712) else Color(0xCCF8FAFC),
                 drawerContent = {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         RabbitGeminiDrawer(
                             viewModel = viewModel,
                             isDrawerOpen = isDrawerTargetOpen,
+                            isDefaultAssistantHeld = isDefaultAssistantHeld,
+                            onOpenAssistantSetup = {
+                                scope.launch { drawerState.close() }
+                                isDefaultAssistantHeld = AssistantRoleHelper.isDefaultAssistantHeld(context)
+                                showDefaultAssistantDialog = true
+                            },
+                            onTestSideButtonWake = {
+                                scope.launch { drawerState.close() }
+                                val wakeIntent = Intent(context, AssistantWakeActivity::class.java).apply {
+                                    putExtra(AssistantWakeActivity.EXTRA_FROM_SIDE_BUTTON, true)
+                                }
+                                context.startActivity(wakeIntent)
+                            },
                             onCloseDrawer = { scope.launch { drawerState.close() } }
                         )
                     }
@@ -247,10 +370,20 @@ fun RabbitAiApp(
                 modifier = Modifier.testTag("gemini_modal_drawer")
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    val blurCompatModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlurDp > 0.5.dp) {
+                        Modifier.blur(backdropBlurDp)
+                    } else {
+                        Modifier
+                    }
+                    val legacyScrimAlpha by animateFloatAsState(
+                        targetValue = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && isBackdropBlurred) 0.42f else 0f,
+                        animationSpec = tween(durationMillis = 220),
+                        label = "LegacyBackdropScrimAlpha"
+                    )
                     Scaffold(
                         modifier = Modifier
                             .fillMaxSize()
-                            .blur(backdropBlurDp)
+                            .then(blurCompatModifier)
                             .graphicsLayer {
                                 scaleX = backdropScale
                                 scaleY = backdropScale
@@ -285,11 +418,19 @@ fun RabbitAiApp(
                                 .padding(innerPadding)
                         ) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // If on secondary category screen, render sleek top bar with Back button
+                                // If on secondary category screen, render solid opaque top bar with Back button
                                 if (currentTab != RabbitNavTab.ADVISOR) {
+                                    val secondaryTopBarBg = if (isDarkTheme) com.example.ui.theme.SolidTopBarDark else com.example.ui.theme.SolidTopBarLight
+                                    val secondaryTopBarBorder = if (isDarkTheme) com.example.ui.theme.SolidTopBarBorderDark else com.example.ui.theme.SolidTopBarBorderLight
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(secondaryTopBarBg)
+                                    ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .background(secondaryTopBarBg)
                                             .windowInsetsPadding(
                                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                                             )
@@ -307,6 +448,7 @@ fun RabbitAiApp(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .weight(1f, fill = false)
+                                                .background(Color.Transparent)
                                                 .animateContentSize(
                                                     animationSpec = spring(
                                                         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -332,40 +474,49 @@ fun RabbitAiApp(
 
                                             Spacer(modifier = Modifier.width(4.dp))
 
-                                            RabbitBrandLogo(size = 24.dp, framed = true)
+                                            RabbitBrandLogo(size = 24.dp, framed = false, animateGlow = false)
 
                                             Spacer(modifier = Modifier.width(6.dp))
 
                                             val customFont = com.example.ui.theme.LocalCustomFontColor.current
                                             val textPrimaryColor = if (customFont != Color.Unspecified) customFont else (if (isDarkTheme) TextPrimary else LightTextPrimary)
 
-                                            Text(
-                                                text = "Rabbit AI",
-                                                color = textPrimaryColor,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1
-                                            )
+                                            val mutedLabelColor = if (isDarkTheme) TextMuted else LightTextMuted
+                                            Column {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = "Rabbit AI",
+                                                        color = textPrimaryColor,
+                                                        fontFamily = com.example.ui.theme.OrbitronFontFamily,
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        maxLines = 1
+                                                    )
 
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
 
-                                            val secondaryTopBadgeUserText = remember(googleAccount) {
-                                                val cleanName = googleAccount.displayName.trim()
-                                                if (googleAccount.isSignedIn && cleanName.isNotBlank() && !cleanName.equals("Guest", ignoreCase = true)) {
-                                                    "| $cleanName"
-                                                } else {
-                                                    "| User"
+                                                    val secondaryBadgeLabels = remember(googleAccount) {
+                                                        com.example.ui.components.buildHeaderSignatureLabels(googleAccount)
+                                                    }
+
+                                                    com.example.ui.components.ByMahmoudCompactLiveBadge(
+                                                        text = "| By Mahmoud",
+                                                        cycleLabels = secondaryBadgeLabels,
+                                                        cycleIntervalMs = 3200L,
+                                                        isDark = isDarkTheme,
+                                                        fontSize = 11.sp,
+                                                        showSparkle = false,
+                                                        onFiveTaps = { viewModel.openOwnerPinStudioModal() }
+                                                    )
                                                 }
+                                                Text(
+                                                    text = if (isArabic) "صُنع لـ Rabbit Mobility" else "Made for Rabbit Mobility",
+                                                    color = mutedLabelColor,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1
+                                                )
                                             }
-
-                                            com.example.ui.components.ByMahmoudCompactLiveBadge(
-                                                text = "| By Mahmoud",
-                                                alternateText = secondaryTopBadgeUserText,
-                                                cycleIntervalMs = 3200L,
-                                                isDark = isDarkTheme,
-                                                fontSize = 11.sp,
-                                                showSparkle = false
-                                            )
 
 
                                         }
@@ -418,6 +569,8 @@ fun RabbitAiApp(
                                                 )
                                             }
                                         }
+                                    }
+                                    HorizontalDivider(color = secondaryTopBarBorder, thickness = 1.dp)
                                     }
                                 }
 
@@ -474,6 +627,15 @@ fun RabbitAiApp(
                                             RabbitNavTab.SUPPORT -> CustomerSupportScreen(
                                                 viewModel = viewModel
                                             )
+                                            RabbitNavTab.PRO_SUBSCRIPTION -> com.example.ui.screens.RabbitProSubscriptionScreen(
+                                                viewModel = viewModel
+                                            )
+                                            RabbitNavTab.NEWS_CENTER -> com.example.ui.screens.ZynxNewsAndAdsCenterScreen(
+                                                viewModel = viewModel
+                                            )
+                                            RabbitNavTab.ABOUT_APP -> com.example.ui.screens.AboutAppScreen(
+                                                viewModel = viewModel
+                                            )
                                             RabbitNavTab.OWNER_STUDIO -> OwnerStudioContent(
                                                 viewModel = viewModel,
                                                 onClose = { viewModel.setTab(RabbitNavTab.ADVISOR) }
@@ -483,11 +645,27 @@ fun RabbitAiApp(
                                 }
                             }
 
-                            // Full-screen offline barrier if internet is disconnected
-                            if (!isOnline) {
-                                com.example.ui.components.OfflineBarrierScreen(
+                            // Full-screen offline barrier & animated "| Offline Category" workspace
+                            if (!isOnline || isOfflineServiceOpen) {
+                                com.example.ui.components.OfflineBarrierAndCategoryHost(
+                                    viewModel = viewModel,
                                     isArabic = isArabic,
+                                    isOfflineServiceOpen = isOfflineServiceOpen,
+                                    onOpenOfflineService = { viewModel.openOfflineService() },
+                                    onCloseOfflineService = { viewModel.closeOfflineService() },
                                     onRetry = { viewModel.retryConnection() }
+                                )
+                            }
+
+                            // Clean frosted scrim fallback on Android 8-11 (API 26-30) where RenderEffect blur is unavailable
+                            if (legacyScrimAlpha > 0.01f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            (if (isDarkTheme) Color(0xFF020617) else Color(0xFF0F172A))
+                                                .copy(alpha = legacyScrimAlpha)
+                                        )
                                 )
                             }
                         }
@@ -529,6 +707,21 @@ fun RabbitAiApp(
             )
         }
 
+        // PIN-Protected Owner Studio Modal (Opened via 5 taps on By Mahmoud, PIN: 2514)
+        AnimatedVisibility(
+            visible = showOwnerPinStudioModal,
+            enter = fadeIn(tween(220)) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
+            ) + slideInVertically(initialOffsetY = { it / 12 }),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.95f)
+        ) {
+            com.example.ui.components.ZynxOwnerPinStudioModal(
+                viewModel = viewModel,
+                onClose = { viewModel.closeOwnerPinStudioModal() }
+            )
+        }
+
         // First-Time Intro (v3.0) & Replayable Splash Overlay
         if (showVersion21Intro) {
             com.example.ui.screens.Version21IntroScreen(
@@ -544,6 +737,41 @@ fun RabbitAiApp(
                 viewModel = viewModel,
                 isDarkTheme = isDarkTheme,
                 onFinish = { viewModel.dismissSplashScreen() }
+            )
+        }
+
+        if (showDefaultAssistantDialog && !showVersion21Intro && !showSplashScreen) {
+            DefaultAssistantPromptDialog(
+                isArabic = isArabic,
+                sideButtonGuideText = AssistantRoleHelper.getSideButtonGuideText(isArabic),
+                detectedSideButtonDeviceLabel = sideButtonPlacement.manufacturerLabel,
+                isAlreadyDefaultAssistant = isDefaultAssistantHeld,
+                onSetDefaultAssistant = {
+                    AssistantRoleHelper.markAssistantPromptHandled(context)
+                    AssistantRoleHelper.openDefaultAssistantSettingsPage(context = context)
+                },
+                onOpenSideButtonSettings = {
+                    AssistantRoleHelper.markAssistantPromptHandled(context)
+                    try {
+                        context.startActivity(
+                            AssistantRoleHelper.createManageDefaultAppsSettingsIntent(newTask = true)
+                        )
+                    } catch (_: Exception) {
+                        AssistantRoleHelper.openDefaultAssistantSettingsPage(context)
+                    }
+                },
+                onTestWakeup = {
+                    AssistantRoleHelper.markAssistantPromptHandled(context)
+                    showDefaultAssistantDialog = false
+                    val wakeIntent = Intent(context, AssistantWakeActivity::class.java).apply {
+                        putExtra(AssistantWakeActivity.EXTRA_FROM_SIDE_BUTTON, true)
+                    }
+                    context.startActivity(wakeIntent)
+                },
+                onDismiss = {
+                    AssistantRoleHelper.markAssistantPromptHandled(context)
+                    showDefaultAssistantDialog = false
+                }
             )
         }
     }
