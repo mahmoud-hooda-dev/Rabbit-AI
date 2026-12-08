@@ -84,6 +84,7 @@ import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.OrbitronFontFamily
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.ZynxCyanGlow
@@ -283,6 +284,32 @@ fun AboutAppScreen(
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.sp
                             )
+
+                            // Active GitHub Repository indicator
+                            val effectiveRepo = OneOsGitHubUpdater.getEffectiveRepo(context)
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x200D1424))
+                                    .border(1.dp, Color(0x3500F0FF), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Memory,
+                                    null,
+                                    tint = ZynxCyanGlow,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "REPO: $effectiveRepo",
+                                    color = Color(0xFFE2E8F0),
+                                    fontSize = 11.sp,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
 
                             // Status Banner
                             if (!gitHubStatusMsg.isNullOrBlank()) {

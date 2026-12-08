@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Publish
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -91,6 +93,7 @@ fun ZynxOwnerPinStudioModal(
 ) {
     val haptics = rememberLiquidHaptics()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val isArabic by viewModel.isArabic.collectAsState()
     val isUnlocked by viewModel.isOwnerPinUnlocked.collectAsState()
     val billingState by viewModel.billingState.collectAsState()
@@ -114,6 +117,7 @@ fun ZynxOwnerPinStudioModal(
     var bannerImageUrlInput by remember(remoteFeed.bannerImageUrl) { mutableStateOf(remoteFeed.bannerImageUrl) }
     var latestVersionInput by remember(remoteFeed.latestVersion) { mutableStateOf(remoteFeed.latestVersion) }
     var changelogInput by remember(remoteFeed.changelog) { mutableStateOf(remoteFeed.changelog) }
+    var githubRepoInput by remember { mutableStateOf(com.example.util.OneOsGitHubUpdater.getEffectiveRepo(context)) }
 
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
@@ -549,6 +553,12 @@ fun ZynxOwnerPinStudioModal(
                                     placeholder = "4.0.0"
                                 )
                                 StudioTextField(
+                                    value = githubRepoInput,
+                                    onValueChange = { githubRepoInput = it },
+                                    label = if (isArabic) "مستودع GitHub للتحديثات (OTA Repo)" else "GitHub OTA Repository (owner/repo)",
+                                    placeholder = "YOUR_GITHUB_USERNAME/YOUR_REPO_NAME"
+                                )
+                                StudioTextField(
                                     value = changelogInput,
                                     onValueChange = { changelogInput = it },
                                     label = if (isArabic) "سجل التغييرات والتحديثات" else "Release Changelog",
@@ -594,6 +604,34 @@ fun ZynxOwnerPinStudioModal(
                                     )
                                 }
 
+                                OutlinedButton(
+                                    onClick = {
+                                        haptics.successRipple()
+                                        viewModel.simulateGitHubUpdate("v3.1.0")
+                                        actionFeedback = if (isArabic) {
+                                            "تمت محاكاة تحديث v3.1.0 بنجاح! راجع شاشة 'حول التطبيق' لتجربة التحميل والتثبيت ✓"
+                                        } else {
+                                            "Simulated v3.1.0 OTA release ready in About App screen ✓"
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 44.dp)
+                                        .testTag("owner_simulate_ota_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF10D876))
+                                ) {
+                                    Icon(Icons.Default.Download, null, tint = Color(0xFF10D876), modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isArabic) "تجربة محاكاة التحديث (v3.1.0 OTA)" else "Test OTA Update Flow (Simulate v3.1.0)",
+                                        color = Color(0xFF10D876),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
                                 // Primary Local Deploy & Publish Button
                                 Button(
                                     onClick = {
@@ -614,6 +652,7 @@ fun ZynxOwnerPinStudioModal(
                                             adTitle = ""
                                             adSubtitle = ""
                                         }
+                                        viewModel.setCustomGitHubRepo(context, githubRepoInput)
                                         viewModel.updateOwnerBannerAndVersion(
                                             bannerImageUrl = bannerImageUrlInput,
                                             latestVersion = latestVersionInput,

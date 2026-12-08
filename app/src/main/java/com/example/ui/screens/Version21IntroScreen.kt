@@ -18,7 +18,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -57,7 +59,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -147,6 +151,8 @@ fun Version21IntroScreen(
     val isArabic by viewModel.isArabic.collectAsState()
     val currentSlideIndex by viewModel.introSlideIndex.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    var dismissedEdgeTooltip by remember { mutableStateOf(false) }
+    var dismissedOfflineTooltip by remember { mutableStateOf(false) }
 
     // ColorOS 17 Liquid-Glass Navy Palette Tokens (Cyan + Electric Blue + Violet)
     val palette = remember(isDarkTheme) {
@@ -760,6 +766,101 @@ fun Version21IntroScreen(
                                     )
                                 )
                         )
+                    }
+                }
+
+                // --- OPTIONAL DISMISSIBLE FEATURE ONBOARDING TOOLTIPS ---
+                val activeTooltipKey = when {
+                    currentSlideIndex in 0..1 && !dismissedEdgeTooltip -> "edge"
+                    currentSlideIndex in 3..4 && !dismissedOfflineTooltip -> "offline"
+                    else -> null
+                }
+                AnimatedVisibility(
+                    visible = activeTooltipKey != null,
+                    enter = fadeIn(tween(220)) + slideInVertically { -it / 3 },
+                    exit = fadeOut(tween(180)) + shrinkVertically()
+                ) {
+                    val isEdgeTip = activeTooltipKey == "edge"
+                    val tipTitle = if (isEdgeTip) {
+                        if (isArabic) "تلميح: استوديو إضاءة الحواف (Edge Lighting)" else "Tip: Edge Lighting Studio"
+                    } else {
+                        if (isArabic) "تلميح: وضع عدم الاتصال (Offline Category)" else "Tip: Offline Category"
+                    }
+                    val tipBody = if (isEdgeTip) {
+                        if (isArabic) "خصّص إضاءة الحواف النيون من القائمة الجانبية لتتفاعل بسلاسة مع شاشتك."
+                        else "Customize glowing Liquid Glass edge borders anytime from the side menu."
+                    } else {
+                        if (isArabic) "تصفح محطات القاهرة وقواعد الأمان والمحادثات المحفوظة تلقائياً عند انقطاع الإنترنت."
+                        else "Browse cached Cairo & Giza hubs, safety rules, and saved chats automatically offline."
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.accentCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                            .testTag("intro_feature_tooltip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentCyan.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lightbulb,
+                                contentDescription = tipTitle,
+                                tint = palette.accentCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tipTitle,
+                                color = palette.accentCyan,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = tipBody,
+                                color = palette.textSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.accentCyan.copy(alpha = 0.16f))
+                                .clickable {
+                                    haptics.lightTick()
+                                    if (isEdgeTip) dismissedEdgeTooltip = true
+                                    else dismissedOfflineTooltip = true
+                                }
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                                .testTag("intro_tooltip_dismiss_button")
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (isArabic) "فهمت" else "Got it",
+                                    color = palette.accentCyan,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Dismiss tip",
+                                    tint = palette.accentCyan,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
                     }
                 }
 

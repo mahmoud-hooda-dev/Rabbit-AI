@@ -31,12 +31,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,9 +73,6 @@ import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
-import com.example.ui.theme.LightSurfaceElevated
-import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalCustomFontColor
@@ -75,7 +82,6 @@ import com.example.ui.theme.SolidDrawerCardDark
 import com.example.ui.theme.SolidDrawerCardLight
 import com.example.ui.theme.SolidDrawerDark
 import com.example.ui.theme.SolidDrawerLight
-import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ZynxCyanGlow
@@ -85,13 +91,13 @@ import com.example.util.rememberLiquidHaptics
 
 /**
  * Solid Dark-Navy Side Menu Drawer (#070B14) with zero transparent bleed-through.
- * Keep menu clean — includes ONLY:
- * 1. "New Chat"
- * 2. "Edge Lighting Studio" (PRO badge)
- * 3. "News & Community"
- * 4. "About App"
- * 5. "Rabbit Mobility AI Pro" Card
- * 6. Bottom Google AdMob 320x50 Banner Slot
+ * All navigation choices restored and neatly categorized:
+ * - AI Conversation & Prompts
+ * - Mobility & Fleet Intelligence
+ * - ZynxOS System & Utilities
+ * - Interactive Experience & Replays (v2.1 entrance scene & opening splash)
+ * - Rabbit Mobility AI Pro Subscription Card
+ * - Compact Google AdMob 320x50 Banner Slot
  */
 @Composable
 fun RabbitGeminiDrawer(
@@ -144,31 +150,31 @@ fun RabbitGeminiDrawer(
     Column(
         modifier = Modifier
             .fillMaxHeight()
-            .fillMaxWidth(0.90f)
-            .widthIn(max = 352.dp)
+            .fillMaxWidth(0.92f)
+            .widthIn(max = 356.dp)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(vertical = 8.dp, horizontal = 6.dp)
+            .padding(vertical = 6.dp, horizontal = 4.dp)
             .graphicsLayer {
                 cameraDistance = 14f * density.density
                 scaleX = drawerScale
                 scaleY = drawerScale
                 rotationY = drawerTiltDeg
             }
-            .clip(RoundedCornerShape(28.dp))
-            .background(drawerBg) // Solid, opaque deep dark-navy #070B14
+            .clip(RoundedCornerShape(26.dp))
+            .background(drawerBg)
             .border(
-                width = 1.4.dp,
+                width = 1.3.dp,
                 brush = frostedBorderBrush,
-                shape = RoundedCornerShape(28.dp)
+                shape = RoundedCornerShape(26.dp)
             )
-            .padding(14.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag("gemini_right_drawer")
     ) {
         // --- DRAWER HEADER: Rabbit AI + clean unboxed "| By Mahmoud" ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
+                .padding(bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -210,7 +216,7 @@ fun RabbitGeminiDrawer(
                     Text(
                         text = if (isArabic) "صُنع لـ Rabbit Mobility • By Mahmoud" else "Made for Rabbit Mobility • By Mahmoud",
                         color = textSecondaryColor,
-                        fontSize = 10.sp,
+                        fontSize = 9.8.sp,
                         letterSpacing = 0.1.sp
                     )
                 }
@@ -222,7 +228,7 @@ fun RabbitGeminiDrawer(
                     onCloseDrawer()
                 },
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(cardBg)
                     .border(1.dp, borderColor, CircleShape)
@@ -239,16 +245,24 @@ fun RabbitGeminiDrawer(
             }
         }
 
-        HorizontalDivider(color = borderColor.copy(alpha = 0.5f), thickness = 1.dp)
-        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = borderColor.copy(alpha = 0.45f), thickness = 1.dp)
+        Spacer(modifier = Modifier.height(8.dp))
 
-        // --- CLEAN MENU LIST (ONLY 5 CORE SECTIONS) ---
+        // --- SCROLLABLE COMPREHENSIVE MENU LIST ---
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // ==========================================
+            // Section 1: AI CONVERSATION & TOOLS
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "المحادثة والذكاء الاصطناعي" else "AI CONVERSATION & TOOLS",
+                accentColor = Color(0xFF10D876)
+            )
+
             // 1. New Chat
             CleanDrawerMenuItem(
                 title = if (isArabic) "محادثة جديدة" else "New Chat",
@@ -269,7 +283,127 @@ fun RabbitGeminiDrawer(
                 }
             )
 
-            // 2. Edge Lighting Studio (PRO badge)
+            // 2. Active AI Conversation
+            CleanDrawerMenuItem(
+                title = if (isArabic) "المستشار الذكي (Ask AI)" else "Ask AI & Diagnostics",
+                subtitle = if (isArabic) "التشخيص الذكي والمساعد الصوتي" else "Active chat & voice briefing",
+                icon = Icons.AutoMirrored.Filled.Chat,
+                iconTint = Color(0xFF38BDF8),
+                isSelected = currentTab == RabbitNavTab.ADVISOR,
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_ask_ai_button",
+                onClick = {
+                    haptics.click()
+                    viewModel.setTab(RabbitNavTab.ADVISOR)
+                    onCloseDrawer()
+                }
+            )
+
+            // 3. AI Prompts & Suggestions
+            CleanDrawerMenuItem(
+                title = if (isArabic) "نماذج واقتراحات الذكاء الاصطناعي" else "Quick Suggestions",
+                subtitle = if (isArabic) "قوالب سريعة للأسطول والرحلات" else "Ready prompts & diagnostic templates",
+                icon = Icons.Default.Lightbulb,
+                iconTint = Color(0xFFFBBF24),
+                isSelected = currentTab == RabbitNavTab.SUGGESTIONS,
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_suggestions_button",
+                onClick = {
+                    haptics.click()
+                    viewModel.setTab(RabbitNavTab.SUGGESTIONS)
+                    onCloseDrawer()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // ==========================================
+            // Section 2: MOBILITY & FLEET INTELLIGENCE
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "أسطول رابيت والمحطات" else "MOBILITY & FLEET INTELLIGENCE",
+                accentColor = ZynxCyanGlow
+            )
+
+            // 4. Fleet Telematics
+            CleanDrawerMenuItem(
+                title = if (isArabic) "بيانات الأسطول والتشخيص" else "Fleet Telematics",
+                subtitle = if (isArabic) "حالة السكوترات والبطاريات والـ BLE" else "Live telemetry & vehicle metrics",
+                icon = Icons.Default.Speed,
+                iconTint = Color(0xFF00F0FF),
+                isSelected = currentTab == RabbitNavTab.TELEMATICS,
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_telematics_button",
+                onClick = {
+                    haptics.click()
+                    viewModel.setTab(RabbitNavTab.TELEMATICS)
+                    onCloseDrawer()
+                }
+            )
+
+            // 5. Cairo & Giza Hubs
+            CleanDrawerMenuItem(
+                title = if (isArabic) "محطات القاهرة والجيزة" else "Cairo & Giza Hubs",
+                subtitle = if (isArabic) "الجامعة الأمريكية، زايد، الزمالك" else "AUC, Zayed, Zamalek, Arkan stations",
+                icon = Icons.Default.LocationOn,
+                iconTint = Color(0xFFF43F5E),
+                isSelected = currentTab == RabbitNavTab.ZONES,
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_zones_button",
+                onClick = {
+                    haptics.click()
+                    viewModel.setTab(RabbitNavTab.ZONES)
+                    onCloseDrawer()
+                }
+            )
+
+            // 6. Eco Sustainability Audit
+            CleanDrawerMenuItem(
+                title = if (isArabic) "التدقيق البيئي والاستدامة" else "Eco & Carbon Audit",
+                subtitle = if (isArabic) "وفورات الكربون وانبعاثات CO2" else "Green trips & sustainability index",
+                icon = Icons.Default.Eco,
+                iconTint = Color(0xFF10B981),
+                isSelected = currentTab == RabbitNavTab.AUDIT,
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_audit_button",
+                onClick = {
+                    haptics.click()
+                    viewModel.setTab(RabbitNavTab.AUDIT)
+                    onCloseDrawer()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // ==========================================
+            // Section 3: SYSTEM & UTILITIES
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "النظام والأدوات" else "SYSTEM & UTILITIES",
+                accentColor = ZynxVioletGlow
+            )
+
+            // 7. Edge Lighting Studio (PRO badge)
             CleanDrawerMenuItem(
                 title = if (isArabic) "استوديو إضاءة الحواف" else "Edge Lighting Studio",
                 subtitle = if (isArabic) "تخصيص الشفق المحيطي والأنماط" else "Aurora waves & screen ambient glow",
@@ -290,7 +424,7 @@ fun RabbitGeminiDrawer(
                 }
             )
 
-            // 3. News & Community
+            // 8. News & Community
             CleanDrawerMenuItem(
                 title = if (isArabic) "الأخبار والمجتمع" else "News & Community",
                 subtitle = if (isArabic) "منشورات محمود الرسمية والتعليقات الحية" else "Official Owner posts & real discussions",
@@ -310,7 +444,27 @@ fun RabbitGeminiDrawer(
                 }
             )
 
-            // 4. About App (ColorOS 17 style + Real OneOS updater)
+            // 9. Customer Support & FAQs
+            CleanDrawerMenuItem(
+                title = if (isArabic) "الدعم الفني والأسئلة الشائعة" else "Customer Support & FAQs",
+                subtitle = if (isArabic) "حل مشكلات الرحلات والرمز 2514" else "Instant FAQ search & safety reporting",
+                icon = Icons.Default.HelpOutline,
+                iconTint = Color(0xFFFB7185),
+                isSelected = currentTab == RabbitNavTab.SUPPORT,
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_support_button",
+                onClick = {
+                    haptics.click()
+                    viewModel.setTab(RabbitNavTab.SUPPORT)
+                    onCloseDrawer()
+                }
+            )
+
+            // 10. About App (ColorOS 17 style + Real OneOS updater)
             CleanDrawerMenuItem(
                 title = if (isArabic) "حول التطبيق" else "About App",
                 subtitle = if (isArabic) "ZynxOS 3 وفحص التحديثات عبر GitHub" else "ZynxOS 3 & GitHub OTA updater",
@@ -332,7 +486,164 @@ fun RabbitGeminiDrawer(
 
             Spacer(modifier = Modifier.height(2.dp))
 
-            // 5. "Rabbit Mobility AI Pro" Card
+            // ==========================================
+            // Section 3B: OFFLINE CATEGORY (Cached Hubs, Safety, Saved AI)
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "القسم بدون إنترنت (Offline Category)" else "OFFLINE CATEGORY",
+                accentColor = Color(0xFFF59E0B)
+            )
+
+            // Cached Cairo & Giza Hub Locations
+            CleanDrawerMenuItem(
+                title = if (isArabic) "محطات القاهرة والجيزة المخزنة" else "Cached Cairo & Giza Hubs",
+                subtitle = if (isArabic) "خريطة المواقع والبطاريات بدون نت" else "Offline hub locations & station directory",
+                icon = Icons.Default.LocationOn,
+                iconTint = Color(0xFF10D876),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_offline_hubs_button",
+                onClick = {
+                    haptics.click()
+                    onCloseDrawer()
+                    viewModel.openOfflineService(2)
+                }
+            )
+
+            // Scooter Safety Rules & Troubleshooting Guides
+            CleanDrawerMenuItem(
+                title = if (isArabic) "قواعد الأمان واستكشاف الأعطال" else "Scooter Safety & Troubleshooting",
+                subtitle = if (isArabic) "السرعة القصوى والركن وحلول القفل" else "Safety rules, QR & GPS repair guides",
+                icon = Icons.Default.Shield,
+                iconTint = Color(0xFF38BDF8),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_offline_safety_button",
+                onClick = {
+                    haptics.click()
+                    onCloseDrawer()
+                    viewModel.openOfflineService(2)
+                }
+            )
+
+            // Saved AI Responses
+            CleanDrawerMenuItem(
+                title = if (isArabic) "ردود الذكاء الاصطناعي المحفوظة" else "Saved AI Responses",
+                subtitle = if (isArabic) "كل المحادثات المخزنة في Room" else "Read cached Gemini answers offline",
+                icon = Icons.Default.History,
+                iconTint = Color(0xFFC084FC),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_offline_saved_chats_button",
+                onClick = {
+                    haptics.click()
+                    onCloseDrawer()
+                    viewModel.openOfflineService(0)
+                }
+            )
+
+            // Offline Emergency & Device Actions
+            CleanDrawerMenuItem(
+                title = if (isArabic) "وضع الطوارئ وأوامر الجهاز" else "Offline Emergency & Actions",
+                subtitle = if (isArabic) "تشغيل الكاميرا والكشاف والمحطات" else "Local device triggers & saved audits",
+                icon = Icons.Default.WifiOff,
+                iconTint = Color(0xFFF59E0B),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_offline_mode_button",
+                onClick = {
+                    haptics.click()
+                    onCloseDrawer()
+                    viewModel.openOfflineService(1)
+                }
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // ==========================================
+            // Section 4: EXPERIENCE & SHORTCUTS (Replay V2.1 scene!)
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "التجارب والمساعد" else "EXPERIENCE & SHORTCUTS",
+                accentColor = Color(0xFFEC4899)
+            )
+
+            // 12. Replay Version 2.1 / 3.0 Entrance Scene
+            CleanDrawerMenuItem(
+                title = if (isArabic) "إعادة عرض مقدمة الإصدار" else "Replay V2.1/3.0 Entrance Scene",
+                subtitle = if (isArabic) "مشاهدة البطاقات والخصائص التفاعلية" else "Explore interactive feature intro cards",
+                icon = Icons.Default.PlayCircle,
+                iconTint = Color(0xFFEC4899),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_replay_intro_button",
+                onClick = {
+                    haptics.successRipple()
+                    onCloseDrawer()
+                    viewModel.replayVersion21Intro()
+                }
+            )
+
+            // 13. Replay App Opening Splash Animation
+            CleanDrawerMenuItem(
+                title = if (isArabic) "إعادة حركة البداية (Splash)" else "Replay Splash Animation",
+                subtitle = if (isArabic) "رسم شعار رابيت التفاعلي" else "Animated logo line drawing & glow",
+                icon = Icons.Default.Animation,
+                iconTint = Color(0xFF06B6D4),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_replay_splash_button",
+                onClick = {
+                    haptics.click()
+                    onCloseDrawer()
+                    viewModel.replaySplashScreen()
+                }
+            )
+
+            // 14. Default Digital Assistant Setup
+            CleanDrawerMenuItem(
+                title = if (isArabic) "إعدادات المساعد الرقمي" else "Default Assistant Setup",
+                subtitle = if (isArabic) "تفعيل الزر الجانبي والأمر الصوتي" else "Configure side button & default assist",
+                icon = Icons.Default.Mic,
+                iconTint = if (isDefaultAssistantHeld) Color(0xFF10D876) else Color(0xFF8B5CF6),
+                badge = if (isDefaultAssistantHeld) (if (isArabic) "نشط" else "READY") else null,
+                badgeColor = Color(0xFF10D876),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_assistant_setup_button",
+                onClick = {
+                    haptics.click()
+                    onCloseDrawer()
+                    onOpenAssistantSetup()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // ==========================================
+            // Section 5: "Rabbit Mobility AI Pro" Card
+            // ==========================================
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -416,9 +727,9 @@ fun RabbitGeminiDrawer(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        HorizontalDivider(color = borderColor.copy(alpha = 0.5f), thickness = 1.dp)
         Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(color = borderColor.copy(alpha = 0.45f), thickness = 1.dp)
+        Spacer(modifier = Modifier.height(4.dp))
 
         // --- FOOTER: Clean Unboxed Subtitle & 320x50 Google AdMob Banner Slot ---
         Column(
@@ -430,7 +741,7 @@ fun RabbitGeminiDrawer(
             Text(
                 text = "Rabbit AI",
                 color = textSecondaryColor,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp,
                 textAlign = TextAlign.Center
@@ -440,7 +751,7 @@ fun RabbitGeminiDrawer(
                 revealProgress = 1f,
                 underlineProgress = 1f,
                 isDark = isDark,
-                fontSize = 11.5.sp,
+                fontSize = 11.sp,
                 compactMode = true,
                 badgeText = "Made for Rabbit Mobility • By Mahmoud",
                 onFiveTaps = {
@@ -449,12 +760,41 @@ fun RabbitGeminiDrawer(
                 }
             )
 
-            // 6. Bottom Google AdMob 320x50 Banner Slot (Hidden when isProUser == true)
+            // Bottom Google AdMob 320x50 Banner Slot (Hidden when isProUser == true)
             DrawerAdMobBannerSlot(
                 isProUser = billingState.isProUser,
                 isDark = isDark
             )
         }
+    }
+}
+
+@Composable
+private fun DrawerSectionHeader(
+    title: String,
+    accentColor: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 3.dp, height = 10.dp)
+                .clip(RoundedCornerShape(1.5.dp))
+                .background(accentColor)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = title,
+            color = accentColor.copy(alpha = 0.9f),
+            fontFamily = OrbitronFontFamily,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp
+        )
     }
 }
 
@@ -484,11 +824,11 @@ private fun CleanDrawerMenuItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(13.dp))
             .background(cardBg)
-            .border(1.dp, animatedBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, animatedBorder, RoundedCornerShape(13.dp))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag(testTag)
     ) {
         Row(
@@ -502,7 +842,7 @@ private fun CleanDrawerMenuItem(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(iconTint.copy(alpha = 0.16f))
                         .border(1.dp, iconTint.copy(alpha = 0.35f), CircleShape),
@@ -512,7 +852,7 @@ private fun CleanDrawerMenuItem(
                         imageVector = icon,
                         contentDescription = title,
                         tint = iconTint,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
@@ -523,7 +863,7 @@ private fun CleanDrawerMenuItem(
                         Text(
                             text = title,
                             color = textPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                         if (badge != null) {
@@ -547,7 +887,7 @@ private fun CleanDrawerMenuItem(
                     Text(
                         text = subtitle,
                         color = textSecondary,
-                        fontSize = 10.5.sp,
+                        fontSize = 10.sp,
                         maxLines = 1
                     )
                 }
@@ -556,8 +896,8 @@ private fun CleanDrawerMenuItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = if (isSelected) ZynxCyanGlow else textSecondary.copy(alpha = 0.5f),
-                modifier = Modifier.size(15.dp)
+                tint = if (isSelected) ZynxCyanGlow else textSecondary.copy(alpha = 0.45f),
+                modifier = Modifier.size(14.dp)
             )
         }
     }

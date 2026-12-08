@@ -49,6 +49,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,11 +95,13 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -140,7 +144,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
@@ -166,6 +172,7 @@ import com.example.ui.components.ImageCreatorGalleryCard
 import com.example.ui.components.ImageStudioControlBar
 import com.example.ui.components.ImageSynthesisLiveCard
 import com.example.ui.components.RabbitBrandLogo
+import com.example.ui.components.SmartRouteEstimatorDialog
 import com.example.ui.components.pressScaleHaptic
 import com.example.ui.components.rememberFluidShimmerBrush
 import com.example.ui.components.rememberV30TypewriterText
@@ -223,6 +230,8 @@ fun EnterpriseAdvisorScreen(
     val imageAspectRatio by viewModel.imageAspectRatio.collectAsState()
     val imageQualityTier by viewModel.imageQualityTier.collectAsState()
     val isEnhancingPrompt by viewModel.isEnhancingPrompt.collectAsState()
+    val isOnline by viewModel.isOnline.collectAsState()
+    val reopenHomeNonce by viewModel.reopenHomeNonce.collectAsState()
     val isDark = LocalIsDarkTheme.current
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -231,7 +240,16 @@ fun EnterpriseAdvisorScreen(
     val haptics = rememberLiquidHaptics()
 
     var isAskBarExpanded by remember { mutableStateOf(false) }
+    var showRouteEstimator by remember { mutableStateOf(false) }
     var fullscreenBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(reopenHomeNonce) {
+        if (reopenHomeNonce > 0) {
+            showRouteEstimator = false
+            isAskBarExpanded = false
+            fullscreenBitmap = null
+        }
+    }
     val initialMessageIds = remember { chatMessages.map { it.id }.toSet() }
     val streamedMessageIds = remember { androidx.compose.runtime.mutableStateListOf<String>() }
 
@@ -250,6 +268,7 @@ fun EnterpriseAdvisorScreen(
             val uri = ImageUtils.getShareableImageUri(context, bmp)
             if (uri != null) {
                 try {
+                    com.example.util.AppBackgroundResetGuard.suppressNextReset()
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "image/png"
                         putExtra(Intent.EXTRA_STREAM, uri)
@@ -324,6 +343,7 @@ fun EnterpriseAdvisorScreen(
                 },
                 onSystemFallbackRequired = { fallbackIntent ->
                     try {
+                        com.example.util.AppBackgroundResetGuard.suppressNextReset()
                         systemSpeechFallbackLauncher.launch(fallbackIntent)
                     } catch (_: Exception) {
                         scope.launch {
@@ -363,6 +383,7 @@ fun EnterpriseAdvisorScreen(
         if (hasAudio) {
             startVoiceCapture()
         } else {
+            com.example.util.AppBackgroundResetGuard.suppressNextReset()
             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -379,6 +400,7 @@ fun EnterpriseAdvisorScreen(
 
     val onPickGalleryClick: () -> Unit = {
         haptics.click()
+        com.example.util.AppBackgroundResetGuard.suppressNextReset()
         photoPickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
@@ -403,6 +425,7 @@ fun EnterpriseAdvisorScreen(
         if (granted) {
             val uri = ImageUtils.createCameraImageUri(context)
             pendingCameraUri = uri
+            com.example.util.AppBackgroundResetGuard.suppressNextReset()
             cameraLauncher.launch(uri)
         } else {
             scope.launch {
@@ -423,8 +446,10 @@ fun EnterpriseAdvisorScreen(
         if (hasCamera) {
             val uri = ImageUtils.createCameraImageUri(context)
             pendingCameraUri = uri
+            com.example.util.AppBackgroundResetGuard.suppressNextReset()
             cameraLauncher.launch(uri)
         } else {
+            com.example.util.AppBackgroundResetGuard.suppressNextReset()
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
@@ -477,11 +502,12 @@ fun EnterpriseAdvisorScreen(
 
 
     CompositionLocalProvider(LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(screenBg)
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(screenBg)
+            ) {
 
             // --- SOLID OPAQUE TOP BAR (Zero underlying text bleed-through) ---
             val topBarBg = if (isDark) com.example.ui.theme.SolidTopBarDark else com.example.ui.theme.SolidTopBarLight
@@ -560,13 +586,66 @@ fun EnterpriseAdvisorScreen(
                     }
                 }
 
-                // Right: | Stats | Language | The three lines
+                // Right: Offline badge | Route Estimator | Stats | Language | The three lines
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .background(Color.Transparent)
                         .animateContentSize()
                 ) {
+                    if (!isOnline) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x28F59E0B))
+                                .border(1.dp, Color(0x88F59E0B), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                .testTag("top_bar_offline_badge")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WifiOff,
+                                contentDescription = "Offline",
+                                tint = Color(0xFFFBBF24),
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isArabic) "أوفلاين" else "Offline",
+                                color = Color(0xFFFBBF24),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    // Smart Route & Battery Estimator Shortcut
+                    IconButton(
+                        onClick = {
+                            haptics.lightTick()
+                            showRouteEstimator = true
+                        },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .springTouchBounce(pressedScale = 0.85f)
+                            .background(Color.Transparent)
+                            .testTag("top_bar_route_estimator_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Route,
+                            contentDescription = "Route & Battery Estimator",
+                            tint = Color(0xFF10D876),
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+
+                    Text(
+                        text = " | ",
+                        color = textMutedColor.copy(alpha = 0.5f),
+                        fontSize = 11.sp
+                    )
+
                     // Analytics Metrics Shortcut
                     IconButton(
                         onClick = {
@@ -753,14 +832,63 @@ fun EnterpriseAdvisorScreen(
 
                                     Text(
                                         text = if (isArabic)
-                                            "اسأل أي شيء، أضف صورة، صمّم رسومات AI، أو استخدم الإدخال الصوتي"
+                                            "اسأل أي شيء، أضف صورة، أو احسب المسار والبطارية عبر القاهرة والجيزة"
                                         else
-                                            "Ask anything, snap a photo, create AI art, or speak with voice",
+                                            "Ask anything, snap a photo, create AI art, or estimate Cairo & Giza routes",
                                         color = textSecondaryColor,
                                         fontSize = 12.sp,
                                         textAlign = TextAlign.Center,
                                         lineHeight = 17.sp
                                     )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // 4. Smart Route & Battery Estimator Liquid Glass Action Pill
+                            FluidStaggeredEntrance(delayMillis = 120) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0x2210D876), Color(0x2600F0FF))
+                                            )
+                                        )
+                                        .border(1.dp, Color(0x6610D876), RoundedCornerShape(16.dp))
+                                        .springTouchBounce()
+                                        .clickable {
+                                            haptics.click()
+                                            showRouteEstimator = true
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                                        .testTag("open_route_estimator_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Route,
+                                        contentDescription = "Smart Route & Battery Estimator",
+                                        tint = RabbitMint,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "حاسبة المسار والبطارية" else "Smart Route & Battery Estimator",
+                                            color = textPrimaryColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "(Beta)",
+                                            color = RabbitCyan,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -773,8 +901,8 @@ fun EnterpriseAdvisorScreen(
                             .fillMaxSize()
                             .widthIn(max = 640.dp)
                             .padding(horizontal = 14.dp),
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         items(chatMessages, key = { it.id }) { message ->
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -818,8 +946,26 @@ fun EnterpriseAdvisorScreen(
                                         }
                                         Box(
                                             modifier = Modifier
-                                                .background(Color.Transparent)
-                                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                                .clip(
+                                                    RoundedCornerShape(
+                                                        topStart = 18.dp,
+                                                        topEnd = 18.dp,
+                                                        bottomStart = if (isArabic) 4.dp else 18.dp,
+                                                        bottomEnd = if (isArabic) 18.dp else 4.dp
+                                                    )
+                                                )
+                                                .background(if (isDark) Color(0x3500F0FF) else Color(0x220284C7))
+                                                .border(
+                                                    1.dp,
+                                                    if (isDark) Color(0x4000F0FF) else Color(0x330284C7),
+                                                    RoundedCornerShape(
+                                                        topStart = 18.dp,
+                                                        topEnd = 18.dp,
+                                                        bottomStart = if (isArabic) 4.dp else 18.dp,
+                                                        bottomEnd = if (isArabic) 18.dp else 4.dp
+                                                    )
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 9.dp)
                                                 .testTag("chat_user_message")
                                         ) {
                                             Text(
@@ -868,8 +1014,14 @@ fun EnterpriseAdvisorScreen(
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(6.dp))
+                                            val annotatedStreamed = remember(streamedVisible, isDark) {
+                                                buildAiHighlightedAnnotatedText(streamedVisible, isDark)
+                                            }
                                             Text(
-                                                text = "$streamedVisible ▌",
+                                                text = buildAnnotatedString {
+                                                    append(annotatedStreamed)
+                                                    append(" ▌")
+                                                },
                                                 color = textPrimaryColor,
                                                 fontSize = 14.sp,
                                                 lineHeight = 22.sp
@@ -882,42 +1034,70 @@ fun EnterpriseAdvisorScreen(
                                     if (diag != null) {
                                         val msgBitmaps = diag.generatedImages.ifEmpty { message.generatedBitmaps }
                                         val shouldTypewrite = message.id !in initialMessageIds && message.id !in streamedMessageIds
-                                        CleanGeminiMessageCard(
-                                            result = diag,
-                                            generatedBitmaps = msgBitmaps,
-                                            isArabic = isArabic,
-                                            isDark = isDark,
-                                            isSpeaking = isSpeaking,
-                                            animateTypewriter = shouldTypewrite,
-                                            onSpeak = { viewModel.speakDiagnostic(diag) },
-                                            onStopSpeak = { viewModel.stopSpeaking() },
-                                            onSaveImage = saveBitmapToGallery,
-                                            onShareImage = shareBitmap,
-                                            onPreviewImage = { fullscreenBitmap = it },
-                                            onRemixImage = { bmp ->
-                                                viewModel.attachBitmapForRemix(bmp)
-                                                isAskBarExpanded = true
-                                            },
-                                            onRegenerateImage = {
-                                                viewModel.regenerateImageFromPrompt(diag.query)
-                                            },
-                                            onSaveReport = {
-                                                viewModel.saveReportToAuditLog()
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        if (isArabic) "تم حفظ التقرير في سجل الأمان بنجاح" else "Report saved to Audit Log"
-                                                    )
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            CleanGeminiMessageCard(
+                                                result = diag,
+                                                generatedBitmaps = msgBitmaps,
+                                                isArabic = isArabic,
+                                                isDark = isDark,
+                                                isSpeaking = isSpeaking,
+                                                animateTypewriter = shouldTypewrite,
+                                                onSpeak = { viewModel.speakDiagnostic(diag) },
+                                                onStopSpeak = { viewModel.stopSpeaking() },
+                                                onSaveImage = saveBitmapToGallery,
+                                                onShareImage = shareBitmap,
+                                                onPreviewImage = { fullscreenBitmap = it },
+                                                onRemixImage = { bmp ->
+                                                    viewModel.attachBitmapForRemix(bmp)
+                                                    isAskBarExpanded = true
+                                                },
+                                                onRegenerateImage = {
+                                                    viewModel.regenerateImageFromPrompt(diag.query)
+                                                },
+                                                onSaveReport = {
+                                                    viewModel.saveReportToAuditLog()
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            if (isArabic) "تم حفظ التقرير في سجل الأمان بنجاح" else "Report saved to Audit Log"
+                                                        )
+                                                    }
+                                                },
+                                                onCopy = {
+                                                    clipboardManager.setText(AnnotatedString(diag.fullMarkdownResponse.ifBlank { diag.executiveSummary }))
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            if (isArabic) "تم نسخ إجابة رابيت AI" else "Copied to clipboard"
+                                                        )
+                                                    }
+                                                },
+                                                onCodeCopied = {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            if (isArabic) "تم نسخ الكود" else "Code block copied"
+                                                        )
+                                                    }
                                                 }
-                                            },
-                                            onCopy = {
-                                                clipboardManager.setText(AnnotatedString(diag.fullMarkdownResponse.ifBlank { diag.executiveSummary }))
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar(
-                                                        if (isArabic) "تم نسخ إجابة رابيت AI" else "Copied to clipboard"
-                                                    )
-                                                }
+                                            )
+                                            val followUps = remember(diag.fullMarkdownResponse, diag.executiveSummary, isArabic) {
+                                                buildContextualFollowUpChips(
+                                                    messageText = diag.fullMarkdownResponse.ifBlank { diag.executiveSummary },
+                                                    isArabic = isArabic
+                                                )
                                             }
-                                        )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            ContextualFollowUpChipsRow(
+                                                chips = followUps,
+                                                isDark = isDark,
+                                                onChipClick = { chip ->
+                                                    haptics.lightTick()
+                                                    if (chip.contains("battery", ignoreCase = true) || chip.contains("البطارية")) {
+                                                        showRouteEstimator = true
+                                                    } else {
+                                                        viewModel.submitQueryDirectly(chip)
+                                                    }
+                                                }
+                                            )
+                                        }
                                     } else {
                                         // Plain conversational message
                                         val (typedPlain, _) = rememberV30TypewriterText(
@@ -985,13 +1165,19 @@ fun EnterpriseAdvisorScreen(
                                                     }
                                                 }
 
-                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Spacer(modifier = Modifier.height(8.dp))
 
-                                                Text(
-                                                    text = typedPlain,
-                                                    color = textPrimaryColor,
-                                                    fontSize = 14.sp,
-                                                    lineHeight = 22.sp
+                                                RichAiMarkdownContent(
+                                                    rawText = typedPlain,
+                                                    isDark = isDark,
+                                                    primaryTextColor = textPrimaryColor,
+                                                    onCodeCopied = {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                if (isArabic) "تم نسخ الكود" else "Code block copied"
+                                                            )
+                                                        }
+                                                    }
                                                 )
 
                                                 if (message.generatedBitmaps.isNotEmpty()) {
@@ -1018,6 +1204,23 @@ fun EnterpriseAdvisorScreen(
                                                         }
                                                     )
                                                 }
+
+                                                val plainFollowUps = remember(message.text, isArabic) {
+                                                    buildContextualFollowUpChips(message.text, isArabic)
+                                                }
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                ContextualFollowUpChipsRow(
+                                                    chips = plainFollowUps,
+                                                    isDark = isDark,
+                                                    onChipClick = { chip ->
+                                                        haptics.lightTick()
+                                                        if (chip.contains("battery", ignoreCase = true) || chip.contains("البطارية")) {
+                                                            showRouteEstimator = true
+                                                        } else {
+                                                            viewModel.submitQueryDirectly(chip)
+                                                        }
+                                                    }
+                                                )
                                             }
                                         }
                                     }
@@ -1147,6 +1350,26 @@ fun EnterpriseAdvisorScreen(
             )
         }
 
+        // Full-Screen Built-In Interactive Smart Route & Battery Estimator
+        // Mounted directly (without AnimatedVisibility graphicsLayer) so WebView/WebGL never renders black.
+        if (showRouteEstimator) {
+            SmartRouteEstimatorDialog(
+                isArabic = isArabic,
+                isDark = isDark,
+                onDismiss = { showRouteEstimator = false },
+                onAskAiAboutRoute = { estimate ->
+                    showRouteEstimator = false
+                    val distStr = estimate.formattedDistance(isArabic)
+                    val routePrompt = if (isArabic) {
+                        "احسب تفاصيل وتوصيات رحلة سكوتر رابيت من ${estimate.from.name} (${estimate.from.subtitle}) إلى ${estimate.to.name} (${estimate.to.subtitle}) بوضع ${estimate.rideMode.labelAr} (${estimate.ratePerMinEgp} جنيه/دقيقة): المسافة $distStr، الوقت المتوقع حسب الزحام ${estimate.durationMinutes} دقيقة، استهلاك البطارية ${estimate.batteryDrainPercent}%، والتكلفة التقديرية ${estimate.estimatedCostEgp} جنيه."
+                    } else {
+                        "Analyze this scooter route from ${estimate.from.name} (${estimate.from.subtitle}) to ${estimate.to.name} (${estimate.to.subtitle}) in ${estimate.rideMode.labelEn} mode (${estimate.ratePerMinEgp} EGP/min): $distStr distance, ~${estimate.durationMinutes} min real-time traffic ride time, ${estimate.batteryDrainPercent}% battery consumption, and ${estimate.estimatedCostEgp} EGP estimated trip cost. Recommend safe lanes and parking at ${estimate.to.name}."
+                    }
+                    viewModel.submitQueryDirectly(routePrompt)
+                }
+            )
+        }
+
         // Enterprise Performance & Resource Cost Analytics Modal
         if (showAnalyticsDashboard) {
             EnterpriseAnalyticsDialog(
@@ -1169,6 +1392,7 @@ fun EnterpriseAdvisorScreen(
                     isAskBarExpanded = true
                 }
             )
+        }
         }
     }
 }
@@ -1897,7 +2121,8 @@ fun CleanGeminiMessageCard(
     onRemixImage: (Bitmap) -> Unit = {},
     onRegenerateImage: () -> Unit = {},
     onSaveReport: () -> Unit,
-    onCopy: () -> Unit
+    onCopy: () -> Unit,
+    onCodeCopied: () -> Unit = {}
 ) {
     val haptics = rememberLiquidHaptics()
     val customFont = LocalCustomFontColor.current
@@ -1908,7 +2133,7 @@ fun CleanGeminiMessageCard(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Transparent)
-            .padding(vertical = 4.dp, horizontal = 2.dp)
+            .padding(vertical = 6.dp, horizontal = 4.dp)
     ) {
         Column {
             // Header Row: Identity + Action icons
@@ -1917,7 +2142,10 @@ fun CleanGeminiMessageCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     RabbitBrandLogo(
                         size = 22.dp,
                         framed = true
@@ -1930,7 +2158,8 @@ fun CleanGeminiMessageCard(
                         color = primaryTextColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.2.sp
+                        letterSpacing = 0.2.sp,
+                        maxLines = 1
                     )
 
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1939,7 +2168,9 @@ fun CleanGeminiMessageCard(
                         text = result.modelUsed.ifBlank { if (result.isFromAi) "Gemini 3.8" else "Smart AI" },
                         color = Color(0xFF38BDF8),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -2014,23 +2245,20 @@ fun CleanGeminiMessageCard(
                 }
             }
 
+            Spacer(modifier = Modifier.height(8.dp))
+
             // Main Text Content (Smooth V3.0 20%+ faster typewriter reveal on fresh completions)
             val fullDisplayText = result.fullMarkdownResponse.ifBlank { result.executiveSummary }
-            val (visibleDisplayText, isTypeFinished) = rememberV30TypewriterText(
+            val (visibleDisplayText, _) = rememberV30TypewriterText(
                 fullText = fullDisplayText,
                 animateOnMount = animateTypewriter,
                 isStreaming = false
             )
-            val highlightedAnnotatedText = remember(visibleDisplayText, isDark) {
-                buildAiHighlightedAnnotatedText(visibleDisplayText, isDark)
-            }
-            Text(
-                text = highlightedAnnotatedText,
-                color = primaryTextColor,
-                fontSize = 14.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.15.sp
+            RichAiMarkdownContent(
+                rawText = visibleDisplayText,
+                isDark = isDark,
+                primaryTextColor = primaryTextColor,
+                onCodeCopied = onCodeCopied
             )
 
             // Generated AI Artwork / Photos
@@ -2119,9 +2347,9 @@ fun CleanGeminiMessageCard(
 }
 
 /**
- * Native AI Text Highlighting Engine:
- * Parses vehicle telematics serials, guarantees, currency figures, and key actionable steps,
- * applying subtle luminous pill highlights for effortless readability.
+ * Native AI Text Highlighting & Rich Markdown Engine:
+ * Parses markdown headers (#, ##, ###), bold (**text**), italics (*text*), bullets (* / - / +),
+ * and vehicle telematics figures without displaying raw markdown symbols.
  */
 fun buildAiHighlightedAnnotatedText(
     text: String,
@@ -2129,29 +2357,29 @@ fun buildAiHighlightedAnnotatedText(
 ): AnnotatedString {
     if (text.isBlank()) return AnnotatedString("")
 
-    return buildAnnotatedString {
-        val codeHighlightBg = if (isDark) Color(0x3538BDF8) else Color(0x280284C7)
-        val successHighlightBg = if (isDark) Color(0x3810B981) else Color(0x2810B981)
-        val brandHighlightBg = if (isDark) Color(0x30818CF8) else Color(0x206366F1)
+    val primaryAccent = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val headingColor = if (isDark) Color(0xFFE0F2FE) else Color(0xFF0F172A)
+    val codeHighlightBg = if (isDark) Color(0x3538BDF8) else Color(0x280284C7)
+    val successHighlightBg = if (isDark) Color(0x3810B981) else Color(0x2810B981)
+    val brandHighlightBg = if (isDark) Color(0x30818CF8) else Color(0x206366F1)
 
-        val pattern = Regex(
-            """(RB-[A-Z0-9-]+|EGP\s*\d+|100%|\b[0-9]+-[0-9]+\s*km/h\b|RabbitAI®|Rabbit\s*Prime|Cairo\s*Hub|Zayed|Zamalek|AUC\s*Gate|BLE\s*[0-9.]+|QR\s*code|GPS\s*Drift)""",
-            RegexOption.IGNORE_CASE
-        )
+    val telematicsPattern = Regex(
+        """(RB-[A-Z0-9-]+|EGP\s*\d+|100%|\b[0-9]+-[0-9]+\s*km/h\b|RabbitAI®|Rabbit\s*Prime|Cairo\s*Hub|Zayed|Zamalek|AUC\s*Gate|BLE\s*[0-9.]+|QR\s*code|GPS\s*Drift)""",
+        RegexOption.IGNORE_CASE
+    )
 
-        var lastIndex = 0
-        val matches = pattern.findAll(text).toList()
-
+    fun AnnotatedString.Builder.appendWithTelematicsHighlights(rawText: String) {
+        val matches = telematicsPattern.findAll(rawText).toList()
         if (matches.isEmpty()) {
-            append(text)
-            return@buildAnnotatedString
+            append(rawText)
+            return
         }
-
-        for (match in matches) {
-            if (match.range.first > lastIndex) {
-                append(text.substring(lastIndex, match.range.first))
+        var last = 0
+        for (m in matches) {
+            if (m.range.first > last) {
+                append(rawText.substring(last, m.range.first))
             }
-            val matchVal = match.value
+            val matchVal = m.value
             val bg = when {
                 matchVal.startsWith("RB-", ignoreCase = true) -> codeHighlightBg
                 matchVal.contains("100%", ignoreCase = true) || matchVal.contains("EGP", ignoreCase = true) -> successHighlightBg
@@ -2165,11 +2393,468 @@ fun buildAiHighlightedAnnotatedText(
             ) {
                 append(matchVal)
             }
-            lastIndex = match.range.last + 1
+            last = m.range.last + 1
         }
+        if (last < rawText.length) {
+            append(rawText.substring(last))
+        }
+    }
 
-        if (lastIndex < text.length) {
-            append(text.substring(lastIndex))
+    // Handles inline markdown formatting: **bold**, *italic*, `code`
+    fun AnnotatedString.Builder.appendInlineMarkdown(lineText: String) {
+        val inlinePattern = Regex("""(\*\*\*(.+?)\*\*\*|\*\*(.+?)\*\*|\*(.+?)\*|`([^`]+)`)""")
+        val matches = inlinePattern.findAll(lineText).toList()
+        if (matches.isEmpty()) {
+            appendWithTelematicsHighlights(lineText)
+            return
+        }
+        var last = 0
+        for (m in matches) {
+            if (m.range.first > last) {
+                appendWithTelematicsHighlights(lineText.substring(last, m.range.first))
+            }
+            val whole = m.value
+            when {
+                // ***bold italic***
+                whole.startsWith("***") && whole.endsWith("***") && whole.length > 6 -> {
+                    val content = whole.substring(3, whole.length - 3)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, color = primaryAccent)) {
+                        appendWithTelematicsHighlights(content)
+                    }
+                }
+                // **bold**
+                whole.startsWith("**") && whole.endsWith("**") && whole.length > 4 -> {
+                    val content = whole.substring(2, whole.length - 2)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A))) {
+                        appendWithTelematicsHighlights(content)
+                    }
+                }
+                // `code`
+                whole.startsWith("`") && whole.endsWith("`") && whole.length > 2 -> {
+                    val content = whole.substring(1, whole.length - 1)
+                    withStyle(SpanStyle(background = codeHighlightBg, fontWeight = FontWeight.SemiBold, fontFamily = JetBrainsMonoFontFamily)) {
+                        append(content)
+                    }
+                }
+                // *italic*
+                whole.startsWith("*") && whole.endsWith("*") && whole.length > 2 -> {
+                    val content = whole.substring(1, whole.length - 1)
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        appendWithTelematicsHighlights(content)
+                    }
+                }
+                else -> {
+                    appendWithTelematicsHighlights(whole)
+                }
+            }
+            last = m.range.last + 1
+        }
+        if (last < lineText.length) {
+            appendWithTelematicsHighlights(lineText.substring(last))
+        }
+    }
+
+    return buildAnnotatedString {
+        val lines = text.split("\n")
+        lines.forEachIndexed { index, rawLine ->
+            val trimmed = rawLine.trimStart()
+            when {
+                // Header: # , ## , ### , ####
+                trimmed.startsWith("#") -> {
+                    val hashes = trimmed.takeWhile { it == '#' }
+                    if (hashes.length in 1..6 && (trimmed.length == hashes.length || trimmed[hashes.length] == ' ')) {
+                        val headerText = trimmed.drop(hashes.length).trimStart()
+                        val headerSize = when (hashes.length) {
+                            1 -> 17.sp
+                            2 -> 15.5.sp
+                            else -> 14.5.sp
+                        }
+                        withStyle(
+                            SpanStyle(
+                                fontSize = headerSize,
+                                fontWeight = FontWeight.Black,
+                                color = headingColor
+                            )
+                        ) {
+                            appendInlineMarkdown(headerText)
+                        }
+                    } else {
+                        appendInlineMarkdown(rawLine)
+                    }
+                }
+                // Bullet list: * , - , +
+                (trimmed.startsWith("* ") || trimmed.startsWith("- ") || trimmed.startsWith("+ ")) -> {
+                    val indent = rawLine.takeWhile { it.isWhitespace() }
+                    val bulletContent = trimmed.drop(2)
+                    withStyle(SpanStyle(color = primaryAccent, fontWeight = FontWeight.Black)) {
+                        append("$indent• ")
+                    }
+                    appendInlineMarkdown(bulletContent)
+                }
+                // Numbered list: 1. , 2. , etc.
+                Regex("""^\d+\.\s+.*""").matches(trimmed) -> {
+                    val indent = rawLine.takeWhile { it.isWhitespace() }
+                    val numPrefix = trimmed.substringBefore(". ") + ". "
+                    val itemContent = trimmed.drop(numPrefix.length)
+                    withStyle(SpanStyle(color = primaryAccent, fontWeight = FontWeight.ExtraBold)) {
+                        append("$indent$numPrefix")
+                    }
+                    appendInlineMarkdown(itemContent)
+                }
+                else -> {
+                    appendInlineMarkdown(rawLine)
+                }
+            }
+
+            if (index < lines.size - 1) {
+                append("\n")
+            }
         }
     }
 }
+
+/**
+ * Structured block representation for rich Markdown rendering (Tables, Fenced Code Blocks, Dividers, and Formatted Text).
+ */
+sealed class AiMarkdownBlock {
+    data class TextBlock(val text: String) : AiMarkdownBlock()
+    data class CodeBlock(val language: String, val code: String) : AiMarkdownBlock()
+    data class TableBlock(val headers: List<String>, val rows: List<List<String>>) : AiMarkdownBlock()
+    data object DividerBlock : AiMarkdownBlock()
+}
+
+private val TABLE_SEPARATOR_REGEX = Regex("""^\s*\|?\s*:?-{2,}:?(\s*\|\s*:?-{2,}:?)*\s*\|?\s*$""")
+private val DIVIDER_LINE_REGEX = Regex("""^\s*([-*_])(\s*\1){2,}\s*$""")
+
+private fun parsePipeCells(line: String): List<String> {
+    var trimmed = line.trim()
+    if (trimmed.startsWith("|")) trimmed = trimmed.drop(1)
+    if (trimmed.endsWith("|")) trimmed = trimmed.dropLast(1)
+    return trimmed.split("|").map { it.trim() }
+}
+
+/**
+ * Parses Markdown into ordered Text, Table, Divider, and Fenced Code blocks without leaking raw syntax.
+ */
+fun parseEnhancedMarkdownBlocks(rawText: String): List<AiMarkdownBlock> {
+    if (rawText.isBlank()) return emptyList()
+    val lines = rawText.split("\n")
+    val blocks = mutableListOf<AiMarkdownBlock>()
+    val textBuffer = mutableListOf<String>()
+
+    fun flushTextBuffer() {
+        val joined = textBuffer.joinToString("\n").trimEnd()
+        if (joined.isNotBlank()) {
+            blocks.add(AiMarkdownBlock.TextBlock(joined))
+        }
+        textBuffer.clear()
+    }
+
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        val trimmed = line.trimStart()
+
+        // 1. Fenced Code Block (```lang ... ```)
+        if (trimmed.startsWith("```")) {
+            flushTextBuffer()
+            val language = trimmed.removePrefix("```").trim()
+            val codeLines = mutableListOf<String>()
+            i++
+            while (i < lines.size && !lines[i].trimStart().startsWith("```")) {
+                codeLines.add(lines[i])
+                i++
+            }
+            if (i < lines.size && lines[i].trimStart().startsWith("```")) {
+                i++
+            }
+            blocks.add(AiMarkdownBlock.CodeBlock(language = language, code = codeLines.joinToString("\n").trimEnd()))
+            continue
+        }
+
+        // 2. Markdown Table (| col1 | col2 | followed by | --- | --- |)
+        if (trimmed.contains("|") && i + 1 < lines.size && TABLE_SEPARATOR_REGEX.matches(lines[i + 1])) {
+            flushTextBuffer()
+            val headers = parsePipeCells(line)
+            i += 2 // skip header + separator
+            val rows = mutableListOf<List<String>>()
+            while (i < lines.size) {
+                val rowLine = lines[i].trim()
+                if (!rowLine.contains("|") || rowLine.isBlank()) break
+                val cells = parsePipeCells(rowLine)
+                val normalized = List(headers.size) { colIdx -> cells.getOrElse(colIdx) { "" } }
+                rows.add(normalized)
+                i++
+            }
+            blocks.add(AiMarkdownBlock.TableBlock(headers = headers, rows = rows))
+            continue
+        }
+
+        // 3. Markdown Horizontal Rule (---, ***, ___)
+        if (DIVIDER_LINE_REGEX.matches(line)) {
+            flushTextBuffer()
+            blocks.add(AiMarkdownBlock.DividerBlock)
+            i++
+            continue
+        }
+
+        textBuffer.add(line)
+        i++
+    }
+    flushTextBuffer()
+    return blocks
+}
+
+/**
+ * Renders rich AI Markdown: formatted tables, dividers, copyable code/command blocks, headers, bold text, and bullet lists.
+ */
+@Composable
+fun RichAiMarkdownContent(
+    rawText: String,
+    isDark: Boolean,
+    primaryTextColor: Color,
+    onCodeCopied: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val blocks = remember(rawText) { parseEnhancedMarkdownBlocks(rawText) }
+    val clipboardManager = LocalClipboardManager.current
+    val haptics = rememberLiquidHaptics()
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        blocks.forEach { block ->
+            when (block) {
+                is AiMarkdownBlock.DividerBlock -> {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        thickness = 1.dp,
+                        color = if (isDark) Color(0x2E38BDF8) else LightBorder
+                    )
+                }
+
+                is AiMarkdownBlock.TextBlock -> {
+                    val annotated = remember(block.text, isDark) {
+                        buildAiHighlightedAnnotatedText(block.text, isDark)
+                    }
+                    Text(
+                        text = annotated,
+                        color = primaryTextColor,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = 0.15.sp
+                    )
+                }
+
+                is AiMarkdownBlock.CodeBlock -> {
+                    var copied by remember(block.code) { mutableStateOf(false) }
+                    LaunchedEffect(copied) {
+                        if (copied) {
+                            kotlinx.coroutines.delay(1400)
+                            copied = false
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) Color(0xFF060E1F) else Color(0xFFF1F5F9))
+                            .border(1.dp, if (isDark) Color(0x4438BDF8) else LightBorder, RoundedCornerShape(14.dp))
+                            .testTag("markdown_code_block")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isDark) Color(0xFF0C1A35) else Color(0xFFE2E8F0))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = block.language.ifBlank { "COMMAND" }.uppercase(),
+                                color = Color(0xFF38BDF8),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        haptics.successRipple()
+                                        clipboardManager.setText(AnnotatedString(block.code))
+                                        copied = true
+                                        onCodeCopied()
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .testTag("markdown_copy_code_button"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription = "Copy Code",
+                                    tint = if (copied) RabbitMint else Color(0xFF94A3B8),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (copied) "Copied" else "Copy",
+                                    color = if (copied) RabbitMint else if (isDark) Color(0xFFCBD5E1) else LightTextSecondary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                text = block.code,
+                                color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF0F172A),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+
+                is AiMarkdownBlock.TableBlock -> {
+                    val tableBorder = if (isDark) Color(0x3838BDF8) else LightBorder
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) Color(0xFF091326) else Color(0xFFF8FAFC))
+                            .border(1.dp, tableBorder, RoundedCornerShape(14.dp))
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("markdown_table_block")
+                    ) {
+                        Column {
+                            // Header Row
+                            Row(
+                                modifier = Modifier
+                                    .background(if (isDark) Color(0x2800F0FF) else Color(0xFFE0F2FE))
+                                    .padding(vertical = 8.dp, horizontal = 6.dp)
+                            ) {
+                                block.headers.forEach { header ->
+                                    Text(
+                                        text = buildAiHighlightedAnnotatedText(header, isDark),
+                                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier
+                                            .widthIn(min = 96.dp, max = 180.dp)
+                                            .padding(horizontal = 8.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = tableBorder)
+                            block.rows.forEachIndexed { rowIdx, row ->
+                                val rowBg = if (rowIdx % 2 == 1) {
+                                    if (isDark) Color(0x14FFFFFF) else Color(0x0D0F172A)
+                                } else {
+                                    Color.Transparent
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .background(rowBg)
+                                        .padding(vertical = 7.dp, horizontal = 6.dp)
+                                ) {
+                                    row.forEach { cell ->
+                                        Text(
+                                            text = buildAiHighlightedAnnotatedText(cell, isDark),
+                                            color = primaryTextColor,
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 16.sp,
+                                            modifier = Modifier
+                                                .widthIn(min = 96.dp, max = 180.dp)
+                                                .padding(horizontal = 8.dp)
+                                        )
+                                    }
+                                }
+                                if (rowIdx < block.rows.lastIndex) {
+                                    HorizontalDivider(color = tableBorder.copy(alpha = 0.45f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Generates 3 contextual tappable follow-up suggestion chips tailored to an AI response.
+ */
+fun buildContextualFollowUpChips(messageText: String, isArabic: Boolean): List<String> {
+    val lower = messageText.lowercase()
+    return when {
+        lower.contains("battery") || lower.contains("range") || lower.contains("route") ||
+            lower.contains("بطارية") || lower.contains("مسار") -> {
+            if (isArabic) listOf("حساب استهلاك البطارية", "أقرب محطة رابيت", "قواعد الركن الخضراء")
+            else listOf("Estimate battery drain", "Find nearest hub", "Show parking rules")
+        }
+        lower.contains("error") || lower.contains("qr") || lower.contains("ble") ||
+            lower.contains("lock") || lower.contains("قفل") || lower.contains("عطل") -> {
+            if (isArabic) listOf("خطوات فحص BLE", "أقرب محطة رابيت", "قواعد الركن الخضراء")
+            else listOf("Run BLE check steps", "Find nearest hub", "Show parking rules")
+        }
+        lower.contains("hub") || lower.contains("zayed") || lower.contains("zamalek") ||
+            lower.contains("maadi") || lower.contains("محطة") -> {
+            if (isArabic) listOf("حساب استهلاك البطارية", "قواعد الركن الخضراء", "مواصفات سكوتر Pro")
+            else listOf("Estimate battery drain", "Show parking rules", "Compare Rabbit Pro specs")
+        }
+        else -> {
+            if (isArabic) listOf("أقرب محطة رابيت", "حساب استهلاك البطارية", "قواعد الركن الخضراء")
+            else listOf("Find nearest hub", "Estimate battery drain", "Show parking rules")
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ContextualFollowUpChipsRow(
+    chips: List<String>,
+    isDark: Boolean,
+    onChipClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (chips.isEmpty()) return
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 4.dp)
+            .testTag("followup_chips_row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        chips.forEachIndexed { idx, chip ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isDark) Color(0x1E00F0FF) else Color(0x180284C7))
+                    .border(1.dp, if (isDark) Color(0x5500F0FF) else Color(0x550284C7), RoundedCornerShape(14.dp))
+                    .springTouchBounce()
+                    .clickable { onChipClick(chip) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .testTag("followup_chip_$idx")
+            ) {
+                Text(
+                    text = chip,
+                    color = if (isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.ads.DismissibleScreenAdBanner
 import com.example.data.remote.FeedFilterTab
 import com.example.data.remote.ZynxAdBanner
 import com.example.data.remote.ZynxComment
@@ -107,6 +108,7 @@ fun ZynxNewsAndAdsCenterScreen(
     val isArabic by viewModel.isArabic.collectAsState()
     val remoteFeed by viewModel.remoteFeed.collectAsState()
     val isChecking by viewModel.isCheckingFeedUpdates.collectAsState()
+    val billingState by viewModel.billingState.collectAsState()
     val haptics = rememberLiquidHaptics()
 
     var selectedFilter by remember { mutableStateOf(FeedFilterTab.ALL) }
@@ -276,6 +278,13 @@ fun ZynxNewsAndAdsCenterScreen(
                             )
                         }
                     }
+
+                    // Non-intrusive dismissible AdMob banner at bottom of News & Community
+                    DismissibleScreenAdBanner(
+                        isProUser = billingState.isProEffective,
+                        isDark = isDark,
+                        testTag = "news_center_ad_banner"
+                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
                 }

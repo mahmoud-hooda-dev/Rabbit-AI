@@ -44,8 +44,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.clip
+import com.example.ads.DismissibleScreenAdBanner
 import com.example.data.model.TroubleshootReportEntity
 import com.example.ui.RabbitViewModel
 import com.example.ui.components.springTouchBounce
@@ -79,6 +87,9 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
     val reports by viewModel.allReports.collectAsState()
     val isCompliantVerified by viewModel.isCompliantVerified.collectAsState()
     val lastAuditCode by viewModel.lastAuditCode.collectAsState()
+    val ecoStreakDays by viewModel.ecoStreakDays.collectAsState()
+    val caloriesBurnedKcal by viewModel.caloriesBurnedKcal.collectAsState()
+    val billingState by viewModel.billingState.collectAsState()
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
 
@@ -228,6 +239,64 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
                                     fontSize = 11.sp
                                 )
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Animated Liquid Glass Eco Impact Tracker Progress Bars
+                        val co2SavedKg = profile?.lifetimeCo2MitigatedKg ?: 18.2f
+                        val co2Progress by animateFloatAsState(
+                            targetValue = (co2SavedKg / 25f).coerceIn(0f, 1f),
+                            animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow),
+                            label = "Co2Progress"
+                        )
+                        val caloriesProgress by animateFloatAsState(
+                            targetValue = (caloriesBurnedKcal / 6000f).coerceIn(0f, 1f),
+                            animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow),
+                            label = "CaloriesProgress"
+                        )
+                        val streakProgress by animateFloatAsState(
+                            targetValue = (ecoStreakDays / 14f).coerceIn(0f, 1f),
+                            animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow),
+                            label = "StreakProgress"
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("eco_impact_tracker_bars"),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            EcoImpactProgressRow(
+                                icon = Icons.Default.Eco,
+                                title = if (isArabic) "إجمالي CO₂ الموفّر" else "Total CO₂ Saved",
+                                valueLabel = String.format(Locale.US, "%.1f / 25.0 kg", co2SavedKg),
+                                progress = co2Progress,
+                                accent = RabbitMint,
+                                isDark = isDark,
+                                textPrimary = textPrimary,
+                                textMuted = textMuted
+                            )
+                            EcoImpactProgressRow(
+                                icon = Icons.Default.LocalFireDepartment,
+                                title = if (isArabic) "السعرات الحرارية المحروقة" else "Calories Burned",
+                                valueLabel = "$caloriesBurnedKcal / 6,000 kcal",
+                                progress = caloriesProgress,
+                                accent = Color(0xFFF59E0B),
+                                isDark = isDark,
+                                textPrimary = textPrimary,
+                                textMuted = textMuted
+                            )
+                            EcoImpactProgressRow(
+                                icon = Icons.Default.Whatshot,
+                                title = if (isArabic) "سلسلة الرحلات المتتالية" else "Consecutive Ride Streak",
+                                valueLabel = if (isArabic) "$ecoStreakDays / 14 يوم" else "$ecoStreakDays / 14 days",
+                                progress = streakProgress,
+                                accent = RabbitCyan,
+                                isDark = isDark,
+                                textPrimary = textPrimary,
+                                textMuted = textMuted
+                            )
                         }
                     }
                 }
@@ -423,6 +492,74 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
                 onDelete = { viewModel.deleteReport(report.id) }
             )
         }
+
+        // Non-intrusive dismissible AdMob banner at bottom of Eco Audit screen
+        item {
+            DismissibleScreenAdBanner(
+                isProUser = billingState.isProEffective,
+                isDark = isDark,
+                testTag = "eco_audit_ad_banner"
+            )
+        }
+    }
+}
+
+@Composable
+private fun EcoImpactProgressRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    valueLabel: String,
+    progress: Float,
+    accent: Color,
+    isDark: Boolean,
+    textPrimary: Color,
+    textMuted: Color
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isDark) Color(0x66060D1D) else Color(0xCCFFFFFF))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = title,
+                    color = textPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Text(
+                text = valueLabel,
+                color = accent,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            color = accent,
+            trackColor = if (isDark) Color(0xFF172542) else Color(0xFFE2E8F0)
+        )
     }
 }
 

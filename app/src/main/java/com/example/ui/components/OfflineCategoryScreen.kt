@@ -72,6 +72,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -98,6 +99,7 @@ import com.example.data.mobility.RabbitZoneCatalog
 import com.example.ui.ChatSession
 import com.example.ui.RabbitViewModel
 import com.example.ui.screens.SupportFaqCatalog
+import com.example.ui.screens.RichAiMarkdownContent
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.util.AssistantRoleHelper
 import com.example.util.RabbitDeviceActionExecutor
@@ -215,8 +217,20 @@ fun OfflineCategoryWorkspace(
     val pastSessions by viewModel.pastSessions.collectAsState()
     val allReports by viewModel.allReports.collectAsState()
     val isSpeaking by viewModel.ttsManager.isSpeakingState.collectAsState()
+    val requestedSectionIndex by viewModel.requestedOfflineSectionIndex.collectAsState()
 
-    var selectedSection by remember { mutableStateOf(OfflineCategorySection.CACHED_CHATS) }
+    var selectedSection by remember {
+        mutableStateOf(
+            OfflineCategorySection.entries.getOrElse(requestedSectionIndex) {
+                OfflineCategorySection.CACHED_CHATS
+            }
+        )
+    }
+    LaunchedEffect(requestedSectionIndex) {
+        selectedSection = OfflineCategorySection.entries.getOrElse(requestedSectionIndex) {
+            OfflineCategorySection.CACHED_CHATS
+        }
+    }
     var searchQuery by remember { mutableStateOf("") }
     var inspectingSession by remember { mutableStateOf<ChatSession?>(null) }
 
@@ -340,6 +354,24 @@ fun OfflineCategoryWorkspace(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                if (!isOnline) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0x28F59E0B))
+                            .border(1.dp, Color(0x88F59E0B), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                            .testTag("offline_status_pill")
+                    ) {
+                        Text(
+                            text = if (isArabic) "بدون إنترنت" else "Offline",
+                            color = Color(0xFFFBBF24),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .heightIn(min = 40.dp)
@@ -858,11 +890,102 @@ fun OfflineCategoryWorkspace(
                         item {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (isArabic) "الأسئلة الشائعة والدعم الفوري" else "Instant Offline Support FAQ",
+                                text = if (isArabic) "قواعد أمان السكوتر (بدون نت)" else "Scooter Safety Rules (Offline Guide)",
+                                color = Color(0xFF10D876),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        val safetyRules = listOf(
+                            if (isArabic) "الحد الأقصى للسرعة 25 كم/ساعة • التزم بالمسار الآمن" else "25 km/h Software Speed Cap • Ride on paved lanes",
+                            if (isArabic) "اركن عمودياً داخل المحطة الخضراء المعتمدة فقط" else "Park vertically inside green designated hubs only",
+                            if (isArabic) "راكب واحد فقط لكل سكوتر وارتداء الخوذة موصى به" else "Single rider only • Helmet recommended on main avenues",
+                            if (isArabic) "التقط صورة الركن لتأكيد إغلاق القفل وإيقاف العداد" else "Always capture parking photo to seal billing & lock"
+                        )
+                        items(safetyRules) { rule ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(surfaceColor)
+                                    .border(1.dp, Color(0x3310D876), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10D876))
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = rule,
+                                    color = textPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (isArabic) "أدلة استكشاف الأعطال والأسئلة الشائعة" else "Offline Troubleshooting Guides & FAQ",
                                 color = Color(0xFFA855F7),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+
+                        val troubleshootingGuides = listOf(
+                            Triple(
+                                if (isArabic) "عطل مسح الـ QR أو القفل" else "Scratched QR / Jammed Lock",
+                                if (isArabic) "أدخل الرقم التعريفي المطبوع أسفل الكود على المقود ثم افتح القفل عبر BLE في الطرفية." else "Enter the 6-digit serial under the QR sticker and trigger BLE handshake from Telematics.",
+                                "RB-QR"
+                            ),
+                            Triple(
+                                if (isArabic) "انحراف GPS عند بوابة AUC" else "GPS Drift at AUC / Tall Buildings",
+                                if (isArabic) "تحقق من علامة الركن الخضراء، انتظر 8 ثوانٍ لمعايرة القمر الصناعي، ثم التقط صورة الركن." else "Confirm you are inside the green station box, wait 8s for GPS lock, and take the validation photo.",
+                                "GPS-FIX"
+                            )
+                        )
+                        items(troubleshootingGuides) { (title, steps, code) ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(surfaceColor)
+                                    .border(1.dp, Color(0x3338BDF8), RoundedCornerShape(16.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = title,
+                                        color = Color(0xFF38BDF8),
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = code,
+                                        color = Color(0xFF10D876),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = steps,
+                                    color = textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp
+                                )
+                            }
                         }
 
                         items(filteredFaqs, key = { it.id }) { faq ->
@@ -1089,11 +1212,11 @@ fun OfflineCategoryWorkspace(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = msg.diagnosticResult?.fullMarkdownResponse?.ifBlank { msg.text } ?: msg.text,
-                                    color = textPrimary,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp
+                                val rawContent = msg.diagnosticResult?.fullMarkdownResponse?.ifBlank { msg.text } ?: msg.text
+                                RichAiMarkdownContent(
+                                    rawText = rawContent,
+                                    isDark = isDark,
+                                    primaryTextColor = textPrimary
                                 )
                             }
                         }

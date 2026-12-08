@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -58,7 +59,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -132,16 +135,40 @@ import com.example.util.AssistantRoleHelper
 import com.example.util.SideButtonLocator
 
 class MainActivity : ComponentActivity() {
+    private val rabbitViewModel: RabbitViewModel by viewModels()
+    private val deepLinkTabState = mutableStateOf<String?>(null)
+    private val deepLinkQueryState = mutableStateOf<String?>(null)
+    private val deepLinkSessionIdState = mutableStateOf<String?>(null)
+    private var wasStoppedToBackground: Boolean = false
+
+    private fun hasDeepLinkExtras(targetIntent: Intent?): Boolean {
+        if (targetIntent == null) return false
+        return !targetIntent.getStringExtra("extra_open_tab").isNullOrBlank() ||
+            !targetIntent.getStringExtra("extra_initial_query").isNullOrBlank() ||
+            !targetIntent.getStringExtra("extra_restore_session_id").isNullOrBlank()
+    }
+
+    private fun extractIntentExtras(targetIntent: Intent?) {
+        val tabExtra = targetIntent?.getStringExtra("extra_open_tab")
+        val queryExtra = targetIntent?.getStringExtra("extra_initial_query")
+        val sessionExtra = targetIntent?.getStringExtra("extra_restore_session_id")
+        if (!tabExtra.isNullOrBlank()) deepLinkTabState.value = tabExtra
+        if (!queryExtra.isNullOrBlank()) deepLinkQueryState.value = queryExtra
+        if (!sessionExtra.isNullOrBlank()) deepLinkSessionIdState.value = sessionExtra
+        targetIntent?.removeExtra("extra_open_tab")
+        targetIntent?.removeExtra("extra_initial_query")
+        targetIntent?.removeExtra("extra_restore_session_id")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         com.example.ads.RabbitAdMobConfig.ensureInitialized(this)
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        val initialExternalQuery = intent?.getStringExtra("extra_initial_query")
-        val initialRestoreSessionId = intent?.getStringExtra("extra_restore_session_id")
+        extractIntentExtras(intent)
         setContent {
-            val viewModel: RabbitViewModel = viewModel()
+            val viewModel: RabbitViewModel = rabbitViewModel
 
             // System-wide streaming lifecycle management for GamingTtsManager
             LaunchedEffect(viewModel) {
@@ -168,10 +195,45 @@ class MainActivity : ComponentActivity() {
                 RabbitAiApp(
                     viewModel = viewModel,
                     isDarkTheme = isDarkTheme,
-                    initialExternalQuery = initialExternalQuery,
-                    initialRestoreSessionId = initialRestoreSessionId
+                    initialExternalQuery = deepLinkQueryState.value,
+                    initialRestoreSessionId = deepLinkSessionIdState.value,
+                    initialOpenTab = deepLinkTabState.value
                 )
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !com.example.util.AppBackgroundResetGuard.consumeIfSuppressed()) {
+            wasStoppedToBackground = true
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (wasStoppedToBackground) {
+            wasStoppedToBackground = false
+            if (!hasDeepLinkExtras(intent)) {
+                rabbitViewModel.resetToHomepageFromBackground()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.example.util.AppBackgroundResetGuard.clear()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (hasDeepLinkExtras(intent)) {
+            wasStoppedToBackground = false
+            extractIntentExtras(intent)
+        } else if (wasStoppedToBackground) {
+            wasStoppedToBackground = false
+            rabbitViewModel.resetToHomepageFromBackground()
         }
     }
 }
@@ -181,7 +243,8 @@ fun RabbitAiApp(
     viewModel: RabbitViewModel = viewModel(),
     isDarkTheme: Boolean = true,
     initialExternalQuery: String? = null,
-    initialRestoreSessionId: String? = null
+    initialRestoreSessionId: String? = null,
+    initialOpenTab: String? = null
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     val googleAccount by viewModel.googleAccount.collectAsState()
@@ -198,6 +261,8 @@ fun RabbitAiApp(
     val showOwnerStudioWindow by viewModel.showOwnerStudioWindow.collectAsState()
     val showOwnerPinStudioModal by viewModel.showOwnerPinStudioModal.collectAsState()
     val isOfflineServiceOpen by viewModel.isOfflineServiceOpen.collectAsState()
+    val showConnectivityRestoredBanner by viewModel.showConnectivityRestoredBanner.collectAsState()
+    val reopenHomeNonce by viewModel.reopenHomeNonce.collectAsState()
 
     // Shared VoiceRecognizerManager for bottom Search Bar voice dictation
     val context = LocalContext.current
@@ -275,11 +340,26 @@ fun RabbitAiApp(
         }
     }
 
-    LaunchedEffect(initialExternalQuery, initialRestoreSessionId) {
+    LaunchedEffect(initialExternalQuery, initialRestoreSessionId, initialOpenTab) {
+        if (!initialOpenTab.isNullOrBlank()) {
+            val targetTab = runCatching { RabbitNavTab.valueOf(initialOpenTab) }.getOrNull()
+            if (targetTab != null) {
+                viewModel.setTab(targetTab)
+                viewModel.closeOfflineService()
+            }
+        }
         if (!initialRestoreSessionId.isNullOrBlank()) {
             viewModel.restoreSessionById(initialRestoreSessionId)
+            viewModel.closeOfflineService()
         } else if (!initialExternalQuery.isNullOrBlank()) {
             viewModel.submitQueryDirectly(initialExternalQuery)
+        }
+    }
+
+    LaunchedEffect(reopenHomeNonce) {
+        if (reopenHomeNonce > 0) {
+            if (drawerState.isOpen) drawerState.close()
+            showDefaultAssistantDialog = false
         }
     }
 
@@ -289,6 +369,7 @@ fun RabbitAiApp(
                 val notifPrefs = context.getSharedPreferences("rabbit_assistant_prefs", Context.MODE_PRIVATE)
                 if (!notifPrefs.getBoolean("post_notifications_prompted", false)) {
                     notifPrefs.edit().putBoolean("post_notifications_prompted", true).apply()
+                    com.example.util.AppBackgroundResetGuard.suppressNextReset()
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
@@ -522,6 +603,24 @@ fun RabbitAiApp(
                                         }
 
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (!isOnline) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color(0x28F59E0B))
+                                                        .border(1.dp, Color(0x88F59E0B), RoundedCornerShape(10.dp))
+                                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                        .testTag("secondary_bar_offline_badge")
+                                                ) {
+                                                    Text(
+                                                        text = if (isArabic) "بدون إنترنت" else "Offline",
+                                                        color = Color(0xFFFBBF24),
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            }
                                             Text(
                                                 text = " | ",
                                                 color = if (isDarkTheme) TextMuted.copy(alpha = 0.5f) else LightTextMuted.copy(alpha = 0.5f),
@@ -657,6 +756,86 @@ fun RabbitAiApp(
                                 )
                             }
 
+                            // Non-intrusive floating Connectivity Restored banner when internet returns
+                            AnimatedVisibility(
+                                visible = showConnectivityRestoredBanner && isOnline,
+                                enter = fadeIn(tween(220)) + slideInVertically { -it },
+                                exit = fadeOut(tween(180)),
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .windowInsetsPadding(WindowInsets.statusBars)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(Color(0xF00B1B2E), Color(0xF00A2924))
+                                            )
+                                        )
+                                        .border(1.2.dp, Color(0x9910D876), RoundedCornerShape(18.dp))
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        .testTag("connectivity_restored_banner"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Wifi,
+                                            contentDescription = "Online",
+                                            tint = Color(0xFF10D876),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (isArabic) "عاد الاتصال بالإنترنت" else "Connection restored",
+                                            color = Color.White,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color(0xFF10D876))
+                                                .clickable {
+                                                    haptics.successRipple()
+                                                    viewModel.returnToOnlineMode()
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .testTag("return_to_online_mode_button")
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) "العودة للأونلاين" else "Return Online",
+                                                color = Color(0xFF04101A),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Black
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { viewModel.dismissConnectivityRestoredBanner() },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Dismiss",
+                                                tint = Color(0xFF94A3B8),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             // Clean frosted scrim fallback on Android 8-11 (API 26-30) where RenderEffect blur is unavailable
                             if (legacyScrimAlpha > 0.01f) {
                                 Box(
@@ -748,10 +927,12 @@ fun RabbitAiApp(
                 isAlreadyDefaultAssistant = isDefaultAssistantHeld,
                 onSetDefaultAssistant = {
                     AssistantRoleHelper.markAssistantPromptHandled(context)
+                    com.example.util.AppBackgroundResetGuard.suppressNextReset()
                     AssistantRoleHelper.openDefaultAssistantSettingsPage(context = context)
                 },
                 onOpenSideButtonSettings = {
                     AssistantRoleHelper.markAssistantPromptHandled(context)
+                    com.example.util.AppBackgroundResetGuard.suppressNextReset()
                     try {
                         context.startActivity(
                             AssistantRoleHelper.createManageDefaultAppsSettingsIntent(newTask = true)

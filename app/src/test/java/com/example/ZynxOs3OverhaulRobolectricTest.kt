@@ -244,4 +244,85 @@ class ZynxOs3OverhaulRobolectricTest {
         val postWithComment = vm.remoteFeed.value.newsPosts.first { it.id == post.id }
         assertTrue(postWithComment.comments.any { it.text == commentText })
     }
+
+    @Test
+    fun `markdown renderer parses headings bold bullets and avoids raw symbols`() {
+        val markdownInput = """
+            ### System Health Overview
+            * **Battery**: RB-9000 is at 100% capacity
+            * **Location**: AUC Gate
+            - Ride cost is EGP 25
+        """.trimIndent()
+
+        val annotated = com.example.ui.screens.buildAiHighlightedAnnotatedText(markdownInput, isDark = true)
+        val rendered = annotated.text
+
+        // Verify raw # and ** are stripped and not visible to users
+        assertFalse("Raw ### must be stripped", rendered.contains("###"))
+        assertFalse("Raw ** must be stripped", rendered.contains("**"))
+        assertFalse("Raw asterisk bullet must be replaced with neat bullet", rendered.contains("* "))
+
+        // Verify clean headings and bullets are present
+        assertTrue("Heading text must be preserved", rendered.contains("System Health Overview"))
+        assertTrue("Bullet point must be formatted with •", rendered.contains("• Battery: RB-9000 is at 100% capacity"))
+        assertTrue("Bullet point with dash must be formatted with •", rendered.contains("• Ride cost is EGP 25"))
+        assertTrue("Spans must be applied for styling", annotated.spanStyles.isNotEmpty())
+    }
+
+    @Test
+    fun `manifest has single launcher activity with no disambiguation dialog`() {
+        val pm = app.packageManager
+        val launchIntent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+            addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            `package` = app.packageName
+        }
+        val resolveList = pm.queryIntentActivities(launchIntent, 0)
+        assertEquals("Must have exactly one launcher activity to prevent 'Open with' dialog", 1, resolveList.size)
+        assertEquals("com.example.MainActivity", resolveList[0].activityInfo.name)
+    }
+
+    @Test
+    fun `drawer actions restore replay v21 entrance scene and opening splash`() {
+        val vm = RabbitViewModel(app)
+
+        // Dismiss intro and splash first
+        vm.dismissVersion21Intro()
+        vm.dismissSplashScreen()
+        assertFalse(vm.showVersion21Intro.value)
+        assertFalse(vm.showSplashScreen.value)
+
+        // Replay Entrance Scene
+        vm.replayVersion21Intro()
+        assertTrue("showVersion21Intro should be true on replay", vm.showVersion21Intro.value)
+        assertEquals(0, vm.introSlideIndex.value)
+
+        // Replay Splash Animation
+        vm.dismissVersion21Intro()
+        vm.replaySplashScreen()
+        assertTrue("showSplashScreen should be true on replay", vm.showSplashScreen.value)
+    }
+
+    @Test
+    fun `oneos updater compares semantic versions and handles apk install safely`() {
+        assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.1.0", "3.0.0"))
+        assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("v4.0.0", "3.0.0"))
+        assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.0.1", "3.0.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.0.0", "3.0.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("2.9.9", "3.0.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v3.0.0-rc1", "3.0.0"))
+
+        // Verify simulated release creation
+        val simRelease = com.example.util.OneOsGitHubUpdater.createSimulatedRelease("v3.1.0")
+        assertNotNull(simRelease)
+        assertTrue(simRelease.isNewer)
+        assertEquals("v3.1.0", simRelease.tagName)
+
+        // Safe install test with stub apk file
+        val cacheDir = app.cacheDir
+        val stubApk = java.io.File(cacheDir, "test_update_stub.apk").apply {
+            writeBytes("PK\u0003\u0004StubApkContent".toByteArray())
+        }
+        // installApk should execute without crashing
+        com.example.util.OneOsGitHubUpdater.installApk(app, stubApk)
+    }
 }

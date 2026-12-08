@@ -45,7 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.mobility.MobilityHub
 import com.example.data.mobility.RabbitZoneCatalog
+import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
+import com.example.ui.components.CairoFleetInteractiveMap
 import com.example.ui.theme.LightBackground
 import com.example.ui.theme.LightBorder
 import com.example.ui.theme.LightSurface
@@ -69,6 +71,7 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun CairoHubsScreen(viewModel: RabbitViewModel) {
     var deliveryDays by remember { mutableStateOf(2f) }
+    var selectedMapHubId by remember { mutableStateOf(RabbitZoneCatalog.hubs.first().id) }
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
 
@@ -141,6 +144,27 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
                     )
                 }
             }
+        }
+
+        // Interactive Live Hub & Fleet Map
+        item {
+            CairoFleetInteractiveMap(
+                isArabic = isArabic,
+                isDark = isDark,
+                hubs = RabbitZoneCatalog.hubs,
+                selectedHubId = selectedMapHubId,
+                onSelectHub = { selectedMapHubId = it.id },
+                quickActionLabel = if (isArabic) "اسأل Rabbit AI عن هذه المحطة والطاقة" else "Ask Rabbit AI About Selected Hub",
+                onQuickActionClick = { hub ->
+                    val prompt = if (isArabic) {
+                        "أعطني تفاصيل محطة ${hub.name} (${hub.district}): عدد السكوترات المتاحة (${hub.activeEscooters})، متوسط البطارية (${hub.batteryAvgPercent}%)، وقواعد منطقة الركن الخضراء."
+                    } else {
+                        "Give me live guidance for ${hub.name} in ${hub.district}: ${hub.activeEscooters} scooters available, ${hub.batteryAvgPercent}% avg battery, and ${hub.parkingZoneLabel} rules."
+                    }
+                    viewModel.submitQueryDirectly(prompt)
+                    viewModel.setTab(RabbitNavTab.ADVISOR)
+                }
+            )
         }
 
         // Direct-to-Door Delivery Calculator (Day Rentals)

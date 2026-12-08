@@ -2,10 +2,13 @@ package com.example.util
 
 import android.content.Context
 import com.example.data.ai.ExecutiveDiagnosticResult
+import com.example.data.local.RabbitDao
 import com.example.data.local.RabbitDatabase
 import com.example.data.model.ChatSessionEntity
 import com.example.ui.RabbitChatMessage
+import com.example.widget.RabbitChatsWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,8 +113,32 @@ object ChatPersistenceHelper {
                         userEmail = userEmail
                     )
                 )
+                persistWidgetRecentChatsSnapshot(context.applicationContext, dao)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    suspend fun persistWidgetRecentChatsSnapshot(context: Context, dao: RabbitDao) {
+        runCatching {
+            val sessions = dao.getAllChatSessions().firstOrNull().orEmpty()
+                .sortedByDescending { it.timestamp }
+                .take(3)
+            val arr = JSONArray()
+            sessions.forEach { session ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", session.id)
+                        put("title", session.title)
+                        put("timestamp", session.timestamp)
+                    }
+                )
+            }
+            context.getSharedPreferences(RabbitChatsWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(RabbitChatsWidgetProvider.KEY_RECENT_CHATS, arr.toString())
+                .apply()
+            RabbitChatsWidgetProvider.refreshAll(context)
         }
     }
 }

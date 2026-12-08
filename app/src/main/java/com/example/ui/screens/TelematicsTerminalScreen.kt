@@ -62,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.mobility.RabbitScooterCatalog
 import com.example.data.mobility.RabbitScooterSpec
+import com.example.data.mobility.RabbitZoneCatalog
 import com.example.ui.RabbitViewModel
+import com.example.ui.components.CairoFleetInteractiveMap
 import com.example.ui.components.springTouchBounce
 import com.example.ui.theme.AlertAmber
 import com.example.ui.theme.LightBackground
@@ -105,6 +107,7 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
     var manualSerial by remember { mutableStateOf("RB-8492") }
     var selectedScooterTab by remember { mutableStateOf("standard") }
+    var selectedMapHubId by remember { mutableStateOf(RabbitZoneCatalog.hubs.first().id) }
 
     val lifecycleSteps = listOf(
         Pair(if (isArabic) "1. التحميل والتثبيت" else "1. Acquisition", if (isArabic) "تثبيت تطبيق Rabbit Mobility الرسمي عبر App Store أو Google Play." else "Install official Rabbit Mobility app via iOS App Store or Google Play Store."),
@@ -248,6 +251,25 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                     }
                 }
             }
+        }
+
+        // Interactive Hub & Fleet Map for Telematics Diagnostics
+        item {
+            CairoFleetInteractiveMap(
+                isArabic = isArabic,
+                isDark = isDark,
+                hubs = RabbitZoneCatalog.hubs,
+                selectedHubId = selectedMapHubId,
+                onSelectHub = { hub ->
+                    selectedMapHubId = hub.id
+                },
+                quickActionLabel = if (isArabic) "فحص BLE لسكوتر في المحطة المختارة" else "Ping Hub Unit via BLE",
+                onQuickActionClick = { hub ->
+                    val unitCode = "RB-${(hub.activeEscooters * 117 + 1000).coerceIn(1000, 9999)}"
+                    manualSerial = unitCode
+                    viewModel.triggerBleHandshake(unitCode)
+                }
+            )
         }
 
         // ===================================================================

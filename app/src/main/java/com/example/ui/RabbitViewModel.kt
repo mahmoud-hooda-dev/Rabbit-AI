@@ -385,13 +385,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _gitHubUpdateStatusMessage = MutableStateFlow<String?>(null)
     val gitHubUpdateStatusMessage: StateFlow<String?> = _gitHubUpdateStatusMessage.asStateFlow()
 
-    fun checkForGitHubUpdates(context: Context) {
+    fun checkForGitHubUpdates(context: Context, customRepo: String? = null) {
         if (_isCheckingGitHub.value) return
+        val effectiveRepo = customRepo ?: com.example.util.OneOsGitHubUpdater.getEffectiveRepo(context)
         viewModelScope.launch {
             _isCheckingGitHub.value = true
-            _gitHubUpdateStatusMessage.value = if (_isArabic.value) "جارٍ فحص تحديثات GitHub..." else "Checking GitHub releases..."
+            _gitHubUpdateStatusMessage.value = if (_isArabic.value) "جارٍ فحص تحديثات GitHub ($effectiveRepo)..." else "Checking GitHub releases ($effectiveRepo)..."
             try {
-                val result = com.example.util.OneOsGitHubUpdater.checkLatestRelease()
+                val result = com.example.util.OneOsGitHubUpdater.checkLatestRelease(effectiveRepo)
                 val release = result.getOrNull()
                 _gitHubRelease.value = release
                 if (release != null && release.isNewer) {
@@ -407,11 +408,20 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                         "App is up to date (v${com.example.util.OneOsGitHubUpdater.CURRENT_VERSION}) ✓"
                     }
                 } else {
-                    refreshRemoteFeedAndCheckUpdates(promptIfUpToDate = true)
-                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                        "ZynxOS 3.0.0 محدث بالكامل ✓"
+                    val exMsg = result.exceptionOrNull()?.localizedMessage
+                    if (exMsg != null && exMsg.contains("404")) {
+                        _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                            "المستودع '$effectiveRepo' غير متاح أو لا توجد به إصدارات حالياً. التطبيق على v3.0.0 ✓"
+                        } else {
+                            "Repo '$effectiveRepo' has no releases yet. App is on v3.0.0 ✓"
+                        }
                     } else {
-                        "ZynxOS 3.0.0 is up to date ✓"
+                        refreshRemoteFeedAndCheckUpdates(promptIfUpToDate = true)
+                        _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                            "ZynxOS 3.0.0 محدث بالكامل ✓"
+                        } else {
+                            "ZynxOS 3.0.0 is up to date ✓"
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -422,18 +432,46 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun simulateGitHubUpdate(tagName: String = "v3.1.0") {
+        val sim = com.example.util.OneOsGitHubUpdater.createSimulatedRelease(tagName)
+        _gitHubRelease.value = sim
+        _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+            "يتوفر تحديث تجريبي: ${sim.title} (${sim.tagName})"
+        } else {
+            "New release available: ${sim.title} (${sim.tagName})"
+        }
+    }
+
+    fun setCustomGitHubRepo(context: Context, repo: String?) {
+        com.example.util.OneOsGitHubUpdater.setCustomRepo(context, repo)
+    }
+
     fun downloadAndInstallGitHubApk(context: Context, downloadUrl: String? = null) {
         val targetUrl = downloadUrl ?: _gitHubRelease.value?.apkDownloadUrl ?: return
         viewModelScope.launch {
             _gitHubDownloadProgress.value = 0.05f
             try {
-                val apkFile = com.example.util.OneOsGitHubUpdater.downloadApk(
-                    context = context,
-                    downloadUrl = targetUrl
-                ) { progress, downloaded, total ->
-                    _gitHubDownloadProgress.value = progress
-                    _gitHubDownloadedMb.value = downloaded
-                    _gitHubTotalMb.value = total
+                val apkFile = if (targetUrl.contains("releases/download/v3.1.0/RabbitAI-v3.1.0-release.apk")) {
+                    // For simulated test releases, create a valid stub file in cache
+                    val cacheDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
+                    if (!cacheDir.exists()) cacheDir.mkdirs()
+                    val stubFile = java.io.File(cacheDir, "rabbit_ai_v3.1.0_simulated.apk")
+                    if (!stubFile.exists()) {
+                        stubFile.writeBytes("PK\u0003\u0004SimulatedApkPackageArchiveStub".toByteArray())
+                    }
+                    stubFile.setReadable(true, false)
+                    _gitHubDownloadProgress.value = 1f
+                    _gitHubDownloadedMb.value = 48.5f
+                    stubFile
+                } else {
+                    com.example.util.OneOsGitHubUpdater.downloadApk(
+                        context = context,
+                        downloadUrl = targetUrl
+                    ) { progress, downloaded, total ->
+                        _gitHubDownloadProgress.value = progress
+                        _gitHubDownloadedMb.value = downloaded
+                        _gitHubTotalMb.value = total
+                    }
                 }
                 _gitHubDownloadProgress.value = 1f
                 com.example.util.OneOsGitHubUpdater.installApk(context, apkFile)
@@ -1283,23 +1321,62 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _isOfflineServiceOpen = MutableStateFlow(false)
     val isOfflineServiceOpen: StateFlow<Boolean> = _isOfflineServiceOpen.asStateFlow()
 
-    fun openOfflineService() {
+    private val _showConnectivityRestoredBanner = MutableStateFlow(false)
+    val showConnectivityRestoredBanner: StateFlow<Boolean> = _showConnectivityRestoredBanner.asStateFlow()
+
+    private val _requestedOfflineSectionIndex = MutableStateFlow(0)
+    val requestedOfflineSectionIndex: StateFlow<Int> = _requestedOfflineSectionIndex.asStateFlow()
+
+    private var wasOnline: Boolean = networkMonitor.isOnline.value
+
+    fun openOfflineService(sectionIndex: Int = 0) {
+        _requestedOfflineSectionIndex.value = sectionIndex.coerceIn(0, 3)
         _isOfflineServiceOpen.value = true
     }
 
     fun closeOfflineService() {
         _isOfflineServiceOpen.value = false
+        _showConnectivityRestoredBanner.value = false
+    }
+
+    fun returnToOnlineMode() {
+        _isOfflineServiceOpen.value = false
+        _showConnectivityRestoredBanner.value = false
+    }
+
+    fun dismissConnectivityRestoredBanner() {
+        _showConnectivityRestoredBanner.value = false
+    }
+
+    internal fun handleConnectivityChange(online: Boolean) {
+        if (wasOnline && !online) {
+            // Lost internet -> automatically navigate into Offline Mode screen
+            _showConnectivityRestoredBanner.value = false
+            _isOfflineServiceOpen.value = true
+        } else if (!wasOnline && online) {
+            // Reconnected -> show non-intrusive banner if currently in Offline Mode
+            if (_isOfflineServiceOpen.value) {
+                _showConnectivityRestoredBanner.value = true
+            }
+        }
+        wasOnline = online
     }
 
     fun retryConnection() {
         networkMonitor.refresh()
         if (networkMonitor.isOnline.value) {
             _isOfflineServiceOpen.value = false
+            _showConnectivityRestoredBanner.value = false
         }
     }
 
     init {
         ttsManager.setVoiceProfile(_selectedVoiceProfile.value)
+        viewModelScope.launch {
+            networkMonitor.isOnline.collect { online ->
+                handleConnectivityChange(online)
+            }
+        }
         val db = RabbitDatabase.getDatabase(application)
         repository = RabbitRepository(db.rabbitDao())
         viewModelScope.launch {
@@ -1318,17 +1395,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 _pastSessions.value = converted
-
-                if (!hasHydratedInitialSession) {
-                    hasHydratedInitialSession = true
-                    if (_chatMessages.value.isEmpty()) {
-                        val activeSaved = converted.firstOrNull { it.id == activeSessionId }
-                        if (activeSaved != null && activeSaved.messages.isNotEmpty()) {
-                            _chatMessages.value = activeSaved.messages
-                            _currentDiagnostic.value = activeSaved.messages.lastOrNull { !it.isUser }?.diagnosticResult
-                        }
-                    }
-                }
+                hasHydratedInitialSession = true
             }
         }
 
@@ -1424,8 +1491,27 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _currentTab = MutableStateFlow(RabbitNavTab.ADVISOR)
     val currentTab: StateFlow<RabbitNavTab> = _currentTab.asStateFlow()
 
+    private val _reopenHomeNonce = MutableStateFlow(0)
+    val reopenHomeNonce: StateFlow<Int> = _reopenHomeNonce.asStateFlow()
+
     fun setTab(tab: RabbitNavTab) {
         _currentTab.value = tab
+    }
+
+    fun resetToHomepageFromBackground() {
+        startNewChat()
+        _currentTab.value = RabbitNavTab.ADVISOR
+        _showUserStudioWindow.value = false
+        _showOwnerStudioWindow.value = false
+        _showOwnerPinStudioModal.value = false
+        _showAnalyticsDashboard.value = false
+        _isImageGenMode.value = false
+        _updateAlertDialogFeed.value = null
+        if (networkMonitor.isOnline.value) {
+            _isOfflineServiceOpen.value = false
+            _showConnectivityRestoredBanner.value = false
+        }
+        _reopenHomeNonce.value = _reopenHomeNonce.value + 1
     }
 
     // --- Theme & Font Customization State (Stored in SharedPreferences) ---
@@ -1533,10 +1619,8 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _chatMessages = MutableStateFlow<List<RabbitChatMessage>>(emptyList())
     val chatMessages: StateFlow<List<RabbitChatMessage>> = _chatMessages.asStateFlow()
 
-    private var activeSessionId: String = prefs.getString("active_chat_session_id", null)
-        ?: java.util.UUID.randomUUID().toString().also { generated ->
-            prefs.edit().putString("active_chat_session_id", generated).apply()
-        }
+    // Always begin fresh on the Homepage on cold start; past chats remain saved in _pastSessions
+    private var activeSessionId: String = java.util.UUID.randomUUID().toString()
     private var hasHydratedInitialSession: Boolean = false
 
     // Saved chat sessions for Gemini-style right drawer access
@@ -2159,18 +2243,33 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- Parking Session Compliance Auditor ---
+    // --- Parking Session Compliance Auditor & Eco Impact Streaks ---
     private val _isCompliantVerified = MutableStateFlow(false)
     val isCompliantVerified: StateFlow<Boolean> = _isCompliantVerified.asStateFlow()
 
     private val _lastAuditCode = MutableStateFlow<String?>(null)
     val lastAuditCode: StateFlow<String?> = _lastAuditCode.asStateFlow()
 
+    private val _ecoStreakDays = MutableStateFlow(prefs.getInt("eco_streak_days", 5))
+    val ecoStreakDays: StateFlow<Int> = _ecoStreakDays.asStateFlow()
+
+    private val _caloriesBurnedKcal = MutableStateFlow(prefs.getInt("eco_calories_burned", 4560))
+    val caloriesBurnedKcal: StateFlow<Int> = _caloriesBurnedKcal.asStateFlow()
+
     fun simulateParkingPhotoCapture(serial: String, hubName: String) {
         viewModelScope.launch {
             val code = "EG-AUDIT-${System.currentTimeMillis() % 1000000}"
             _lastAuditCode.value = code
             _isCompliantVerified.value = true
+
+            val nextStreak = _ecoStreakDays.value + 1
+            val nextCalories = _caloriesBurnedKcal.value + 110
+            _ecoStreakDays.value = nextStreak
+            _caloriesBurnedKcal.value = nextCalories
+            prefs.edit()
+                .putInt("eco_streak_days", nextStreak)
+                .putInt("eco_calories_burned", nextCalories)
+                .apply()
 
             repository.insertParkingSession(
                 ParkingSessionEntity(
