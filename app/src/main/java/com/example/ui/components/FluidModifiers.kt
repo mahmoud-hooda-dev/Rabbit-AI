@@ -1,6 +1,10 @@
 package com.example.ui.components
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -30,6 +34,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.util.LiquidHaptics
@@ -274,3 +279,39 @@ fun Modifier.kineticMenuEntrance(
     }
 }
 
+/**
+ * Smooth Glassified Blur-to-Sharp Reveal:
+ * Newly streamed AI text chunks and incoming messages resolve smoothly from soft frosted blur
+ * to razor-sharp typography on API 31+ (clearing RenderEffect to null at completion for zero steady-state lag),
+ * with clean GPU alpha + upward glide fallback on Android 6-11.
+ */
+fun Modifier.glassifiedReveal(
+    revealKey: Any? = Unit,
+    initialBlurPx: Float = 9f,
+    durationMillis: Int = 260
+): Modifier = composed {
+    val progress = remember(revealKey) { Animatable(0f) }
+    LaunchedEffect(revealKey) {
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = durationMillis.coerceAtMost(280), easing = FastOutSlowInEasing)
+        )
+    }
+    this.graphicsLayer {
+        val p = progress.value
+        alpha = (0.28f + 0.72f * p).coerceIn(0f, 1f)
+        translationY = (1f - p) * 7f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurRadius = ((1f - p) * initialBlurPx).coerceAtLeast(0f)
+            renderEffect = if (blurRadius > 0.45f) {
+                AndroidRenderEffect.createBlurEffect(
+                    blurRadius,
+                    blurRadius,
+                    Shader.TileMode.CLAMP
+                ).asComposeRenderEffect()
+            } else {
+                null
+            }
+        }
+    }
+}

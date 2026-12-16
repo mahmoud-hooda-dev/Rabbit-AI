@@ -133,30 +133,21 @@ fun ImageStudioControlBar(
         }
     }
 
-    Column(
+    com.example.ui.theme.RealLiquidGlassSurface(
+        isDark = isDark,
+        shape = RoundedCornerShape(24.dp),
+        isHighlighted = true,
+        shadowElevation = if (isDark) 4.dp else 8.dp,
         modifier = modifier
-            .fillMaxWidth(0.92f)
-            .widthIn(max = 352.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = if (isDark) {
-                        listOf(Color(0xD4141B2D), Color(0xDF0B1120))
-                    } else {
-                        listOf(Color(0xF5FFFFFF), Color(0xECF8FAFC))
-                    }
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(Color(0x88EC4899), Color(0x888B5CF6), Color(0x8800F0FF))
-                ),
-                shape = RoundedCornerShape(26.dp)
-            )
+            .fillMaxWidth()
+            .widthIn(max = 600.dp)
             .animateContentSize(spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow))
-            .padding(horizontal = 12.dp, vertical = 7.dp)
             .testTag("image_studio_control_bar")
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         // Compact Top Studio Bar: Studio Badge | Ratio Quick Pill | Quality Toggle | Magic Enhance | Collapse Drawer
         Row(
@@ -169,7 +160,6 @@ fun ImageStudioControlBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(percent = 50))
                     .background(Color(0x28EC4899))
-                    .border(0.8.dp, Color(0x77EC4899), RoundedCornerShape(percent = 50))
                     .clickable {
                         haptics.lightTick()
                         showStudioDrawer = !showStudioDrawer
@@ -205,7 +195,6 @@ fun ImageStudioControlBar(
                 modifier = Modifier
                     .clip(RoundedCornerShape(percent = 50))
                     .background(Color(0x2238BDF8))
-                    .border(0.8.dp, Color(0x6638BDF8), RoundedCornerShape(percent = 50))
                     .clickable {
                         haptics.lightTick()
                         val entries = ImageAspectRatio.entries
@@ -237,11 +226,6 @@ fun ImageStudioControlBar(
                     .clip(RoundedCornerShape(percent = 50))
                     .background(
                         if (selectedQuality == ImageQualityTier.PRO) Color(0x28F59E0B) else Color(0x2010D876)
-                    )
-                    .border(
-                        0.8.dp,
-                        if (selectedQuality == ImageQualityTier.PRO) Color(0x88F59E0B) else Color(0x6610D876),
-                        RoundedCornerShape(percent = 50)
                     )
                     .clickable {
                         haptics.lightTick()
@@ -335,12 +319,7 @@ fun ImageStudioControlBar(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     if (active) Color(0x38EC4899)
-                                    else if (isDark) Color(0x301E293B) else LightSurfaceElevated
-                                )
-                                .border(
-                                    width = if (active) 1.dp else 0.7.dp,
-                                    color = if (active) Color(0xFFF472B6) else if (isDark) Color(0x28FFFFFF) else Color(0x220F172A),
-                                    shape = RoundedCornerShape(10.dp)
+                                    else if (isDark) Color(0xFF1E1F20) else LightSurfaceElevated
                                 )
                                 .clickable {
                                     haptics.lightTick()
@@ -375,12 +354,7 @@ fun ImageStudioControlBar(
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(
                                     if (active) Color(0x2C38BDF8)
-                                    else if (isDark) Color(0x261E293B) else LightSurfaceElevated
-                                )
-                                .border(
-                                    width = if (active) 1.dp else 0.7.dp,
-                                    color = if (active) Color(0xFF38BDF8) else if (isDark) Color(0x24FFFFFF) else Color(0x1E0F172A),
-                                    shape = RoundedCornerShape(9.dp)
+                                    else if (isDark) Color(0xFF1E1F20) else LightSurfaceElevated
                                 )
                                 .clickable {
                                     haptics.lightTick()
@@ -410,7 +384,7 @@ fun ImageStudioControlBar(
                                     .size(width = boxW, height = boxH)
                                     .border(
                                         1.1.dp,
-                                        if (active) Color(0xFF38BDF8) else if (isDark) Color(0xFF94A3B8) else LightTextMuted,
+                                        if (active) Color(0xFF38BDF8) else if (isDark) Color(0xFF9AA0A6) else LightTextMuted,
                                         RoundedCornerShape(2.dp)
                                     )
                             )
@@ -437,7 +411,6 @@ fun ImageStudioControlBar(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (isDark) Color(0x288B5CF6) else Color(0x168B5CF6))
-                                    .border(0.7.dp, Color(0x558B5CF6), RoundedCornerShape(10.dp))
                                     .clickable {
                                         haptics.lightTick()
                                         onApplyIdea(idea)
@@ -467,6 +440,7 @@ fun ImageStudioControlBar(
                 }
             }
         }
+    }
     }
 }
 
@@ -518,19 +492,8 @@ fun ImageSynthesisLiveCard(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 320.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (isDark) Color(0xFF0C1222) else LightSurfaceElevated)
-            .border(
-                width = 1.2.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color(0xFF00F0FF).copy(alpha = pulse),
-                        Color(0xFF8B5CF6),
-                        Color(0xFFEC4899).copy(alpha = pulse)
-                    )
-                ),
-                shape = RoundedCornerShape(18.dp)
-            )
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (isDark) Color(0xFF131314) else LightSurfaceElevated)
             .padding(10.dp)
             .testTag("ai_image_generating_indicator")
     ) {
@@ -539,8 +502,8 @@ fun ImageSynthesisLiveCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratioFloat)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF070B14)),
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0xFF0A0A0B)),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -596,7 +559,6 @@ private fun StudioMetaBadge(text: String, color: Color) {
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(color.copy(alpha = 0.18f))
-            .border(0.7.dp, color.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Text(
@@ -634,20 +596,18 @@ fun ImageCreatorGalleryCard(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         bitmaps.forEachIndexed { idx, bmp ->
+            com.example.ui.theme.RealLiquidGlassSurface(
+                isDark = isDark,
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = if (isDark) 4.dp else 8.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("generated_ai_image_card_$idx")
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (isDark) Color(0x360B1120) else LightSurfaceElevated)
-                    .border(
-                        1.dp,
-                        Brush.horizontalGradient(
-                            listOf(Color(0x7700F0FF), Color(0x778B5CF6), Color(0x77EC4899))
-                        ),
-                        RoundedCornerShape(18.dp)
-                    )
-                    .padding(9.dp)
-                    .testTag("generated_ai_image_card_$idx")
+                    .padding(10.dp)
             ) {
                 // Metadata Chips Header
                 Row(
@@ -801,6 +761,7 @@ fun ImageCreatorGalleryCard(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -815,11 +776,10 @@ private fun GalleryActionPill(
 ) {
     Row(
         modifier = modifier
-            .height(34.dp)
+            .height(36.dp)
             .springTouchBounce(pressedScale = 0.94f)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(accentColor.copy(alpha = 0.16f))
-            .border(0.8.dp, accentColor.copy(alpha = 0.40f), RoundedCornerShape(11.dp))
             .clickable { onClick() }
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -864,7 +824,7 @@ fun FullscreenImageLightboxDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFA04070E))
+                .background(Color(0xFA000000))
                 .padding(14.dp)
         ) {
             Image(
@@ -915,13 +875,13 @@ fun FullscreenImageLightboxDialog(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x991E293B))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xCC1E1F20))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = if (isArabic) "قرّب بإصبعيك أو انقر مرتين للتكبير" else "Pinch or double-tap to zoom",
-                    color = Color(0xFFE2E8F0),
+                    color = Color(0xFFF1F3F4),
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -934,7 +894,7 @@ fun FullscreenImageLightboxDialog(
                     .statusBarsPadding()
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xAA1E293B))
+                    .background(Color(0xCC1E1F20))
                     .testTag("fullscreen_image_close_button")
             ) {
                 Icon(

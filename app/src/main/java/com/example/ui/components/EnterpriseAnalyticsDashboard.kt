@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,6 +90,15 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.ui.AppDiagnosisState
 import com.example.ui.EnterpriseAnalyticsState
 import com.example.ui.RabbitViewModel
+import com.example.ui.theme.LightSurfaceElevated
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LightTextSecondary
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.util.rememberLiquidHaptics
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -126,21 +136,25 @@ fun EnterpriseAnalyticsDialog(
         showDiagnosisPage = false
     }
 
+    val isDark = LocalIsDarkTheme.current
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        RealLiquidGlassSurface(
+            isDark = isDark,
+            shape = RoundedCornerShape(28.dp),
+            isHighlighted = true,
+            shadowElevation = if (isDark) 8.dp else 14.dp,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .displayCutoutPadding()
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .widthIn(max = 500.dp)
                 .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.2.dp, Color(0x4438BDF8), RoundedCornerShape(24.dp))
-                .testTag("enterprise_analytics_dialog"),
-            color = Color(0xFF090E17)
+                .testTag("enterprise_analytics_dialog")
         ) {
             AnimatedContent(
                 targetState = showDiagnosisPage,
@@ -162,6 +176,7 @@ fun EnterpriseAnalyticsDialog(
                         analytics = analytics,
                         diagnosisState = diagnosisState,
                         isArabic = isArabic,
+                        isDark = isDark,
                         onOpenDiagnosisPage = {
                             haptics.click()
                             showDiagnosisPage = true
@@ -175,6 +190,7 @@ fun EnterpriseAnalyticsDialog(
                     AppDiagnosisOptimizationPage(
                         diagnosisState = diagnosisState,
                         isArabic = isArabic,
+                        isDark = isDark,
                         onStartOptimization = {
                             haptics.click()
                             viewModel.startAppOptimizationDiagnosis(durationSeconds = 60, tickMs = 1000L)
@@ -199,9 +215,15 @@ private fun LiveTelematicsMetricsContent(
     analytics: EnterpriseAnalyticsState,
     diagnosisState: AppDiagnosisState,
     isArabic: Boolean,
+    isDark: Boolean,
     onOpenDiagnosisPage: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val innerSurfaceBg = if (isDark) SurfaceElevated else LightSurfaceElevated
+    val accentCyan = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+
     val formattedSavings = remember(analytics.costSavedUsd) {
         String.format(Locale.US, "$%.2f", analytics.costSavedUsd)
     }
@@ -209,7 +231,7 @@ private fun LiveTelematicsMetricsContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(20.dp)
+            .padding(12.dp)
             .verticalScroll(rememberScrollState())
     ) {
         // Header with LIVE pulse pill
@@ -224,19 +246,19 @@ private fun LiveTelematicsMetricsContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x2238BDF8)),
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accentCyan.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.QueryStats,
                         contentDescription = "Analytics",
-                        tint = Color(0xFF38BDF8),
-                        modifier = Modifier.size(20.dp)
+                        tint = accentCyan,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -244,8 +266,8 @@ private fun LiveTelematicsMetricsContent(
                     ) {
                         Text(
                             text = if (isArabic) "مؤشرات الأداء والتليماتكس" else "Performance & Telematics",
-                            color = Color.White,
-                            fontSize = 15.sp,
+                            color = textPrimary,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -254,8 +276,8 @@ private fun LiveTelematicsMetricsContent(
                     }
                     Text(
                         text = if (isArabic) "بيانات حية مستمرة من محرك الذكاء والأسطول" else "Continuous real-time stream • Gemini & Fleet",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 11.sp,
+                        color = textSecondary,
+                        fontSize = 10.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -271,18 +293,18 @@ private fun LiveTelematicsMetricsContent(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close analytics",
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(20.dp)
+                    tint = textSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // KPI Row: 1. Live Latency | 2. Live Cost Saved | 3. Interactive Diagnosis Button
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             MetricMiniCard(
                 modifier = Modifier.weight(1f),
@@ -290,7 +312,8 @@ private fun LiveTelematicsMetricsContent(
                 label = if (isArabic) "زمن الاستجابة" else "Live Latency",
                 value = "${analytics.p95LatencyMs} ms",
                 subLabel = if (isArabic) "متوسط ${analytics.avgLatencyMs}ms" else "Avg ${analytics.avgLatencyMs}ms",
-                color = Color(0xFF38BDF8)
+                color = accentCyan,
+                isDark = isDark
             )
             MetricMiniCard(
                 modifier = Modifier.weight(1f),
@@ -298,19 +321,21 @@ private fun LiveTelematicsMetricsContent(
                 label = if (isArabic) "الأموال الموفرة" else "Cost Saved",
                 value = formattedSavings,
                 subLabel = if (isArabic) "تحديث مباشر" else "Live ticking",
-                color = Color(0xFF10D876)
+                color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
+                isDark = isDark
             )
             DiagnosisActionCardButton(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("analytics_diagnosis_button"),
                 isArabic = isArabic,
+                isDark = isDark,
                 diagnosisState = diagnosisState,
                 onClick = onOpenDiagnosisPage
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Continuous Never-Stopping Live Waveform Curve
         Row(
@@ -320,62 +345,65 @@ private fun LiveTelematicsMetricsContent(
         ) {
             Text(
                 text = if (isArabic) "موجات الاستجابة الحية (ms)" else "Live Latency & Telemetry Waves",
-                color = Color.White,
-                fontSize = 13.sp,
+                color = textPrimary,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "${analytics.avgLatencyMs} ms",
-                color = Color(0xFF38BDF8),
-                fontSize = 12.sp,
+                color = accentCyan,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         ContinuousLiveTelemetryWaves(
             latencyMs = analytics.p95LatencyMs,
+            isDark = isDark,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(122.dp)
+                .height(108.dp)
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Live Cache, Throughput & Fleet Power Bars
         Text(
             text = if (isArabic) "توزيع الكاش وكفاءة الطاقة الفورية" else "Live Cache, Stream & Fleet Power",
-            color = Color.White,
-            fontSize = 13.sp,
+            color = textPrimary,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF0F172A))
-                .border(1.dp, Color(0x2838BDF8), RoundedCornerShape(16.dp))
+                .background(innerSurfaceBg)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             DistributionBar(
                 label = if (isArabic) "كفاءة الكاش الفوري (Cache Hit)" else "Semantic Cache Hit",
                 percentage = analytics.cacheHitRatio,
-                color = Color(0xFF10D876)
+                color = if (isDark) Color(0xFF10D876) else Color(0xFF059669),
+                isDark = isDark
             )
             DistributionBar(
                 label = if (isArabic) "سرعة تدفق التوكنز (Streaming)" else "Token Stream Throughput",
                 percentage = (0.86f + ((analytics.tokensProcessed % 9L) / 100f)).coerceIn(0.82f, 0.97f),
-                color = Color(0xFF38BDF8)
+                color = accentCyan,
+                isDark = isDark
             )
             DistributionBar(
                 label = if (isArabic) "كفاءة طاقة الأسطول (Fleet Power)" else "Fleet Power Efficiency",
                 percentage = (analytics.fleetPowerEfficiency / 100f).coerceIn(0.85f, 1.0f),
-                color = Color(0xFFFBBF24)
+                color = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+                isDark = isDark
             )
         }
     }
@@ -397,7 +425,6 @@ private fun LivePulseDotBadge(isArabic: Boolean) {
         modifier = Modifier
             .clip(RoundedCornerShape(percent = 50))
             .background(Color(0x2210D876))
-            .border(0.8.dp, Color(0x6610D876), RoundedCornerShape(percent = 50))
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -422,6 +449,7 @@ private fun LivePulseDotBadge(isArabic: Boolean) {
 private fun ContinuousLiveTelemetryWaves(
     latencyMs: Int,
     modifier: Modifier = Modifier,
+    isDark: Boolean = true,
     primaryColor: Color = Color(0xFF38BDF8),
     secondaryColor: Color = Color(0xFF10D876)
 ) {
@@ -463,8 +491,7 @@ private fun ContinuousLiveTelemetryWaves(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0F172A))
-            .border(1.dp, Color(0x3338BDF8), RoundedCornerShape(16.dp))
+            .background(if (isDark) SurfaceElevated else LightSurfaceElevated)
             .padding(horizontal = 8.dp, vertical = 10.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -567,13 +594,16 @@ private fun MetricMiniCard(
     label: String,
     value: String,
     subLabel: String,
-    color: Color
+    color: Color,
+    isDark: Boolean = true
 ) {
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val cardBg = if (isDark) SurfaceElevated else LightSurfaceElevated
     Card(
         modifier = modifier.heightIn(min = 90.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg)
     ) {
         Column(
             modifier = Modifier
@@ -590,7 +620,7 @@ private fun MetricMiniCard(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = value,
-                color = Color.White,
+                color = textPrimary,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -598,7 +628,7 @@ private fun MetricMiniCard(
             )
             Text(
                 text = label,
-                color = Color(0xFFCBD5E1),
+                color = textSecondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -606,7 +636,7 @@ private fun MetricMiniCard(
             )
             Text(
                 text = subLabel,
-                color = color.copy(alpha = 0.85f),
+                color = color.copy(alpha = 0.9f),
                 fontSize = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -619,24 +649,26 @@ private fun MetricMiniCard(
 private fun DiagnosisActionCardButton(
     modifier: Modifier = Modifier,
     isArabic: Boolean,
+    isDark: Boolean = true,
     diagnosisState: AppDiagnosisState,
     onClick: () -> Unit
 ) {
     val accent = when {
-        diagnosisState.isRunning -> Color(0xFF38BDF8)
-        diagnosisState.isComplete -> Color(0xFF10D876)
-        else -> Color(0xFFF59E0B)
+        diagnosisState.isRunning -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+        diagnosisState.isComplete -> if (isDark) Color(0xFF10D876) else Color(0xFF047857)
+        else -> if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
     }
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
 
     Card(
         modifier = modifier
             .heightIn(min = 90.dp)
             .springTouchBounce(pressedScale = 0.94f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.14f)),
-        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.72f))
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = if (isDark) 0.16f else 0.14f))
     ) {
         Column(
             modifier = Modifier
@@ -657,7 +689,7 @@ private fun DiagnosisActionCardButton(
                     diagnosisState.isComplete -> if (isArabic) "مكتمل" else "Complete"
                     else -> if (isArabic) "تشخيص" else "Diagnosis"
                 },
-                color = Color.White,
+                color = textPrimary,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -665,7 +697,7 @@ private fun DiagnosisActionCardButton(
             )
             Text(
                 text = if (isArabic) "فحص التطبيق" else "Optimize App",
-                color = Color(0xFFE2E8F0),
+                color = textSecondary,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -686,10 +718,15 @@ private fun DiagnosisActionCardButton(
 private fun AppDiagnosisOptimizationPage(
     diagnosisState: AppDiagnosisState,
     isArabic: Boolean,
+    isDark: Boolean = true,
     onStartOptimization: () -> Unit,
     onBackToMetrics: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val innerSurfaceBg = if (isDark) SurfaceElevated else LightSurfaceElevated
+    val accentCyan = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
     val stages = remember(isArabic) {
         if (isArabic) {
             listOf(
@@ -746,7 +783,7 @@ private fun AppDiagnosisOptimizationPage(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to Metrics",
-                    tint = Color(0xFF38BDF8),
+                    tint = accentCyan,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -757,7 +794,7 @@ private fun AppDiagnosisOptimizationPage(
             ) {
                 Text(
                     text = if (isArabic) "صفحة تشخيص وتحسين التطبيق" else "App Diagnosis & Optimizer",
-                    color = Color.White,
+                    color = textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -765,7 +802,7 @@ private fun AppDiagnosisOptimizationPage(
                 )
                 Text(
                     text = if (isArabic) "فحص وإصلاح عميق لمدة دقيقة واحدة" else "1-Minute Deep Repair & Optimization",
-                    color = Color(0xFF94A3B8),
+                    color = textSecondary,
                     fontSize = 11.sp
                 )
             }
@@ -779,7 +816,7 @@ private fun AppDiagnosisOptimizationPage(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Close",
-                    tint = Color(0xFF94A3B8),
+                    tint = textSecondary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -792,8 +829,7 @@ private fun AppDiagnosisOptimizationPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0F172A))
-                .border(1.dp, Color(0x3338BDF8), RoundedCornerShape(14.dp))
+                .background(innerSurfaceBg)
                 .padding(12.dp)
         ) {
             Text(
@@ -802,7 +838,7 @@ private fun AppDiagnosisOptimizationPage(
                 } else {
                     "If Rabbit AI isn't working well or responses feel sluggish, tap Optimize App below to run a 1-minute diagnostic & optimization pass."
                 },
-                color = Color(0xFFCBD5E1),
+                color = textSecondary,
                 fontSize = 11.5.sp,
                 lineHeight = 16.sp
             )
@@ -821,7 +857,7 @@ private fun AppDiagnosisOptimizationPage(
                 val topLeft = Offset(stroke / 2f, stroke / 2f)
 
                 drawArc(
-                    color = Color(0xFF1E293B),
+                    color = if (isDark) SurfaceHighlight else Color(0xFFD5DAE2),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -875,13 +911,13 @@ private fun AppDiagnosisOptimizationPage(
                 } else {
                     Text(
                         text = formattedTimer,
-                        color = Color.White,
+                        color = textPrimary,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
                         text = "${(animatedProgress * 100).toInt()}%",
-                        color = Color(0xFF38BDF8),
+                        color = accentCyan,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -891,7 +927,7 @@ private fun AppDiagnosisOptimizationPage(
                         } else {
                             if (isArabic) "جاهز للبدء" else "Ready (1 min)"
                         },
-                        color = Color(0xFF94A3B8),
+                        color = textSecondary,
                         fontSize = 10.sp
                     )
                 }
@@ -903,6 +939,7 @@ private fun AppDiagnosisOptimizationPage(
         // Always-moving miniature live pulse wave during diagnosis
         ContinuousLiveTelemetryWaves(
             latencyMs = if (diagnosisState.isRunning) 220 else 135,
+            isDark = isDark,
             primaryColor = if (diagnosisState.isComplete) Color(0xFF10D876) else Color(0xFFA855F7),
             secondaryColor = Color(0xFF38BDF8),
             modifier = Modifier
@@ -917,8 +954,7 @@ private fun AppDiagnosisOptimizationPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0F172A))
-                .border(1.dp, Color(0x2238BDF8), RoundedCornerShape(14.dp))
+                .background(innerSurfaceBg)
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
@@ -926,9 +962,9 @@ private fun AppDiagnosisOptimizationPage(
                 val done = diagnosisState.isComplete || (diagnosisState.isRunning && diagnosisState.activeStageIndex > index)
                 val active = diagnosisState.isRunning && diagnosisState.activeStageIndex == index
                 val dotColor = when {
-                    done -> Color(0xFF10D876)
-                    active -> Color(0xFF38BDF8)
-                    else -> Color(0xFF475569)
+                    done -> if (isDark) Color(0xFF10D876) else Color(0xFF059669)
+                    active -> accentCyan
+                    else -> textSecondary.copy(alpha = 0.55f)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -938,7 +974,7 @@ private fun AppDiagnosisOptimizationPage(
                     if (active) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(14.dp),
-                            color = Color(0xFF38BDF8),
+                            color = accentCyan,
                             strokeWidth = 2.dp
                         )
                     } else {
@@ -951,7 +987,7 @@ private fun AppDiagnosisOptimizationPage(
                     }
                     Text(
                         text = stageTitle,
-                        color = if (done || active) Color.White else Color(0xFF94A3B8),
+                        color = if (done || active) textPrimary else textSecondary,
                         fontSize = 11.5.sp,
                         fontWeight = if (active || done) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
@@ -968,12 +1004,11 @@ private fun AppDiagnosisOptimizationPage(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0x2210D876))
-                    .border(1.dp, Color(0x6610D876), RoundedCornerShape(12.dp))
                     .padding(10.dp)
             ) {
                 Text(
                     text = if (isArabic) diagnosisState.summaryAr else diagnosisState.summaryEn,
-                    color = Color(0xFFD1FAE5),
+                    color = if (isDark) Color(0xFFD1FAE5) else Color(0xFF065F46),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -988,17 +1023,19 @@ private fun AppDiagnosisOptimizationPage(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (diagnosisState.isComplete) {
-                OutlinedButton(
+                Button(
                     onClick = onBackToMetrics,
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, Color(0x5538BDF8))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = innerSurfaceBg,
+                        contentColor = accentCyan
+                    )
                 ) {
                     Text(
                         text = if (isArabic) "العودة للمؤشرات" else "Back to Metrics",
-                        color = Color(0xFF38BDF8),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1014,16 +1051,16 @@ private fun AppDiagnosisOptimizationPage(
                     .testTag("diagnosis_optimize_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (diagnosisState.isComplete) Color(0xFF10D876) else Color(0xFF38BDF8),
-                    disabledContainerColor = Color(0xFF1E293B),
-                    contentColor = Color(0xFF04101B),
-                    disabledContentColor = Color(0xFF94A3B8)
+                    containerColor = if (diagnosisState.isComplete) Color(0xFF10D876) else accentCyan,
+                    disabledContainerColor = if (isDark) SurfaceHighlight else Color(0xFFD5DAE2),
+                    contentColor = if (diagnosisState.isComplete) Color(0xFF042F1A) else Color.White,
+                    disabledContentColor = textSecondary
                 )
             ) {
                 if (diagnosisState.isRunning) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
-                        color = Color(0xFF38BDF8),
+                        color = accentCyan,
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1066,20 +1103,23 @@ private fun AppDiagnosisOptimizationPage(
 private fun DistributionBar(
     label: String,
     percentage: Float,
-    color: Color
+    color: Color,
+    isDark: Boolean = true
 ) {
     val animProgress by animateFloatAsState(
         targetValue = percentage.coerceIn(0f, 1f),
         animationSpec = tween(420, easing = FastOutSlowInEasing),
         label = "animProgress"
     )
+    val labelColor = if (isDark) TextSecondary else LightTextSecondary
+    val trackColor = if (isDark) SurfaceHighlight else Color(0xFFD5DAE2)
 
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = label, color = Color(0xFFCBD5E1), fontSize = 11.sp)
+            Text(text = label, color = labelColor, fontSize = 11.sp)
             Text(text = "${(animProgress * 100).toInt()}%", color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -1088,7 +1128,7 @@ private fun DistributionBar(
                 .fillMaxWidth()
                 .height(7.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF1E293B))
+                .background(trackColor)
         ) {
             Box(
                 modifier = Modifier

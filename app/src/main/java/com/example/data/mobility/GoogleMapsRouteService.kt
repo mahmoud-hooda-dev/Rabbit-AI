@@ -129,18 +129,20 @@ object GoogleMapsRouteService {
     fun buildNominatimSearchUrl(
         query: String,
         biasLat: Double,
-        biasLng: Double
+        biasLng: Double,
+        restrictToEgypt: Boolean = false
     ): String {
-        val safeLat = if (isInsideEgypt(biasLat, biasLng)) biasLat else 30.0444
-        val safeLng = if (isInsideEgypt(biasLat, biasLng)) biasLng else 31.2357
-        val west = safeLng - 0.55
-        val east = safeLng + 0.55
-        val south = safeLat - 0.45
-        val north = safeLat + 0.45
+        val safeLat = if (biasLat in -85.0..85.0) biasLat else 30.0444
+        val safeLng = if (biasLng in -180.0..180.0) biasLng else 31.2357
+        val west = (safeLng - 0.55).coerceAtLeast(-180.0)
+        val east = (safeLng + 0.55).coerceAtMost(180.0)
+        val south = (safeLat - 0.45).coerceAtLeast(-85.0)
+        val north = (safeLat + 0.45).coerceAtMost(85.0)
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val countryParam = if (restrictToEgypt) "&countrycodes=eg" else ""
         return "https://nominatim.openstreetmap.org/search" +
             "?format=jsonv2&addressdetails=1&limit=10" +
-            "&countrycodes=eg" +
+            countryParam +
             "&viewbox=$west,$north,$east,$south&bounded=0&q=$encoded"
     }
 
@@ -169,7 +171,8 @@ object GoogleMapsRouteService {
                 CityContext("Cairo", 30.0444, 31.2357, "Cairo")
             isInsideEgypt(lat, lng) ->
                 CityContext("Egypt", lat, lng, "Local District, Egypt")
-            else -> CityContext("Cairo", 30.0444, 31.2357, "Downtown Cairo")
+            else ->
+                CityContext("Local Area", lat, lng, "Live GPS Location")
         }
     }
 
@@ -189,9 +192,9 @@ object GoogleMapsRouteService {
                 )
             }
         val combined = alexandriaLandmarks + hubPlaces + cairoGizaPopularLandmarks + northCoastAndEgyptLandmarks
-        val hasEgyptianBias = biasLat != null && biasLng != null && isInsideEgypt(biasLat, biasLng)
-        val effectiveLat = if (hasEgyptianBias) biasLat!! else if (biasCity?.contains("alex", ignoreCase = true) == true) 31.2156 else 30.0444
-        val effectiveLng = if (hasEgyptianBias) biasLng!! else if (biasCity?.contains("alex", ignoreCase = true) == true) 29.9553 else 31.2357
+        val hasValidBias = biasLat != null && biasLng != null && biasLat in -85.0..85.0 && biasLng in -180.0..180.0
+        val effectiveLat = if (hasValidBias) biasLat!! else if (biasCity?.contains("alex", ignoreCase = true) == true) 31.2156 else 30.0444
+        val effectiveLng = if (hasValidBias) biasLng!! else if (biasCity?.contains("alex", ignoreCase = true) == true) 29.9553 else 31.2357
         val cityToken = biasCity?.trim()?.lowercase().orEmpty()
 
         return combined
@@ -341,9 +344,9 @@ object GoogleMapsRouteService {
         biasLng: Double? = null
     ): List<MapPlacePoint> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
-        val hasEgyptianBias = biasLat != null && biasLng != null && isInsideEgypt(biasLat, biasLng)
-        val safeBiasLat = if (hasEgyptianBias) biasLat else null
-        val safeBiasLng = if (hasEgyptianBias) biasLng else null
+        val hasValidBias = biasLat != null && biasLng != null && biasLat in -85.0..85.0 && biasLng in -180.0..180.0
+        val safeBiasLat = if (hasValidBias) biasLat else null
+        val safeBiasLng = if (hasValidBias) biasLng else null
 
         val quickPool = defaultQuickPlaces(biasCity, safeBiasLat, safeBiasLng)
         val fullLocalPool = (quickPool + alexandriaLandmarks + cairoGizaPopularLandmarks + northCoastAndEgyptLandmarks)
@@ -353,8 +356,12 @@ object GoogleMapsRouteService {
             return@withContext quickPool.take(8)
         }
 
-        val effectiveCity = biasCity?.takeIf { it.isNotBlank() }
-            ?: if (safeBiasLat != null && safeBiasLng != null) detectCityForCoordinates(safeBiasLat, safeBiasLng).cityName else "Cairo"
+        val effectiveCity = biasCity?.takeIf { it.isNotBlank() && it != "Local Area" }
+            ?: if (safeBiasLat != null && safeBiasLng != null) {
+                detectCityForCoordinates(safeBiasLat, safeBiasLng).cityName.takeIf { it != "Local Area" }.orEmpty()
+            } else {
+                "Cairo"
+            }
         val refLat = safeBiasLat ?: if (effectiveCity.contains("alex", ignoreCase = true)) 31.2156 else 30.0444
         val refLng = safeBiasLng ?: if (effectiveCity.contains("alex", ignoreCase = true)) 29.9553 else 31.2357
 
@@ -365,7 +372,7 @@ object GoogleMapsRouteService {
             RouteBatteryEstimator.haversineKm(refLat, refLng, it.lat, it.lng)
         }
 
-        // OpenStreetMap Nominatim strictly locked to Egypt (countrycodes=eg) + Alexandria/Cairo bias (zero API key required)
+        // OpenStreetMap Nominatim search biased toward user's live coordinates (works across Egypt and worldwide)
         val remoteResults = mutableListOf<MapPlacePoint>()
         val queriesToTry = buildList {
             if (effectiveCity.isNotBlank() && !trimmed.contains(effectiveCity, ignoreCase = true)) {
@@ -377,7 +384,12 @@ object GoogleMapsRouteService {
         for (candidateQuery in queriesToTry) {
             if (remoteResults.isNotEmpty()) break
             try {
-                val url = buildNominatimSearchUrl(candidateQuery, refLat, refLng)
+                val url = buildNominatimSearchUrl(
+                    query = candidateQuery,
+                    biasLat = refLat,
+                    biasLng = refLng,
+                    restrictToEgypt = false
+                )
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", "RabbitAI-Mobility/3.0 (Android)")
@@ -389,11 +401,9 @@ object GoogleMapsRouteService {
                             val obj = arr.getJSONObject(i)
                             val displayName = obj.optString("display_name")
                             val addrObj = obj.optJSONObject("address")
-                            val countryCode = addrObj?.optString("country_code").orEmpty()
                             val lat = obj.optString("lat").toDoubleOrNull()
                             val lng = obj.optString("lon").toDoubleOrNull()
-                            if (lat == null || lng == null || !isInsideEgypt(lat, lng)) continue
-                            if (countryCode.isNotBlank() && !countryCode.equals("eg", ignoreCase = true)) continue
+                            if (lat == null || lng == null) continue
 
                             val shortName = obj.optString("name").trim()
                                 .ifBlank { displayName.substringBefore(",").trim() }
@@ -405,7 +415,7 @@ object GoogleMapsRouteService {
                                     ?: addrObj?.optString("state")?.takeIf { it.isNotBlank() }
                             ).distinct().joinToString(", ")
                             val subtitle = district.ifBlank {
-                                displayName.substringAfter(",", "$effectiveCity, Egypt").trim().take(52)
+                                displayName.substringAfter(",", effectiveCity.ifBlank { "Location" }).trim().take(52)
                             }
                             if (shortName.isNotBlank()) {
                                 remoteResults.add(
@@ -425,7 +435,6 @@ object GoogleMapsRouteService {
         }
 
         val combined = (localMatches + remoteResults)
-            .filter { isInsideEgypt(it.lat, it.lng) }
             .distinctBy { "${it.name.lowercase()}_${(it.lat * 1000).roundToInt()}" }
             .sortedWith(
                 compareBy<MapPlacePoint> { place ->

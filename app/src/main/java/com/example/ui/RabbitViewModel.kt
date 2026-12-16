@@ -16,6 +16,8 @@ import com.example.data.model.UserEcoProfileEntity
 import com.example.data.mobility.MobilityHub
 import com.example.data.mobility.RabbitZoneCatalog
 import com.example.data.repository.RabbitRepository
+import com.example.ui.components.EstimatorMapStyle
+import com.example.ui.components.MapAssistantCommand
 import com.example.util.ChatPersistenceHelper
 import com.example.util.GamingTtsManager
 import com.example.util.RabbitDeviceActionExecutor
@@ -31,9 +33,14 @@ import kotlinx.coroutines.launch
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import com.example.util.GoogleCredentialHelper
+import com.example.util.GoogleSignInOutcome
 import com.example.util.ImageUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
 
 enum class RabbitNavTab(val label: String) {
     ADVISOR("Ask AI"),
@@ -120,10 +127,15 @@ data class AppDiagnosisState(
     val summaryAr: String = ""
 )
 
-private val OWNER_EMAIL_SET = setOf(
+private val PRIMARY_OWNER_EMAILS = setOf(
     "mahmouddodda2011mm@gmail.com",
-    "ronzaaboelkhair2012@gmail.com"
+    "mahmouddodda3011mm@gmail.com"
 )
+
+private val OWNER_EMAIL_SET = PRIMARY_OWNER_EMAILS + "ronzaaboelkhair2012@gmail.com"
+
+fun isPrimaryOwnerEmail(email: String): Boolean =
+    PRIMARY_OWNER_EMAILS.any { it.equals(email.trim(), ignoreCase = true) }
 
 fun isOwnerEmailAddress(email: String): Boolean =
     OWNER_EMAIL_SET.any { it.equals(email.trim(), ignoreCase = true) }
@@ -131,17 +143,20 @@ fun isOwnerEmailAddress(email: String): Boolean =
 data class GoogleUserAccount(
     val email: String = "",
     val displayName: String = "Guest",
+    val photoUrl: String = "",
     val isSignedIn: Boolean = false,
     val isVerified: Boolean = false
 ) {
     val isOwner: Boolean
-        get() = isSignedIn && isVerified && isOwnerEmailAddress(email)
+        get() = isSignedIn && isVerified && isPrimaryOwnerEmail(email)
+    val isPartialOwner: Boolean
+        get() = isSignedIn && email.trim().equals("ronzaaboelkhair2012@gmail.com", ignoreCase = true)
 }
 
 data class AppUpdateState(
     val currentVersion: String = "v3.0",
     val latestVersion: String = "v3.0",
-    val releaseNotes: String = "Rabbit AI v3.0: 50%+ Speed & Streaming Turbo, Natural Edge Aurora, Modular Home Widgets & Customer Support Hub.",
+    val releaseNotes: String = "Rabbit AI v3.0: 50%+ Speed & Streaming Turbo, Water Wave FX & Liquid Blurry, Modular Home Widgets & Customer Support Hub.",
     val isUpdateAvailable: Boolean = false,
     val isUpdating: Boolean = false,
     val updateProgress: Float = 0f,
@@ -559,10 +574,12 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             val isUserSignedIn = prefs.getBoolean("google_is_signed_in", false)
             if (storedEmail.isNotBlank() && isUserSignedIn) {
                 val storedName = prefs.getString("google_display_name", "") ?: ""
+                val storedPhoto = prefs.getString("google_photo_url", "") ?: ""
                 GoogleUserAccount(
                     email = storedEmail,
                     displayName = if (storedName.isNotBlank() && storedName != "Guest") storedName
                     else storedEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+                    photoUrl = storedPhoto,
                     isSignedIn = true,
                     isVerified = prefs.getBoolean("google_is_verified", true)
                 )
@@ -570,6 +587,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 GoogleUserAccount(
                     email = "",
                     displayName = "Guest",
+                    photoUrl = "",
                     isSignedIn = false,
                     isVerified = false
                 )
@@ -820,7 +838,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             } ?: "v3.0",
             releaseNotes = prefs.getString(
                 "release_notes",
-                "Rabbit AI v3.0: 50%+ Speed & Streaming Turbo, Natural Edge Aurora, Modular Home Widgets & Customer Support Hub."
+                "Rabbit AI v3.0: 50%+ Speed & Streaming Turbo, Water Wave FX & Liquid Blurry, Modular Home Widgets & Customer Support Hub."
             ) ?: "Rabbit AI v3.0",
             isUpdateAvailable = false,
             showViralUpdatePrompt = false
@@ -881,60 +899,6 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         )
     )
     val appConfig: StateFlow<com.example.util.GlobalAppConfig> = _appConfig.asStateFlow()
-
-    // --- CYBER EDGE LIGHTING SYSTEM (5 Exclusive Pro Styles + Classic) ---
-    private val _edgeLightingEnabled = MutableStateFlow(prefs.getBoolean("edge_lighting_enabled", true))
-    val edgeLightingEnabled: StateFlow<Boolean> = _edgeLightingEnabled.asStateFlow()
-
-    private val _edgeLightingStyle = MutableStateFlow(
-        com.example.ui.components.EdgeLightingStyle.fromId(
-            prefs.getString("edge_lighting_style", com.example.ui.components.EdgeLightingStyle.CLASSIC_CYAN.id)
-        )
-    )
-    val edgeLightingStyle: StateFlow<com.example.ui.components.EdgeLightingStyle> = _edgeLightingStyle.asStateFlow()
-
-    private val _edgeLightingPreviewActive = MutableStateFlow(false)
-    val edgeLightingPreviewActive: StateFlow<Boolean> = _edgeLightingPreviewActive.asStateFlow()
-
-    fun selectEdgeLightingStyle(style: com.example.ui.components.EdgeLightingStyle): Boolean {
-        if (style.requiresPro && !billingState.value.isProEffective) {
-            _billingNoticeBanner.value = if (_isArabic.value) {
-                "أنماط إضاءة الحواف الحصرية متاحة مع Rabbit Mobility AI Pro"
-            } else {
-                "${style.titleEn} Edge Lighting requires Rabbit Mobility AI Pro"
-            }
-            return false
-        }
-        _edgeLightingStyle.value = style
-        prefs.edit().putString("edge_lighting_style", style.id).apply()
-        if (!_edgeLightingEnabled.value) {
-            setEdgeLighting(true)
-        }
-        triggerEdgeLightingPreview(3200)
-        return true
-    }
-
-    fun toggleEdgeLighting() {
-        val next = !_edgeLightingEnabled.value
-        _edgeLightingEnabled.value = next
-        prefs.edit().putBoolean("edge_lighting_enabled", next).apply()
-        if (next) {
-            triggerEdgeLightingPreview(3000)
-        }
-    }
-
-    fun setEdgeLighting(enabled: Boolean) {
-        _edgeLightingEnabled.value = enabled
-        prefs.edit().putBoolean("edge_lighting_enabled", enabled).apply()
-    }
-
-    fun triggerEdgeLightingPreview(durationMs: Long = 4000) {
-        viewModelScope.launch {
-            _edgeLightingPreviewActive.value = true
-            kotlinx.coroutines.delay(durationMs)
-            _edgeLightingPreviewActive.value = false
-        }
-    }
 
     // --- NEW WINDOW: OWNER STUDIO WINDOW STATE ---
     private val _showOwnerStudioWindow = MutableStateFlow(false)
@@ -1236,8 +1200,8 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        val isPrimaryOwnerEmail = trimmedEmail.equals("mahmouddodda2011mm@gmail.com", ignoreCase = true)
-        if (isPrimaryOwnerEmail && trimmedPassword != "2882011Mm") {
+        val isPrimaryOwner = isPrimaryOwnerEmail(trimmedEmail)
+        if (isPrimaryOwner && trimmedPassword != "2882011Mm") {
             onError(
                 if (_isArabic.value)
                     "كلمة المرور غير صحيحة لحساب المالك. تم رفض الوصول."
@@ -1255,46 +1219,121 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 trimmedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
             }
 
-            fun saveSessionAndNotify() {
-                prefs.edit()
-                    .putString("google_email", trimmedEmail)
-                    .putString("google_display_name", derivedName)
-                    .putBoolean("google_is_signed_in", true)
-                    .putBoolean("google_is_verified", true)
-                    .apply()
-
-                val account = GoogleUserAccount(
-                    email = trimmedEmail,
-                    displayName = derivedName,
-                    isSignedIn = true,
-                    isVerified = true
-                )
-                _googleAccount.value = account
-
-                viewModelScope.launch {
-                    repository.updateEcoProfile(
-                        UserEcoProfileEntity(
-                            id = 1,
-                            riderName = derivedName,
-                            googleEmail = trimmedEmail,
-                            googleDisplayName = derivedName,
-                            isSignedInWithGoogle = true
-                        )
-                    )
-                }
-
-                onSuccess()
-            }
-
-            saveSessionAndNotify()
+            applySignedInGoogleSession(
+                email = trimmedEmail,
+                displayName = derivedName,
+                photoUrl = "",
+                isVerified = true
+            )
+            onSuccess()
         }
     }
 
-    fun signOutGoogle() {
+    private val _isGoogleAuthBusy = MutableStateFlow(false)
+    val isGoogleAuthBusy: StateFlow<Boolean> = _isGoogleAuthBusy.asStateFlow()
+
+    private val _googleAuthError = MutableStateFlow<String?>(null)
+    val googleAuthError: StateFlow<String?> = _googleAuthError.asStateFlow()
+
+    fun clearGoogleAuthError() {
+        _googleAuthError.value = null
+    }
+
+    fun signInWithGoogleChooser(
+        context: Context,
+        onOutcome: (GoogleSignInOutcome) -> Unit = {}
+    ) {
+        if (_isGoogleAuthBusy.value) return
+        _isGoogleAuthBusy.value = true
+        _googleAuthError.value = null
+        viewModelScope.launch {
+            val outcome = try {
+                GoogleCredentialHelper.signInWithGoogleChooser(
+                    context = context,
+                    isArabic = _isArabic.value
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                GoogleSignInOutcome.Failure(
+                    e.localizedMessage ?: (if (_isArabic.value) "فشل تسجيل الدخول عبر Google." else "Google sign-in failed.")
+                )
+            }
+            if (outcome is GoogleSignInOutcome.Success) {
+                applySignedInGoogleSession(
+                    email = outcome.email,
+                    displayName = outcome.displayName,
+                    photoUrl = outcome.photoUrl,
+                    isVerified = true
+                )
+                _googleAuthError.value = null
+            } else if (outcome is GoogleSignInOutcome.Failure) {
+                _googleAuthError.value = outcome.message
+            }
+            _isGoogleAuthBusy.value = false
+            onOutcome(outcome)
+        }
+    }
+
+    fun applySignedInGoogleSession(
+        email: String,
+        displayName: String,
+        photoUrl: String = "",
+        isVerified: Boolean = true
+    ) {
+        val cleanEmail = email.trim()
+        val resolvedName = displayName.trim().ifBlank {
+            cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }.ifBlank { "Google User" }
+        }
+        val cleanPhoto = photoUrl.trim()
+
+        prefs.edit()
+            .putString("google_email", cleanEmail)
+            .putString("google_display_name", resolvedName)
+            .putString("google_photo_url", cleanPhoto)
+            .putBoolean("google_is_signed_in", true)
+            .putBoolean("google_is_verified", isVerified)
+            .apply()
+
+        _googleAccount.value = GoogleUserAccount(
+            email = cleanEmail,
+            displayName = resolvedName,
+            photoUrl = cleanPhoto,
+            isSignedIn = true,
+            isVerified = isVerified
+        )
+
+        viewModelScope.launch {
+            repository.updateEcoProfile(
+                UserEcoProfileEntity(
+                    id = 1,
+                    riderName = resolvedName,
+                    googleEmail = cleanEmail,
+                    googleDisplayName = resolvedName,
+                    isSignedInWithGoogle = true
+                )
+            )
+        }
+    }
+
+    fun signOutGoogle(credentialManager: androidx.credentials.CredentialManager? = null) {
+        viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().signOut() }
+                if (credentialManager != null) {
+                    runCatching {
+                        credentialManager.clearCredentialState(
+                            androidx.credentials.ClearCredentialStateRequest()
+                        )
+                    }
+                }
+            }
+        }
 
         prefs.edit()
             .remove("google_email")
             .remove("google_display_name")
+            .remove("google_photo_url")
             .putBoolean("google_is_signed_in", false)
             .putBoolean("google_is_verified", false)
             .apply()
@@ -1302,6 +1341,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         _googleAccount.value = GoogleUserAccount(
             email = "",
             displayName = "Guest",
+            photoUrl = "",
             isSignedIn = false,
             isVerified = false
         )
@@ -1398,7 +1438,18 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 hasHydratedInitialSession = true
             }
         }
-
+        val firebaseUser = runCatching {
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        }.getOrNull()
+        val firebaseEmail = firebaseUser?.email?.trim().orEmpty()
+        if (firebaseUser != null && !firebaseUser.isAnonymous && firebaseEmail.isNotBlank()) {
+            applySignedInGoogleSession(
+                email = firebaseEmail,
+                displayName = firebaseUser.displayName ?: firebaseEmail.substringBefore("@"),
+                photoUrl = firebaseUser.photoUrl?.toString().orEmpty(),
+                isVerified = true
+            )
+        }
     }
 
     // --- User Studio State ---
@@ -1419,7 +1470,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     val fontSizeScale: StateFlow<Float> = _fontSizeScale.asStateFlow()
 
     private val _accentColorHex = MutableStateFlow(
-        prefs.getString("rabbit_accent_color", "#10D876") ?: "#10D876"
+        prefs.getString("rabbit_accent_color", "DEFAULT") ?: "DEFAULT"
     )
     val accentColorHex: StateFlow<String> = _accentColorHex.asStateFlow()
 
@@ -1494,6 +1545,38 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _reopenHomeNonce = MutableStateFlow(0)
     val reopenHomeNonce: StateFlow<Int> = _reopenHomeNonce.asStateFlow()
 
+    private val _openRouteEstimatorNonce = MutableStateFlow(0)
+    val openRouteEstimatorNonce: StateFlow<Int> = _openRouteEstimatorNonce.asStateFlow()
+
+    private val _mapAssistantCommand = MutableStateFlow<MapAssistantCommand?>(null)
+    val mapAssistantCommand: StateFlow<MapAssistantCommand?> = _mapAssistantCommand.asStateFlow()
+
+    private val _scanRippleNonce = MutableStateFlow(0L)
+    val scanRippleNonce: StateFlow<Long> = _scanRippleNonce.asStateFlow()
+
+    private val _isVoiceScanning = MutableStateFlow(false)
+    val isVoiceScanning: StateFlow<Boolean> = _isVoiceScanning.asStateFlow()
+
+    fun triggerScanRippleWave() {
+        _scanRippleNonce.value = _scanRippleNonce.value + 1L
+    }
+
+    fun triggerOpenRouteEstimator() {
+        _currentTab.value = RabbitNavTab.ADVISOR
+        _openRouteEstimatorNonce.value = _openRouteEstimatorNonce.value + 1
+    }
+
+    fun setVoiceScanning(active: Boolean) {
+        if (active && !_isVoiceScanning.value) {
+            triggerScanRippleWave()
+        }
+        _isVoiceScanning.value = active
+    }
+
+    fun clearMapAssistantCommand() {
+        _mapAssistantCommand.value = null
+    }
+
     fun setTab(tab: RabbitNavTab) {
         _currentTab.value = tab
     }
@@ -1506,7 +1589,9 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         _showOwnerPinStudioModal.value = false
         _showAnalyticsDashboard.value = false
         _isImageGenMode.value = false
+        _isVoiceScanning.value = false
         _updateAlertDialogFeed.value = null
+        _mapAssistantCommand.value = null
         if (networkMonitor.isOnline.value) {
             _isOfflineServiceOpen.value = false
             _showConnectivityRestoredBanner.value = false
@@ -1526,7 +1611,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     val themeMode: StateFlow<com.example.ui.theme.AppThemeMode> = _themeMode.asStateFlow()
 
     private val _customFontColorHex = MutableStateFlow(
-        prefs.getString("rabbit_custom_font_color", "#FFFFFF") ?: "#FFFFFF"
+        prefs.getString("rabbit_custom_font_color", "DEFAULT") ?: "DEFAULT"
     )
     val customFontColorHex: StateFlow<String> = _customFontColorHex.asStateFlow()
 
@@ -1717,6 +1802,15 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     // Splash / Galaxy AI startup animation controller:
     // On first-time install: v2.2 changes launch first, and pressing Home launches the App opening animation!
     // On subsequent launches: App opening animation plays automatically on cold start!
+    private val PREF_KEY_GESTURE_TUTORIAL_SHOWN = "gesture_tutorial_shown"
+    private val _showGestureTutorial = MutableStateFlow(!prefs.getBoolean(PREF_KEY_GESTURE_TUTORIAL_SHOWN, false))
+    val showGestureTutorial: StateFlow<Boolean> = _showGestureTutorial.asStateFlow()
+
+    fun dismissGestureTutorial() {
+        _showGestureTutorial.value = false
+        prefs.edit().putBoolean(PREF_KEY_GESTURE_TUTORIAL_SHOWN, true).apply()
+    }
+
     private val _showSplashScreen = MutableStateFlow(_isVersion21IntroShown.value)
     val showSplashScreen: StateFlow<Boolean> = _showSplashScreen.asStateFlow()
 
@@ -1947,6 +2041,23 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         submitDiagnosticQuery()
     }
 
+    private var activeQueryJob: Job? = null
+
+    fun cancelActiveResponse() {
+        activeQueryJob?.cancel()
+        activeQueryJob = null
+        ttsManager.cancelLiveSpeechStream()
+        _chatMessages.value = _chatMessages.value
+            .mapNotNull { msg ->
+                if (msg.isStreaming && msg.text.isBlank()) null
+                else if (msg.isStreaming) msg.copy(isStreaming = false)
+                else msg
+            }
+        persistCurrentChatSession()
+        _isGeneratingImage.value = false
+        _isLoading.value = false
+    }
+
     fun submitDiagnosticQuery() {
         val queryToSubmit = _currentQuery.value.trim()
         val imagesToSend = _attachedImages.value.map { it.bitmap }
@@ -2023,7 +2134,12 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         _isImageGenMode.value = false
         persistCurrentChatSession()
 
-        viewModelScope.launch {
+        _isGeneratingImage.value = false
+        _isVoiceScanning.value = false
+        triggerScanRippleWave()
+
+        activeQueryJob?.cancel()
+        activeQueryJob = viewModelScope.launch {
             _isLoading.value = true
             _isGeneratingImage.value = wantsImageGeneration
             ttsManager.stop()
@@ -2132,6 +2248,29 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 persistCurrentChatSession()
 
+                actionParse.inAppMapCommand?.let { cmd ->
+                    val style = when (cmd.targetStyleCode?.uppercase()) {
+                        "DARK" -> EstimatorMapStyle.DARK
+                        "STANDARD", "NORMAL", "LIGHT" -> EstimatorMapStyle.STANDARD
+                        "SATELLITE" -> EstimatorMapStyle.SATELLITE
+                        "HYBRID" -> EstimatorMapStyle.HYBRID
+                        "TERRAIN" -> EstimatorMapStyle.TERRAIN
+                        else -> null
+                    }
+                    val tilt3d = when (cmd.targetStyleCode?.uppercase()) {
+                        "TERRAIN_3D", "3D", "3D_TILT" -> true
+                        else -> null
+                    }
+                    _mapAssistantCommand.value = MapAssistantCommand(
+                        nonce = cmd.nonce,
+                        targetStyle = style,
+                        enable3dTilt = tilt3d,
+                        searchPlace = cmd.searchPlace,
+                        routeFrom = cmd.routeFrom,
+                        routeTo = cmd.routeTo
+                    )
+                }
+
                 if (shouldStreamVoice && cleanedResult.generatedImages.isEmpty()) {
                     val fullSpeech = actionParse.cleanedText.ifBlank { cleanedResult.executiveSummary }
                     ttsManager.finishLiveSpeechStream(fullSpeech)
@@ -2139,35 +2278,75 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             } catch (e: TimeoutCancellationException) {
                 ttsManager.cancelLiveSpeechStream()
                 Log.e("RabbitViewModel", "AI generation timed out", e)
-                val errText = if (wantsImageGeneration) {
-                    RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
-                } else if (_isArabic.value) {
-                    "انتهى وقت الاستجابة بعد 60 ثانية. يُرجى المحاولة مرة أخرى."
-                } else {
-                    "Request timed out after 60 seconds. Please check your connection and try again."
+                val existingPartial = _chatMessages.value.firstOrNull {
+                    it.id == streamingMessageId && it.text.isNotBlank()
                 }
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
-                    RabbitChatMessage(isUser = false, text = errText)
+                if (existingPartial != null) {
+                    val finishedText = existingPartial.text.trimEnd() +
+                        if (_isArabic.value) "\n\n_(انتهت مهلة الاتصال — يمكنك المتابعة أو إعادة المحاولة)_"
+                        else "\n\n_(Response stream paused due to timeout — ask to continue anytime)_"
+                    _chatMessages.value = _chatMessages.value.map { msg ->
+                        if (msg.id == streamingMessageId) msg.copy(text = finishedText, isStreaming = false) else msg
+                    }
+                } else {
+                    val errText = if (wantsImageGeneration) {
+                        RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
+                    } else if (_isArabic.value) {
+                        "انتهى وقت الاستجابة. يُرجى المحاولة مرة أخرى."
+                    } else {
+                        "Request timed out. Please check your connection and try again."
+                    }
+                    _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
+                        RabbitChatMessage(isUser = false, text = errText)
+                }
                 persistCurrentChatSession()
             } catch (e: CancellationException) {
+                withContext(NonCancellable) {
+                    ttsManager.cancelLiveSpeechStream()
+                    _chatMessages.value = _chatMessages.value.mapNotNull { msg ->
+                        if (msg.id == streamingMessageId && msg.text.isBlank()) {
+                            null
+                        } else if (msg.id == streamingMessageId) {
+                            msg.copy(isStreaming = false)
+                        } else {
+                            msg
+                        }
+                    }
+                    persistCurrentChatSession()
+                    _isGeneratingImage.value = false
+                    _isLoading.value = false
+                }
                 throw e
             } catch (e: Exception) {
                 ttsManager.cancelLiveSpeechStream()
                 Log.e("RabbitViewModel", "AI call failed", e)
-                val errText = if (wantsImageGeneration) {
-                    RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
-                } else {
-                    val reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to reach Rabbit AI service."
-                    if (_isArabic.value) {
-                        "تعذر إتمام الطلب حالياً: $reason"
-                    } else {
-                        "AI request error: $reason"
-                    }
+                val existingPartial = _chatMessages.value.firstOrNull {
+                    it.id == streamingMessageId && it.text.isNotBlank()
                 }
-                _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
-                    RabbitChatMessage(isUser = false, text = errText)
+                if (existingPartial != null && !wantsImageGeneration) {
+                    val finishedText = existingPartial.text.trimEnd() +
+                        if (_isArabic.value) "\n\n_(انقطع البث مؤقتاً قبل الاكتمال)_"
+                        else "\n\n_(Stream interrupted before completion)_"
+                    _chatMessages.value = _chatMessages.value.map { msg ->
+                        if (msg.id == streamingMessageId) msg.copy(text = finishedText, isStreaming = false) else msg
+                    }
+                } else {
+                    val errText = if (wantsImageGeneration) {
+                        RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
+                    } else {
+                        val reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to reach Rabbit AI service."
+                        if (_isArabic.value) {
+                            "تعذر إتمام الطلب حالياً: $reason"
+                        } else {
+                            "AI request error: $reason"
+                        }
+                    }
+                    _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
+                        RabbitChatMessage(isUser = false, text = errText)
+                }
                 persistCurrentChatSession()
             } finally {
+                activeQueryJob = null
                 _isGeneratingImage.value = false
                 _isLoading.value = false
             }

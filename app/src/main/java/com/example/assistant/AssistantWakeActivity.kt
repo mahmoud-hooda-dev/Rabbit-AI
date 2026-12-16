@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,8 +43,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.example.MainActivity
 import com.example.data.ai.RabbitEnterpriseAiEngine
-import com.example.ui.components.SideButtonEdgeWakeOverlay
 import com.example.ui.components.SiriBixbyAssistantBar
+import com.example.ui.components.WaterWaveSendAnimation
+import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MyApplicationTheme
 import androidx.compose.runtime.mutableStateListOf
 import com.example.data.ai.ExecutiveDiagnosticResult
@@ -51,7 +55,6 @@ import com.example.util.AiVoiceProfile
 import com.example.util.ChatPersistenceHelper
 import com.example.util.GamingTtsManager
 import com.example.util.RabbitDeviceActionExecutor
-import com.example.util.SideButtonLocator
 import com.example.util.VoiceRecognizerManager
 import com.example.util.configureAppCheck
 import kotlinx.coroutines.CancellationException
@@ -77,9 +80,15 @@ class AssistantWakeActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -93,8 +102,28 @@ class AssistantWakeActivity : ComponentActivity() {
             )
         }
 
+        val appPrefs = getSharedPreferences("rabbit_app_prefs", Context.MODE_PRIVATE)
+        val savedMode = runCatching {
+            AppThemeMode.valueOf(
+                appPrefs.getString("rabbit_app_theme_mode", AppThemeMode.SYSTEM.name)
+                    ?: AppThemeMode.SYSTEM.name
+            )
+        }.getOrDefault(AppThemeMode.SYSTEM)
+
         setContent {
-            MyApplicationTheme(darkTheme = true) {
+            val isSystemDark = isSystemInDarkTheme()
+            val isDarkTheme = when (savedMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> isSystemDark
+            }
+            LaunchedEffect(isDarkTheme) {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !isDarkTheme
+                    isAppearanceLightNavigationBars = !isDarkTheme
+                }
+            }
+            MyApplicationTheme(darkTheme = isDarkTheme) {
                 AssistantWakeOverlayContent(
                     onOpenFullApp = { spokenQuery, sessionIdToRestore ->
                         val intent = Intent(this, MainActivity::class.java).apply {
@@ -141,14 +170,13 @@ fun AssistantWakeOverlayContent(
         val raw = prefs.getString("google_display_name", "") ?: ""
         if (isSigned && raw.isNotBlank() && !raw.equals("Guest", ignoreCase = true)) raw else ""
     }
-    val voiceProfile = remember(prefs) {
-        val id = prefs.getString("rabbit_ai_voice_profile", AiVoiceProfile.NOVA.id) ?: AiVoiceProfile.NOVA.id
-        AiVoiceProfile.fromId(id)
+    var voiceProfile by remember(prefs) {
+        val id = prefs.getString("rabbit_ai_voice_profile", AiVoiceProfile.AOEDE.id) ?: AiVoiceProfile.AOEDE.id
+        mutableStateOf(AiVoiceProfile.fromId(id))
     }
     val wakeSessionId = remember { UUID.randomUUID().toString() }
     val wakeMessages = remember { mutableStateListOf<RabbitChatMessage>() }
 
-    val placement = remember(context) { SideButtonLocator.resolvePlacement(context) }
     val aiEngine = remember { RabbitEnterpriseAiEngine() }
     val voiceRecognizer = remember(context) { VoiceRecognizerManager(context) }
     val ttsManager = remember(context) {
@@ -176,11 +204,13 @@ fun AssistantWakeOverlayContent(
     var actionBadge by remember { mutableStateOf("") }
     var isThinking by remember { mutableStateOf(false) }
     var showBar by remember { mutableStateOf(false) }
+    var wakeWaveNonce by remember { mutableIntStateOf(0) }
     var autoSpeakNextReply by remember { mutableStateOf(true) }
 
     fun submitQuestion(question: String, speakReply: Boolean) {
         val clean = question.trim()
         if (clean.isBlank() || isThinking) return
+        wakeWaveNonce += 1
         queryText = clean
         autoSpeakNextReply = speakReply
         responseText = ""
@@ -303,17 +333,27 @@ fun AssistantWakeOverlayContent(
                 }
             } catch (e: TimeoutCancellationException) {
                 ttsManager.cancelLiveSpeechStream()
-                responseText = if (replyIsArabic) {
+                val partial = responseText.trim()
+                val timeoutNote = if (replyIsArabic) {
                     "استغرق الرد وقتاً أطول من المعتاد. يُرجى المحاولة مجدداً."
                 } else {
                     "Request timed out. Please try asking again."
+                }
+                responseText = if (partial.isNotBlank()) "$partial\n\n($timeoutNote)" else timeoutNote
+                if (partial.isNotBlank()) {
+                    wakeMessages.add(RabbitChatMessage(isUser = false, text = responseText))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 ttsManager.cancelLiveSpeechStream()
+                val partial = responseText.trim()
                 val msg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to connect right now."
-                responseText = if (replyIsArabic) "تعذر الاتصال: $msg" else "Error: $msg"
+                val errNote = if (replyIsArabic) "تعذر الاتصال: $msg" else "Error: $msg"
+                responseText = if (partial.isNotBlank()) "$partial\n\n($errNote)" else errNote
+                if (partial.isNotBlank()) {
+                    wakeMessages.add(RabbitChatMessage(isUser = false, text = responseText))
+                }
             } finally {
                 isThinking = false
             }
@@ -342,6 +382,7 @@ fun AssistantWakeOverlayContent(
     LaunchedEffect(Unit) {
         delay(40L)
         showBar = true
+        wakeWaveNonce += 1
         val hasAudio = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO
@@ -365,27 +406,19 @@ fun AssistantWakeOverlayContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0x28040812),
-                        Color(0x55040812),
-                        Color(0xA603060E)
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { onDismiss() }
+            ) {
+                ttsManager.stop()
+                onDismiss()
+            }
     ) {
-        // Side-Button Edge Light Lines radiating out from the recognized physical Side Button!
-        SideButtonEdgeWakeOverlay(
-            placement = placement,
-            isActive = showBar,
-            isListening = isListening,
-            isThinking = isThinking,
-            rmsLevel = rmsLevel
+        // App-native Water Wave pulse when waking or sending an assistant query
+        WaterWaveSendAnimation(
+            triggerNonce = wakeWaveNonce,
+            modifier = Modifier.fillMaxSize()
         )
 
         // Bottom Siri/Bixby Floating Wakeup Capsule
@@ -413,12 +446,28 @@ fun AssistantWakeOverlayContent(
                     queryText = queryText,
                     partialVoiceText = partialVoiceText,
                     responseText = responseText,
+                    messages = wakeMessages.toList(),
                     isListening = isListening,
                     isThinking = isThinking,
                     isSpeaking = isSpeaking,
                     rmsLevel = rmsLevel,
                     isArabic = isArabic,
                     actionBadge = actionBadge,
+                    autoSpeak = autoSpeakNextReply,
+                    activeModelLabel = RabbitEnterpriseAiEngine.displayNameFor(preferredModel),
+                    activeVoiceLabel = voiceProfile.displayName,
+                    onToggleAutoSpeak = {
+                        val next = !autoSpeakNextReply
+                        autoSpeakNextReply = next
+                        if (!next) ttsManager.stop()
+                    },
+                    onCycleVoice = {
+                        val all = AiVoiceProfile.entries
+                        val nextVoice = all[(all.indexOf(voiceProfile) + 1) % all.size]
+                        voiceProfile = nextVoice
+                        prefs.edit().putString("rabbit_ai_voice_profile", nextVoice.id).apply()
+                        ttsManager.setVoiceProfile(nextVoice)
+                    },
                     onToggleLanguage = {
                         val nextArabic = !isArabic
                         isArabic = nextArabic
@@ -454,12 +503,16 @@ fun AssistantWakeOverlayContent(
                         }
                     },
                     onOpenFullApp = {
+                        ttsManager.stop()
                         onOpenFullApp(
                             queryText.takeIf { it.isNotBlank() },
                             if (wakeMessages.isNotEmpty()) wakeSessionId else null
                         )
                     },
-                    onDismiss = onDismiss
+                    onDismiss = {
+                        ttsManager.stop()
+                        onDismiss()
+                    }
                 )
             }
         }

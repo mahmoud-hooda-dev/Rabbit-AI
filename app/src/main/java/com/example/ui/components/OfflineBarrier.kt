@@ -165,9 +165,9 @@ fun OfflineBarrierScreen(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xF5050811),
-                        Color(0xF0020409),
-                        Color(0xF5080D1D)
+                        Color(0xFA000000),
+                        Color(0xF50A0A0B),
+                        Color(0xFA131314)
                     )
                 )
             )
@@ -235,7 +235,7 @@ fun OfflineBarrierScreen(
                     .fillMaxWidth()
                     .heightIn(min = 54.dp)
                     .springTouchBounce(pressedScale = 0.96f)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
@@ -244,17 +244,6 @@ fun OfflineBarrierScreen(
                                 Color(0x2E8B5CF6)
                             )
                         )
-                    )
-                    .border(
-                        width = 1.3.dp,
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xFF00F0FF),
-                                Color(0xFF3B82F6),
-                                Color(0xFFEC4899)
-                            )
-                        ),
-                        shape = RoundedCornerShape(22.dp)
                     )
                     .clickable {
                         haptics.click()
@@ -398,7 +387,7 @@ private fun OfflineCategoryAnimatedRevealOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF040710))
+            .background(Color(0xFF000000))
             .testTag("offline_category_reveal_overlay"),
         contentAlignment = Alignment.Center
     ) {

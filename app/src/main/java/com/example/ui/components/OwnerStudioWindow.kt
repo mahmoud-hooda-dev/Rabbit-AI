@@ -10,14 +10,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -58,7 +61,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.RabbitViewModel
 import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.LightBackground
 import com.example.ui.theme.LightBorder
 import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
@@ -75,7 +81,10 @@ import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -123,15 +132,17 @@ fun OwnerStudioContent(
     val isDark = LocalIsDarkTheme.current
     val haptics = rememberLiquidHaptics()
     val clipboard = LocalClipboardManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
-    val bgGradient = if (isDark) listOf(Color(0xFF060913), Color(0xFF0B1120), Color(0xFF070B16))
-    else listOf(Color(0xFFF8FAFC), Color(0xFFF1F5F9), Color(0xFFE2E8F0))
+    val bgGradient = if (isDark) listOf(SurfaceDark, Color(0xFF0A0A0B), SurfaceElevated)
+    else listOf(LightBackground, LightSurfaceElevated, Color(0xFFDCE0E6))
 
     val cardBg = if (isDark) SurfaceElevated else LightSurfaceElevated
     val textPrimary = if (isDark) TextPrimary else LightTextPrimary
     val textSecondary = if (isDark) TextSecondary else LightTextSecondary
     val textMuted = if (isDark) TextMuted else LightTextMuted
-    val borderColor = if (isDark) BorderSubtle else LightBorder
+    val borderColor = if (isDark) Color(0x28FFFFFF) else LightBorder
 
     // Section 1: News & Ads Editor
     var newsTitle by remember { mutableStateOf("") }
@@ -161,7 +172,7 @@ fun OwnerStudioContent(
                 .fillMaxSize()
                 .background(Brush.verticalGradient(bgGradient))
                 .then(
-                    if (onClose != null) Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+                    if (onClose != null) Modifier.statusBarsPadding().displayCutoutPadding().navigationBarsPadding().imePadding()
                     else Modifier.imePadding()
                 ),
             contentAlignment = Alignment.TopCenter
@@ -209,7 +220,7 @@ fun OwnerStudioContent(
                                 ) {
                                     Text(
                                         text = "ZynxOS 3",
-                                        color = Color(0xFF0F172A),
+                                        color = Color(0xFF111111),
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Black,
                                         maxLines = 1
@@ -262,14 +273,13 @@ fun OwnerStudioContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Color(0x2810D876))
-                                .border(1.dp, Color(0xFF10D876), RoundedCornerShape(12.dp))
                                 .padding(12.dp)
                         ) {
                             Text(
                                 text = actionFeedback!!,
-                                color = Color(0xFF10D876),
+                                color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -279,14 +289,17 @@ fun OwnerStudioContent(
                     // =========================================================
                     // SECTION 1: News & Ads Editor
                     // =========================================================
+                    RealLiquidGlassSurface(
+                        isDark = isDark,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("owner_window_section_news_ads")
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cardBg)
-                            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-                            .padding(14.dp)
-                            .testTag("owner_window_section_news_ads"),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
@@ -332,6 +345,8 @@ fun OwnerStudioContent(
                         )
                         Button(
                             onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.successRipple()
                                 viewModel.publishOwnerNewsPost(newsTitle, newsBody, newsCategory)
                                 actionFeedback = if (isArabic) {
@@ -421,6 +436,8 @@ fun OwnerStudioContent(
                         )
                         Button(
                             onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.successRipple()
                                 viewModel.publishOwnerOnlineAd(
                                     title = adTitle,
@@ -456,23 +473,27 @@ fun OwnerStudioContent(
                             )
                         }
                     }
+                    }
 
                     // =========================================================
                     // SECTION 2: ZynxOS System Update
                     // =========================================================
+                    RealLiquidGlassSurface(
+                        isDark = isDark,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("owner_window_section_system_update")
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cardBg)
-                            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-                            .padding(14.dp)
-                            .testTag("owner_window_section_system_update"),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = if (isArabic) "2. تحديث نظام ZynxOS" else "2. ZynxOS System Update",
-                            color = Color(0xFFFBBF24),
+                            color = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -480,9 +501,8 @@ fun OwnerStudioContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDark) Color(0x1600F0FF) else Color(0x100284C7))
-                                .border(1.dp, ZynxCyanGlow.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDark) SurfaceHighlight else Color(0x140284C7))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -496,7 +516,7 @@ fun OwnerStudioContent(
                                 )
                                 Text(
                                     text = if (isArabic) {
-                                        "تجربة Gemini 4 و5 أنماط إضاءة حواف وإخفاء الإعلانات"
+                                        "تجربة Gemini 4 والزجاج السائل وموجات الماء وإخفاء الإعلانات"
                                     } else {
                                         "Test all 4 Rabbit Mobility AI Pro perks as Owner"
                                     },
@@ -516,7 +536,7 @@ fun OwnerStudioContent(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color(0xFF040814),
+                                    checkedThumbColor = Color(0xFF000000),
                                     checkedTrackColor = ZynxCyanGlow
                                 )
                             )
@@ -551,8 +571,10 @@ fun OwnerStudioContent(
                             singleLine = false
                         )
 
-                        OutlinedButton(
+                        Button(
                             onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.click()
                                 latestVersionInput = "4.0.0"
                                 changelogInput = if (isArabic) {
@@ -574,9 +596,12 @@ fun OwnerStudioContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
-                                .heightIn(min = 44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, ZynxCyanGlow)
+                                .heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0x2200F0FF),
+                                contentColor = ZynxCyanGlow
+                            )
                         ) {
                             Icon(Icons.Default.SystemUpdate, null, tint = ZynxCyanGlow, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -590,6 +615,8 @@ fun OwnerStudioContent(
 
                         Button(
                             onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.successRipple()
                                 if (newsTitle.isNotBlank() && newsBody.isNotBlank()) {
                                     viewModel.publishOwnerNewsPost(newsTitle, newsBody, newsCategory)
@@ -627,7 +654,7 @@ fun OwnerStudioContent(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF10D876),
-                                contentColor = Color(0xFF040814)
+                                contentColor = Color(0xFF042F1A)
                             )
                         ) {
                             Icon(Icons.Default.Publish, null, modifier = Modifier.size(17.dp))
@@ -641,6 +668,8 @@ fun OwnerStudioContent(
 
                         Button(
                             onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.successRipple()
                                 viewModel.updateOwnerBannerAndVersion(
                                     bannerImageUrl = bannerImageUrlInput,
@@ -663,7 +692,7 @@ fun OwnerStudioContent(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ZynxCyanGlow,
-                                contentColor = Color(0xFF040814)
+                                contentColor = Color(0xFF1F1F1F)
                             )
                         ) {
                             Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(17.dp))
@@ -674,6 +703,7 @@ fun OwnerStudioContent(
                                 fontWeight = FontWeight.Black
                             )
                         }
+                    }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))

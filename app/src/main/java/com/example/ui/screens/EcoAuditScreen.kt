@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,8 +27,6 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -58,21 +56,19 @@ import com.example.data.model.TroubleshootReportEntity
 import com.example.ui.RabbitViewModel
 import com.example.ui.components.springTouchBounce
 import com.example.ui.theme.LightBackground
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalCustomFontColor
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.RabbitBorder
 import com.example.ui.theme.RabbitCyan
 import com.example.ui.theme.RabbitLime
 import com.example.ui.theme.RabbitMint
-import com.example.ui.theme.RabbitNavySteel
-import com.example.ui.theme.RabbitObsidian
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.StatusGreen
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextOnMint
 import com.example.ui.theme.TextPrimary
@@ -93,10 +89,8 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
 
-    val screenBg = if (isDark) RabbitObsidian else LightBackground
-    val cardBg = if (isDark) RabbitNavySteel else LightSurface
-    val cardElevatedBg = if (isDark) RabbitNavySteel else LightSurfaceElevated
-    val borderColor = if (isDark) RabbitBorder else LightBorder
+    val screenBg = if (isDark) SurfaceDark else LightBackground
+    val cardElevatedBg = if (isDark) SurfaceHighlight else LightSurfaceElevated
     val customFont = LocalCustomFontColor.current
     val textPrimary = if (customFont != Color.Unspecified) customFont else (if (isDark) TextPrimary else LightTextPrimary)
     val textSecondary = if (customFont != Color.Unspecified) customFont.copy(alpha = 0.78f) else (if (isDark) TextSecondary else LightTextSecondary)
@@ -106,26 +100,30 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(screenBg)
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Eco Sustainability Dashboard Header
         item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (isDark) RabbitMint.copy(alpha = 0.5f) else LightBorder)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(24.dp),
+                isHighlighted = true
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            if (isDark) {
-                                Brush.verticalGradient(listOf(Color(0xFF0F261E), Color(0xFF132338)))
-                            } else {
-                                Brush.verticalGradient(listOf(Color(0xFFF0FDF4), Color(0xFFFFFFFF)))
-                            }
+                            Brush.verticalGradient(
+                                if (isDark) {
+                                    listOf(RabbitMint.copy(alpha = 0.10f), Color.Transparent)
+                                } else {
+                                    listOf(Color(0x1810D876), Color.Transparent)
+                                }
+                            )
                         )
                         .padding(16.dp)
                 ) {
@@ -139,8 +137,7 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
-                                        .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x1F10D876), CircleShape)
-                                        .border(1.dp, RabbitMint, CircleShape),
+                                        .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x1F10D876), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -169,9 +166,8 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
                             // Rabbit Prime Badge
                             Box(
                                 modifier = Modifier
-                                    .background(if (isDark) RabbitLime.copy(alpha = 0.2f) else Color(0x2216A34A), RoundedCornerShape(6.dp))
-                                    .border(1.dp, if (isDark) RabbitLime else Color(0xFF16A34A), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .background(if (isDark) RabbitLime.copy(alpha = 0.2f) else Color(0x2216A34A), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -305,10 +301,10 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
 
         // Compliant Parking Photo Auditor
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -334,7 +330,7 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
 
                     Button(
                         onClick = { viewModel.simulateParkingPhotoCapture("RB-8492", "Sheikh Zayed - Arkan Hub") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = RabbitMint,
                             contentColor = TextOnMint
@@ -359,37 +355,37 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
                         enter = fadeIn() + slideInVertically { it / 2 }
                     ) {
                         Column {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isDark) Color(0xFF0A2B1A) else Color(0xFFDCFCE7), RoundedCornerShape(8.dp))
-                                .border(1.dp, StatusGreen, RoundedCornerShape(8.dp))
-                                .padding(10.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = "Approved",
-                                    tint = if (isDark) StatusGreen else Color(0xFF15803D),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = if (isArabic) "تم التحقق من الركن العمودي بنجاح" else "Compliant Vertical Parking Audited",
-                                        color = if (isDark) StatusGreen else Color(0xFF15803D),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isDark) Color(0x2410D876) else Color(0xFFDCFCE7))
+                                    .padding(12.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Approved",
+                                        tint = if (isDark) StatusGreen else Color(0xFF15803D),
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = "Audit Token: $lastAuditCode • Timestamp Locked",
-                                        color = textPrimary,
-                                        fontSize = 11.sp
-                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = if (isArabic) "تم التحقق من الركن العمودي بنجاح" else "Compliant Vertical Parking Audited",
+                                            color = if (isDark) StatusGreen else Color(0xFF15803D),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Audit Token: $lastAuditCode • Timestamp Locked",
+                                            color = textPrimary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
                             }
-                        }
                         }
                     }
                 }
@@ -398,10 +394,10 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
 
         // Dual Referral Growth Card (EGP 20 reward)
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (isDark) RabbitLime.copy(alpha = 0.5f) else Color(0xFF16A34A))
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -438,9 +434,9 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (isDark) RabbitObsidian else LightSurfaceElevated, RoundedCornerShape(8.dp))
-                            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cardElevatedBg)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -454,8 +450,8 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
 
                         Box(
                             modifier = Modifier
-                                .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x2210D876), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x2210D876), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = if (isArabic) "٢٠ جنيه لكل منكما" else "EGP 20 EACH",
@@ -484,8 +480,6 @@ fun EcoAuditScreen(viewModel: RabbitViewModel) {
             AuditReportItem(
                 report = report,
                 isDark = isDark,
-                cardBg = cardBg,
-                borderColor = borderColor,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary,
                 textMuted = textMuted,
@@ -518,10 +512,9 @@ private fun EcoImpactProgressRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isDark) Color(0x66060D1D) else Color(0xCCFFFFFF))
-            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isDark) SurfaceHighlight else LightSurfaceElevated)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
@@ -558,7 +551,7 @@ private fun EcoImpactProgressRow(
                 .height(6.dp)
                 .clip(RoundedCornerShape(4.dp)),
             color = accent,
-            trackColor = if (isDark) Color(0xFF172542) else Color(0xFFE2E8F0)
+            trackColor = if (isDark) Color(0xFF282A2C) else Color(0xFFD0D5DD)
         )
     }
 }
@@ -567,8 +560,6 @@ private fun EcoImpactProgressRow(
 fun AuditReportItem(
     report: TroubleshootReportEntity,
     isDark: Boolean,
-    cardBg: Color,
-    borderColor: Color,
     textPrimary: Color,
     textSecondary: Color,
     textMuted: Color,
@@ -576,15 +567,14 @@ fun AuditReportItem(
 ) {
     val dateStr = SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()).format(Date(report.timestamp))
 
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+    RealLiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("report_item_${report.id}")
+            .testTag("report_item_${report.id}"),
+        isDark = isDark,
+        shape = RoundedCornerShape(18.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -593,7 +583,7 @@ fun AuditReportItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .background(RabbitMint, RoundedCornerShape(4.dp))
+                            .background(RabbitMint, RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -615,7 +605,7 @@ fun AuditReportItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = dateStr, color = textMuted, fontSize = 10.sp)
                     Spacer(modifier = Modifier.width(6.dp))
-                    IconButton(onClick = onDelete, modifier = Modifier.size(24.dp).springTouchBounce()) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp).springTouchBounce()) {
                         Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete", tint = textMuted, modifier = Modifier.size(16.dp))
                     }
                 }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -44,18 +46,20 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +75,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +84,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.RabbitChatMessage
+import com.example.ui.theme.LightTextMuted
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LightTextSecondary
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -103,11 +118,26 @@ fun SiriBixbyAssistantBar(
     onOpenFullApp: () -> Unit,
     onDismiss: () -> Unit,
     actionBadge: String = "",
+    messages: List<RabbitChatMessage> = emptyList(),
+    autoSpeak: Boolean = true,
+    activeModelLabel: String = "Rabbit AI",
+    activeVoiceLabel: String = "Aoede",
+    onToggleAutoSpeak: (() -> Unit)? = null,
+    onCycleVoice: (() -> Unit)? = null,
     onToggleLanguage: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val textMuted = if (isDark) TextMuted else LightTextMuted
+
     var showKeyboardInput by remember { mutableStateOf(false) }
+    var showPopupSettings by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val chatScrollState = rememberScrollState()
 
     val infiniteTransition = rememberInfiniteTransition(label = "siriBixbyBarGlow")
     val orbPhase by infiniteTransition.animateFloat(
@@ -120,20 +150,29 @@ fun SiriBixbyAssistantBar(
         label = "siriOrbPhase"
     )
 
-    val barBorderBrush = Brush.horizontalGradient(
-        colors = listOf(
-            Color(0xFF00F0FF),
-            Color(0xFF6366F1),
-            Color(0xFFA855F7),
-            Color(0xFFEC4899),
-            Color(0xFF10D876)
-        )
-    )
+    val userBubbles = messages.count { it.isUser }
+    val aiBubbles = messages.count { !it.isUser }
+    val chatProgressFraction = when {
+        isThinking && responseText.isBlank() -> 0.38f
+        isThinking && responseText.isNotBlank() -> 0.72f
+        aiBubbles > 0 || responseText.isNotBlank() -> 1.0f
+        isListening -> 0.18f
+        else -> 0.0f
+    }
+
+    LaunchedEffect(messages.size, responseText.length, isThinking) {
+        if (chatScrollState.maxValue > 0) {
+            chatScrollState.animateScrollTo(chatScrollState.maxValue)
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 560.dp)
+            .background(Color.Transparent)
+            .statusBarsPadding()
+            .displayCutoutPadding()
             .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -145,133 +184,261 @@ fun SiriBixbyAssistantBar(
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Compact Siri/Bixby Answer Sheet above the bar when AI responds or thinks
+        // 100% Transparent Floating Chat Bubbles (Only User & AI bubbles visible, zero outer card box)
         AnimatedVisibility(
-            visible = isThinking || responseText.isNotBlank(),
-            enter = fadeIn(tween(200)) + expandVertically(expandFrom = Alignment.Bottom) + scaleIn(initialScale = 0.95f),
+            visible = messages.isNotEmpty() || isThinking || responseText.isNotBlank(),
+            enter = fadeIn(tween(200)) + expandVertically(expandFrom = Alignment.Bottom) + scaleIn(initialScale = 0.96f),
             exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom)
         ) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .background(Color.Transparent)
+                    .verticalScroll(chatScrollState)
                     .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xE80A101D))
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            listOf(Color(0x7000F0FF), Color(0x50A855F7), Color(0x50EC4899))
-                        ),
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("siri_bixby_response_card")
+                    .testTag("siri_bixby_transparent_chat"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RabbitBrandLogo(size = 20.dp, framed = false, animateGlow = isThinking)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isThinking && responseText.isBlank()) {
-                                    if (isArabic) "جاري التفكير..." else "Rabbit AI..."
-                                } else {
-                                    "Rabbit AI"
-                                },
-                                color = Color(0xFFF8FAFC),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (responseText.isNotBlank()) {
-                                IconButton(
-                                    onClick = onToggleSpeak,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("wake_bar_speak_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = if (isSpeaking) "Stop Voice" else "Read Answer",
-                                        tint = if (isSpeaking) Color(0xFFEF4444) else Color(0xFF38BDF8),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onOpenFullApp,
+                messages.forEach { msg ->
+                    if (msg.isUser) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("wake_bar_open_app_button")
+                                    .widthIn(max = 310.dp)
+                                    .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
+                                    .background(
+                                        if (isDark) Color(0xDC1F242B) else Color(0xEEFFFFFF)
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("popup_user_bubble")
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = "Open Full App",
-                                    tint = Color(0xFF94A3B8),
-                                    modifier = Modifier.size(16.dp)
+                                Text(
+                                    text = msg.text,
+                                    color = textPrimary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 20.sp
                                 )
                             }
                         }
+                    } else {
+                        PopupAiMessageBubble(
+                            text = msg.text,
+                            actionBadge = "",
+                            isThinking = false,
+                            isSpeaking = isSpeaking,
+                            isArabic = isArabic,
+                            isDark = isDark,
+                            textPrimary = textPrimary,
+                            textSecondary = textSecondary,
+                            onToggleSpeak = onToggleSpeak,
+                            onOpenFullApp = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                onOpenFullApp()
+                            }
+                        )
+                    }
+                }
+
+                // Live streaming / active turn bubble before committed to wakeMessages
+                val isCurrentReplyAlreadyCommitted = !isThinking &&
+                    messages.lastOrNull()?.isUser == false &&
+                    responseText.isNotBlank()
+                if (isThinking || (responseText.isNotBlank() && !isCurrentReplyAlreadyCommitted)) {
+                    PopupAiMessageBubble(
+                        text = responseText,
+                        actionBadge = actionBadge,
+                        isThinking = isThinking,
+                        isSpeaking = isSpeaking,
+                        isArabic = isArabic,
+                        isDark = isDark,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        onToggleSpeak = onToggleSpeak,
+                        onOpenFullApp = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                            onOpenFullApp()
+                        }
+                    )
+                }
+            }
+        }
+
+        // Inline Pop-up Settings Panel with Chat Progress option
+        AnimatedVisibility(
+            visible = showPopupSettings,
+            enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
+            exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom)
+        ) {
+            RealLiquidGlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .testTag("popup_settings_panel"),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp),
+                blurRadiusPx = 64f
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) "إعدادات النافذة المنبثقة" else "Pop-up Settings",
+                            color = textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = activeModelLabel,
+                            color = if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
 
-                    if (actionBadge.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x2600F0FF))
-                                .border(1.dp, Color(0x5500F0FF), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("wake_bar_action_badge")
+                    // Chat Progress Option / Live Indicator Line
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) Color(0x5522252A) else Color(0x88FFFFFF))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                            .testTag("popup_chat_progress_row"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val statusText = when {
+                            isThinking && responseText.isNotBlank() ->
+                                if (isArabic) "جاري البث المباشر..." else "Streaming reply..."
+                            isThinking ->
+                                if (isArabic) "جاري التفكير..." else "Thinking..."
+                            aiBubbles > 0 || responseText.isNotBlank() ->
+                                if (isArabic) "مكتمل" else "Completed"
+                            isListening ->
+                                if (isArabic) "يستمع..." else "Listening..."
+                            else ->
+                                if (isArabic) "جاهز" else "Ready"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "⚡ $actionBadge",
-                                color = Color(0xFF7DD3FC),
+                                text = if (isArabic) {
+                                    "تقدم المحادثة • $userBubbles سؤال / $aiBubbles رد"
+                                } else {
+                                    "Chat Progress • $userBubbles prompt / $aiBubbles reply"
+                                },
+                                color = textPrimary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    if (isThinking && responseText.isBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = Color(0xFF00F0FF)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = if (isArabic) "تجهيز الإجابة الكاملة..." else "Getting your full answer...",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 13.5.sp
+                                text = "$statusText (${(chatProgressFraction * 100).toInt()}%)",
+                                color = Color(0xFF10D876),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                    } else {
-                        Box(
+                        LinearProgressIndicator(
+                            progress = { chatProgressFraction },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 320.dp)
-                                .verticalScroll(rememberScrollState())
+                                .height(5.dp)
+                                .clip(CircleShape),
+                            color = Color(0xFF10D876),
+                            trackColor = textMuted.copy(alpha = 0.25f)
+                        )
+                    }
+
+                    if (onToggleAutoSpeak != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0x4022252A) else Color(0x70FFFFFF))
+                                .clickable { onToggleAutoSpeak() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("popup_autospeak_toggle"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = responseText,
-                                color = Color(0xFFF1F5F9),
-                                fontSize = 14.5.sp,
-                                lineHeight = 22.sp
+                                text = if (isArabic) "نطق الردود تلقائياً" else "Auto-Speak AI Replies",
+                                color = textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (autoSpeak) (if (isArabic) "مفعل" else "ON") else (if (isArabic) "متوقف" else "OFF"),
+                                color = if (autoSpeak) Color(0xFF10D876) else textMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (onCycleVoice != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0x4022252A) else Color(0x70FFFFFF))
+                                .clickable { onCycleVoice() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("popup_voice_cycle_toggle"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "صوت Gemini العصبي" else "Gemini Neural Voice",
+                                color = textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = activeVoiceLabel,
+                                color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (onToggleLanguage != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0x4022252A) else Color(0x70FFFFFF))
+                                .clickable { onToggleLanguage() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("wake_bar_lang_toggle"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) "لغة المساعد" else "Assistant Language",
+                                color = textPrimary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (isArabic) "العربية" else "English",
+                                color = if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -279,48 +446,47 @@ fun SiriBixbyAssistantBar(
             }
         }
 
-        // Normal, Simple Siri / Bixby Style Floating Assistant Pill
+        // Sleek Liquid Glass Floating Assistant Pill (matches in-app Ask Bar)
         val orbScale by animateFloatAsState(
-            targetValue = if (isListening) (1.0f + rmsLevel.coerceIn(0f, 1f) * 0.22f) else 1.0f,
+            targetValue = if (isListening) (1.0f + rmsLevel.coerceIn(0f, 1f) * 0.16f) else 1.0f,
             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
             label = "siriOrbScale"
         )
 
-        Row(
+        RealLiquidGlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .clip(RoundedCornerShape(30.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xEE111A2E), Color(0xF5080D1A))
-                    )
-                )
-                .border(
-                    width = if (isListening) 1.6.dp else 1.2.dp,
-                    brush = barBorderBrush,
-                    shape = RoundedCornerShape(30.dp)
-                )
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .heightIn(min = 48.dp)
                 .testTag("siri_bixby_floating_bar"),
-            verticalAlignment = Alignment.CenterVertically
+            isDark = isDark,
+            shape = RoundedCornerShape(24.dp),
+            isHighlighted = isListening,
+            blurRadiusPx = 92f
         ) {
-            // Left: Siri/Bixby Glowing Orb Emblem
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+            // Left: Compact Gradient Rabbit Orb Emblem (tap to toggle voice)
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .minimumInteractiveComponentSize()
+                    .size(36.dp)
                     .scale(orbScale)
                     .clip(CircleShape)
                     .clickable { onToggleMic() },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(44.dp)) {
+                Canvas(modifier = Modifier.size(36.dp)) {
                     val pulse = 0.78f + 0.22f * sin(orbPhase)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF00F0FF).copy(alpha = (if (isListening) 0.45f else 0.24f) * pulse),
-                                Color(0xFFA855F7).copy(alpha = (if (isListening) 0.28f else 0.14f) * pulse),
+                                Color(0xFF10D876).copy(alpha = (if (isListening) 0.42f else 0.18f) * pulse),
+                                Color(0xFFA855F7).copy(alpha = (if (isListening) 0.24f else 0.10f) * pulse),
                                 Color.Transparent
                             ),
                             center = Offset(size.width / 2f, size.height / 2f),
@@ -329,17 +495,22 @@ fun SiriBixbyAssistantBar(
                     )
                 }
                 RabbitBrandLogo(
-                    size = 26.dp,
+                    size = 20.dp,
                     framed = false,
                     animateGlow = isListening || isThinking
                 )
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
-            // Center: Live Listening Status / Spoken Transcript or Simple Text Input
+            // Center: Live Listening Transcript or Direct Single-Line Text Input
             Box(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = isListening && !showKeyboardInput) {
+                        showKeyboardInput = true
+                        runCatching { focusRequester.requestFocus() }
+                    },
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (isListening && !showKeyboardInput) {
@@ -352,15 +523,14 @@ fun SiriBixbyAssistantBar(
                         }
                         Text(
                             text = liveLabel,
-                            color = if (partialVoiceText.isNotBlank()) Color.White else Color(0xFF7DD3FC),
-                            fontSize = 14.5.sp,
+                            color = if (partialVoiceText.isNotBlank()) textPrimary else if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        // Subtle compact audio wave dots
+                        Spacer(modifier = Modifier.width(6.dp))
                         SiriMiniWave(rmsLevel = rmsLevel, phase = orbPhase)
                     }
                 } else {
@@ -371,14 +541,18 @@ fun SiriBixbyAssistantBar(
                             onQueryChange(it)
                         },
                         textStyle = TextStyle(
-                            color = Color.White,
+                            color = textPrimary,
                             fontSize = 14.5.sp,
                             lineHeight = 20.sp
                         ),
-                        cursorBrush = SolidColor(Color(0xFF00F0FF)),
+                        cursorBrush = SolidColor(if (isDark) Color(0xFF10D876) else Color(0xFF0D9458)),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = {
-                            if (queryText.isNotBlank()) onSubmitQuery()
+                            if (queryText.isNotBlank()) {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                onSubmitQuery()
+                            }
                         }),
                         maxLines = 3,
                         decorationBox = { inner ->
@@ -390,8 +564,8 @@ fun SiriBixbyAssistantBar(
                             ) {
                                 if (queryText.isEmpty()) {
                                     Text(
-                                        text = if (isArabic) "اسأل رابيت أي شيء..." else "Ask Rabbit AI anything...",
-                                        color = Color(0xFF94A3B8),
+                                        text = if (isArabic) "اسأل Rabbit AI..." else "Ask Rabbit AI...",
+                                        color = textMuted,
                                         fontSize = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -408,95 +582,213 @@ fun SiriBixbyAssistantBar(
                 }
             }
 
-            // Right Controls: EN/AR Toggle + Mic + Send (Transparent background) + Close
-            if (onToggleLanguage != null) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0x1E38BDF8))
-                        .border(1.dp, Color(0x4038BDF8), RoundedCornerShape(10.dp))
-                        .clickable { onToggleLanguage() }
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                        .testTag("wake_bar_lang_toggle"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isArabic) "عربي" else "EN",
-                        color = Color(0xFF7DD3FC),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
+            // Right Controls: Clean Mic + Send ('↑') + Pop-up Settings + Close
             IconButton(
                 onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
                     showKeyboardInput = false
                     onToggleMic()
                 },
-                modifier = Modifier
-                    .size(48.dp)
-                    .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .background(if (isListening) Color(0x30EF4444) else Color.Transparent)
-                    .testTag("wake_bar_mic_button")
+                modifier = Modifier.testTag("wake_bar_mic_button")
             ) {
-                Icon(
-                    imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
-                    contentDescription = if (isListening) "Stop listening" else "Start voice",
-                    tint = if (isListening) Color(0xFFEF4444) else Color(0xFF38BDF8),
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (isListening) Color(0x28EF4444) else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isListening) Icons.Default.Stop else Icons.Default.Mic,
+                        contentDescription = if (isListening) "Stop listening" else "Start voice",
+                        tint = if (isListening) Color(0xFFEF4444) else textSecondary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             if (queryText.isNotBlank()) {
                 IconButton(
-                    onClick = onSubmitQuery,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .background(Color.Transparent)
-                        .testTag("wake_bar_send_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Send",
-                        tint = Color(0xFF00F0FF),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            } else if (!showKeyboardInput && !isListening) {
-                IconButton(
                     onClick = {
-                        showKeyboardInput = true
-                        runCatching { focusRequester.requestFocus() }
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onSubmitQuery()
                     },
+                    modifier = Modifier.testTag("wake_bar_send_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0xFFF1F3F4) else Color(0xFF131314)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowUpward,
+                            contentDescription = "Send",
+                            tint = if (isDark) Color(0xFF131314) else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = { showPopupSettings = !showPopupSettings },
+                modifier = Modifier.testTag("wake_bar_settings_button")
+            ) {
+                Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .minimumInteractiveComponentSize()
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(if (showPopupSettings) Color(0x2410D876) else Color.Transparent),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Keyboard,
-                        contentDescription = "Type question",
-                        tint = Color(0xFF94A3B8),
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = "Pop-up Settings",
+                        tint = if (showPopupSettings) Color(0xFF10D876) else textSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
             IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(48.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("wake_bar_close_button")
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("wake_bar_close_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Dismiss assistant",
-                    tint = Color(0xFF94A3B8),
+                    tint = textSecondary,
                     modifier = Modifier.size(18.dp)
+                )
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopupAiMessageBubble(
+    text: String,
+    actionBadge: String,
+    isThinking: Boolean,
+    isSpeaking: Boolean,
+    isArabic: Boolean,
+    isDark: Boolean,
+    textPrimary: Color,
+    textSecondary: Color,
+    onToggleSpeak: () -> Unit,
+    onOpenFullApp: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .clip(RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp))
+                .background(
+                    if (isDark) Color(0xDB13161B) else Color(0xEFF5F7FA)
+                )
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+                .testTag("popup_ai_bubble"),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RabbitBrandLogo(size = 18.dp, framed = false, animateGlow = isThinking)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isThinking && text.isBlank()) {
+                            if (isArabic) "جاري التفكير..." else "Rabbit AI..."
+                        } else {
+                            "Rabbit AI"
+                        },
+                        color = textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (text.isNotBlank()) {
+                        IconButton(
+                            onClick = onToggleSpeak,
+                            modifier = Modifier.testTag("wake_bar_speak_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isSpeaking) "Stop Voice" else "Read Answer",
+                                tint = if (isSpeaking) Color(0xFFEF4444) else if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onOpenFullApp,
+                        modifier = Modifier.testTag("wake_bar_open_app_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Open Full App",
+                            tint = textSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            if (actionBadge.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x2210D876))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("wake_bar_action_badge")
+                ) {
+                    Text(
+                        text = "⚡ $actionBadge",
+                        color = if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (isThinking && text.isBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(15.dp),
+                        strokeWidth = 2.dp,
+                        color = Color(0xFF10D876)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isArabic) "تجهيز الإجابة..." else "Getting your answer...",
+                        color = textSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            } else {
+                Text(
+                    text = text,
+                    color = textPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.5.sp
                 )
             }
         }

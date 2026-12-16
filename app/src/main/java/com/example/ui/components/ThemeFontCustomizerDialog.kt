@@ -35,7 +35,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +55,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.RabbitViewModel
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.LightSurfaceElevated
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LightTextSecondary
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ensureReadableFontColor
 import com.example.ui.theme.parseCustomFontColor
 import com.example.util.rememberLiquidHaptics
 
@@ -87,42 +94,46 @@ fun ThemeFontCustomizerDialog(
     val isArabic by viewModel.isArabic.collectAsState()
     val currentTheme by viewModel.themeMode.collectAsState()
     val currentFontColorHex by viewModel.customFontColorHex.collectAsState()
+    val isDark = LocalIsDarkTheme.current
+
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val innerSurface = if (isDark) SurfaceHighlight else LightSurfaceElevated
 
     // Staged states: Changes are only applied when user taps "Apply"
     var stagedTheme by remember(currentTheme) { mutableStateOf(currentTheme) }
     var stagedFontColorHex by remember(currentFontColorHex) { mutableStateOf(currentFontColorHex) }
 
-    val stagedColor = remember(stagedFontColorHex) {
-        parseCustomFontColor(stagedFontColorHex, Color.White)
+    val stagedIsDark = when (stagedTheme) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> isDark
+    }
+    val stagedColor = remember(stagedFontColorHex, stagedIsDark) {
+        val defaultPreviewText = if (stagedIsDark) TextPrimary else LightTextPrimary
+        if (stagedFontColorHex.equals("DEFAULT", ignoreCase = true) || stagedFontColorHex.isBlank()) {
+            defaultPreviewText
+        } else {
+            ensureReadableFontColor(parseCustomFontColor(stagedFontColorHex, defaultPreviewText), stagedIsDark)
+        }
     }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
+        RealLiquidGlassSurface(
+            isDark = isDark,
+            shape = RoundedCornerShape(28.dp),
+            isHighlighted = true,
+            shadowElevation = if (isDark) 8.dp else 14.dp,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .fillMaxWidth()
                 .widthIn(max = 480.dp)
                 .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .border(
-                    width = 1.2.dp,
-                    brush = Brush.sweepGradient(
-                        listOf(
-                            Color(0x8038BDF8),
-                            Color(0x8010D876),
-                            Color(0x80C084FC),
-                            Color(0x8038BDF8)
-                        )
-                    ),
-                    shape = RoundedCornerShape(28.dp)
-                )
-                .testTag("theme_font_customizer_dialog"),
-            color = Color(0xFF0F172A),
-            tonalElevation = 8.dp
+                .testTag("theme_font_customizer_dialog")
         ) {
             Column(
                 modifier = Modifier
@@ -139,14 +150,14 @@ fun ThemeFontCustomizerDialog(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x2238BDF8)),
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x2210D876)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Palette,
                                 contentDescription = "Palette",
-                                tint = Color(0xFF38BDF8),
+                                tint = if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -154,13 +165,13 @@ fun ThemeFontCustomizerDialog(
                         Column {
                             Text(
                                 text = if (isArabic) "تخصيص المظهر ولون الخط" else "Customize Theme & Font",
-                                color = Color.White,
+                                color = textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = if (isArabic) "اضغط تطبيق لتفعيل التعديلات" else "Press Apply to display changes",
-                                color = Color(0xFF94A3B8),
+                                color = textSecondary,
                                 fontSize = 11.sp
                             )
                         }
@@ -168,12 +179,12 @@ fun ThemeFontCustomizerDialog(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = Color(0xFF94A3B8)
+                            tint = textSecondary
                         )
                     }
                 }
@@ -183,7 +194,7 @@ fun ThemeFontCustomizerDialog(
                 // Section 1: Theme Mode
                 Text(
                     text = if (isArabic) "نمط الواجهة (Theme Mode)" else "App Theme Mode",
-                    color = Color(0xFFE2E8F0),
+                    color = textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -194,7 +205,7 @@ fun ThemeFontCustomizerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF1E293B))
+                        .background(innerSurface)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -205,11 +216,11 @@ fun ThemeFontCustomizerDialog(
                     ).forEach { (mode, titles) ->
                         val isSelected = stagedTheme == mode
                         val bgColor by animateColorAsState(
-                            targetValue = if (isSelected) Color(0xFF38BDF8) else Color.Transparent,
+                            targetValue = if (isSelected) (if (isDark) Color(0xFF10D876) else Color(0xFF0D9458)) else Color.Transparent,
                             label = "TabBg"
                         )
                         val textColor by animateColorAsState(
-                            targetValue = if (isSelected) Color(0xFF0F172A) else Color(0xFFCBD5E1),
+                            targetValue = if (isSelected) (if (isDark) Color(0xFF042F1A) else Color.White) else textSecondary,
                             label = "TabText"
                         )
 
@@ -248,7 +259,7 @@ fun ThemeFontCustomizerDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (isArabic) "اختر لون الخط المفضل" else "Select Font Color",
-                        color = Color(0xFFE2E8F0),
+                        color = textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -266,12 +277,10 @@ fun ThemeFontCustomizerDialog(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) Color(0xFF1E293B) else Color(0xFF141E33))
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) preset.color else Color(0x3394A3B8),
-                                    shape = RoundedCornerShape(12.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isSelected) preset.color.copy(alpha = if (isDark) 0.22f else 0.16f)
+                                    else innerSurface
                                 )
                                 .clickable {
                                     haptics.lightTick()
@@ -284,8 +293,7 @@ fun ThemeFontCustomizerDialog(
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(preset.color)
-                                        .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                                        .background(preset.color),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (isSelected) {
@@ -300,7 +308,7 @@ fun ThemeFontCustomizerDialog(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (isArabic) preset.nameAr else preset.nameEn,
-                                    color = if (isSelected) preset.color else Color(0xFFCBD5E1),
+                                    color = if (isSelected) ensureReadableFontColor(preset.color, isDark) else textPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -314,7 +322,7 @@ fun ThemeFontCustomizerDialog(
                 // Section 3: Live Preview Box
                 Text(
                     text = if (isArabic) "معاينة مباشرة (Live Preview)" else "Live Preview",
-                    color = Color(0xFF94A3B8),
+                    color = textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -322,8 +330,8 @@ fun ThemeFontCustomizerDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 val previewBg = when (stagedTheme) {
-                    AppThemeMode.LIGHT -> Color(0xFFF8FAFC)
-                    else -> Color(0xFF0B1320)
+                    AppThemeMode.LIGHT -> Color(0xFFECEEF2)
+                    else -> Color(0xFF131314)
                 }
 
                 Box(
@@ -331,7 +339,6 @@ fun ThemeFontCustomizerDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(previewBg)
-                        .border(1.dp, Color(0x3338BDF8), RoundedCornerShape(16.dp))
                         .padding(14.dp)
                 ) {
                     Column {
@@ -384,8 +391,8 @@ fun ThemeFontCustomizerDialog(
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF1E293B),
-                            contentColor = Color(0xFFCBD5E1)
+                            containerColor = innerSurface,
+                            contentColor = textPrimary
                         )
                     ) {
                         Text(
@@ -409,8 +416,8 @@ fun ThemeFontCustomizerDialog(
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2563EB),
-                            contentColor = Color.White
+                            containerColor = if (isDark) Color(0xFF10D876) else Color(0xFF0D9458),
+                            contentColor = if (isDark) Color(0xFF042F1A) else Color.White
                         )
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

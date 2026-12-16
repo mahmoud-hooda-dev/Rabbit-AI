@@ -38,8 +38,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Contour 1: Ear apex descending cleanly along outer ear to rounded snout, chin curve,
- * and downward-right chest hook matching the reference squircle emblem.
+ * Contour 1: Ear apex sweeping down outer ear to rounded nose, chin curve,
+ * and C-shaped front leg/paw hook on the bottom-right.
  */
 fun createRabbitContour1(width: Float, height: Float): Path {
     val path = Path()
@@ -48,18 +48,18 @@ fun createRabbitContour1(width: Float, height: Float): Path {
     fun tx(x: Float) = x * scaleX
     fun ty(y: Float) = y * scaleY
 
-    path.moveTo(tx(93f), ty(42f))
-    path.cubicTo(tx(99f), ty(35f), tx(114f), ty(44f), tx(148f), ty(70f))
-    path.cubicTo(tx(176f), ty(92f), tx(206f), ty(116f), tx(215f), ty(128f))
-    path.cubicTo(tx(222f), ty(137f), tx(219f), ty(146f), tx(208f), ty(152f))
-    path.cubicTo(tx(192f), ty(160f), tx(167f), ty(156f), tx(153f), ty(167f))
-    path.cubicTo(tx(141f), ty(177f), tx(144f), ty(196f), tx(158f), ty(205f))
+    path.moveTo(tx(88.0f), ty(33.7f))
+    path.cubicTo(tx(94.2f), ty(27.8f), tx(118.8f), ty(48.6f), tx(160.8f), ty(82.7f))
+    path.cubicTo(tx(194.4f), ty(110.2f), tx(219.0f), ty(128.9f), tx(220.2f), ty(145.7f))
+    path.cubicTo(tx(221.0f), ty(159.7f), tx(205.6f), ty(167.3f), tx(184.6f), ty(167.3f))
+    path.cubicTo(tx(162.2f), ty(167.3f), tx(146.2f), ty(179.3f), tx(146.2f), ty(196.1f))
+    path.cubicTo(tx(146.2f), ty(206.5f), tx(152.4f), ty(212.9f), tx(160.2f), ty(215.7f))
     return path
 }
 
 /**
- * Contour 2: Ear apex sweeping down inner ear to sharp right-pointing cusp, upper back arch,
- * smooth circular outer coil, and clean inward spiral curl.
+ * Contour 2: Ear apex curving down inner ear to crisp shoulder cusp, back arch,
+ * and inward spiral curl on the bottom-left.
  */
 fun createRabbitContour2(width: Float, height: Float): Path {
     val path = Path()
@@ -68,21 +68,20 @@ fun createRabbitContour2(width: Float, height: Float): Path {
     fun tx(x: Float) = x * scaleX
     fun ty(y: Float) = y * scaleY
 
-    path.moveTo(tx(93f), ty(42f))
-    path.cubicTo(tx(91f), ty(65f), tx(108f), ty(98f), tx(136f), ty(113f))
-    path.cubicTo(tx(149f), ty(119f), tx(160f), ty(121f), tx(169f), ty(121f))
-    path.cubicTo(tx(152f), ty(124f), tx(126f), ty(118f), tx(100f), ty(118f))
-    path.cubicTo(tx(71f), ty(118f), tx(50f), ty(142f), tx(50f), ty(170f))
-    path.cubicTo(tx(50f), ty(198f), tx(74f), ty(217f), tx(101f), ty(214f))
-    path.cubicTo(tx(124f), ty(211f), tx(138f), ty(191f), tx(133f), ty(171f))
-    path.cubicTo(tx(128f), ty(154f), tx(108f), ty(148f), tx(92f), ty(157f))
-    path.cubicTo(tx(87f), ty(160f), tx(84f), ty(164f), tx(82f), ty(168f))
+    path.moveTo(tx(88.0f), ty(33.7f))
+    path.cubicTo(tx(83.0f), ty(38.5f), tx(83.8f), ty(64.5f), tx(98.6f), ty(81.3f))
+    path.cubicTo(tx(116.0f), ty(100.9f), tx(145.4f), ty(112.1f), tx(167.8f), ty(116.9f))
+    path.cubicTo(tx(149.6f), ty(119.1f), tx(128.6f), ty(118.0f), tx(102.0f), ty(115.8f))
+    path.cubicTo(tx(68.4f), ty(113.0f), tx(42.6f), ty(131.7f), tx(41.0f), ty(165.3f))
+    path.cubicTo(tx(39.0f), ty(200.3f), tx(64.2f), ty(227.8f), tx(97.8f), ty(218.5f))
+    path.cubicTo(tx(130.0f), ty(208.7f), tx(137.0f), ty(172.3f), tx(121.6f), ty(156.9f))
+    path.cubicTo(tx(106.2f), ty(141.5f), tx(79.6f), ty(144.8f), tx(74.0f), ty(162.5f))
     return path
 }
 
 /**
- * Continuous single-stroke calligraphic ribbon path with safe perimeter padding:
- * Spiral curl center -> outer circular body -> sharp right cusp -> inner ear -> ear apex -> outer snout -> chin/chest hook.
+ * Exact continuous monoline Rabbit silhouette matching the adaptive launcher icon vector:
+ * Inner spiral curl (bottom-left) -> back arch -> ear cusp -> tall ear apex -> rounded nose -> bottom-right paw C-hook.
  */
 fun createRabbitContinuousLinePath(width: Float, height: Float): Path {
     val path = Path()
@@ -91,48 +90,40 @@ fun createRabbitContinuousLinePath(width: Float, height: Float): Path {
     fun tx(x: Float) = x * scaleX
     fun ty(y: Float) = y * scaleY
 
-    // 1. Start at spiral curl tip (bottom-left center)
-    path.moveTo(tx(82f), ty(168f))
-    // Tight circular inner arch up & right
-    path.cubicTo(tx(88f), ty(154f), tx(110f), ty(148f), tx(126f), ty(160f))
-    // Down right around circular spiral outer wall
-    path.cubicTo(tx(141f), ty(173f), tx(135f), ty(205f), tx(105f), ty(213f))
-    // Across bottom coil toward left curve
-    path.cubicTo(tx(74f), ty(220f), tx(48f), ty(196f), tx(50f), ty(166f))
-    // Climbing smoothly to arched upper back
-    path.cubicTo(tx(52f), ty(136f), tx(74f), ty(117f), tx(104f), ty(118f))
-    // Sweeping rightward to the signature crisp shoulder/ear cusp
-    path.cubicTo(tx(128f), ty(118f), tx(152f), ty(124f), tx(169f), ty(121f))
-    // 2. Sharp corner reversal into bottom edge of the ear ascending to the apex
-    path.cubicTo(tx(158f), ty(121f), tx(146f), ty(118f), tx(134f), ty(112f))
-    path.cubicTo(tx(108f), ty(98f), tx(91f), ty(65f), tx(93f), ty(42f))
-    // 3. Rounded tall ear apex -> long clean outer ear slope -> snout nose bend
-    path.cubicTo(tx(97f), ty(35f), tx(114f), ty(44f), tx(148f), ty(70f))
-    path.cubicTo(tx(176f), ty(92f), tx(206f), ty(116f), tx(215f), ty(128f))
-    // 4. Snout rounded corner -> chin curve -> chest S-hook terminal
-    path.cubicTo(tx(222f), ty(137f), tx(219f), ty(146f), tx(208f), ty(152f))
-    path.cubicTo(tx(192f), ty(160f), tx(167f), ty(156f), tx(153f), ty(167f))
-    path.cubicTo(tx(141f), ty(177f), tx(144f), ty(196f), tx(158f), ty(205f))
+    path.moveTo(tx(74.0f), ty(162.5f))
+    path.cubicTo(tx(79.6f), ty(144.8f), tx(106.2f), ty(141.5f), tx(121.6f), ty(156.9f))
+    path.cubicTo(tx(137.0f), ty(172.3f), tx(130.0f), ty(208.7f), tx(97.8f), ty(218.5f))
+    path.cubicTo(tx(64.2f), ty(227.8f), tx(39.0f), ty(200.3f), tx(41.0f), ty(165.3f))
+    path.cubicTo(tx(42.6f), ty(131.7f), tx(68.4f), ty(113.0f), tx(102.0f), ty(115.8f))
+    path.cubicTo(tx(128.6f), ty(118.0f), tx(149.6f), ty(119.1f), tx(167.8f), ty(116.9f))
+    path.cubicTo(tx(145.4f), ty(112.1f), tx(116.0f), ty(100.9f), tx(98.6f), ty(81.3f))
+    path.cubicTo(tx(83.8f), ty(64.5f), tx(83.0f), ty(38.5f), tx(88.0f), ty(33.7f))
+    path.cubicTo(tx(94.2f), ty(27.8f), tx(118.8f), ty(48.6f), tx(160.8f), ty(82.7f))
+    path.cubicTo(tx(194.4f), ty(110.2f), tx(219.0f), ty(128.9f), tx(220.2f), ty(145.7f))
+    path.cubicTo(tx(221.0f), ty(159.7f), tx(205.6f), ty(167.3f), tx(184.6f), ty(167.3f))
+    path.cubicTo(tx(162.2f), ty(167.3f), tx(146.2f), ty(179.3f), tx(146.2f), ty(196.1f))
+    path.cubicTo(tx(146.2f), ty(206.5f), tx(152.4f), ty(212.9f), tx(160.2f), ty(215.7f))
     return path
 }
 
 /**
- * Gradient brush matching the iconic Cyan-Mint -> Electric Blue -> Neon Violet ribbon style.
+ * Diagonal gradient matching the Rabbit AI launcher icon:
+ * Bright mint-cyan (#2CEAA3 / #18D2D8) -> electric blue (#3B82F6) -> vibrant purple (#A855F7).
  */
-private fun rabbitRibbonBrush(canvasW: Float, canvasH: Float): Brush = Brush.linearGradient(
+fun rabbitRibbonBrush(canvasW: Float, canvasH: Float): Brush = Brush.linearGradient(
     colorStops = arrayOf(
-        0.00f to Color(0xFF14EAC8), // Luminous Mint-Cyan along top ear & snout
-        0.46f to Color(0xFF2B9CFF), // Electric Sky Blue along center contours
-        0.78f to Color(0xFF7B4DFF), // Deep AI Violet
-        1.00f to Color(0xFFA64BFF)  // Vibrant Purple along bottom-left spiral coil
+        0.00f to Color(0xFF2CEAA3),
+        0.25f to Color(0xFF18D2D8),
+        0.58f to Color(0xFF3B82F6),
+        1.00f to Color(0xFFA855F7)
     ),
-    start = Offset(canvasW * 0.56f, canvasH * 0.16f),
-    end = Offset(canvasW * 0.24f, canvasH * 0.84f)
+    start = Offset(canvasW * (198f / 260f), canvasH * (28f / 260f)),
+    end = Offset(canvasW * (52f / 260f), canvasH * (224f / 260f))
 )
 
 /**
- * Unified Rabbit AI Brand Emblem using the transparent-background line asset (`ic_rabbit_line_transparent`)
- * rendered cleanly on a pure transparent background everywhere in the app.
+ * Unified Rabbit AI Brand Emblem using the exact traced VectorDrawable (`ic_rabbit_logo`)
+ * matching the adaptive launcher icon across all app UI surfaces.
  */
 @Composable
 fun RabbitBrandLogo(
@@ -172,8 +163,8 @@ fun RabbitBrandLogo(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF14EAC8).copy(alpha = glowAlpha),
-                            Color(0xFF8B5CF6).copy(alpha = glowAlpha * 0.65f),
+                            Color(0xFF2CEAA3).copy(alpha = glowAlpha),
+                            Color(0xFFA855F7).copy(alpha = glowAlpha * 0.65f),
                             Color.Transparent
                         ),
                         center = c,
@@ -186,7 +177,7 @@ fun RabbitBrandLogo(
         }
 
         Image(
-            painter = painterResource(id = R.drawable.ic_rabbit_line_transparent),
+            painter = painterResource(id = R.drawable.ic_rabbit_logo),
             contentDescription = "Rabbit AI Logo",
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
@@ -215,6 +206,7 @@ fun RabbitLineDrawingLogo(
     )
 
     val measure = remember { PathMeasure() }
+    val drawnSegment = remember { Path() }
 
     Box(
         modifier = modifier
@@ -238,7 +230,7 @@ fun RabbitLineDrawingLogo(
                 val clampedProgress = drawProgress.coerceIn(0f, 1f)
                 val targetDistance = totalLen * clampedProgress
 
-                val drawnSegment = Path()
+                drawnSegment.reset()
                 measure.getSegment(0f, targetDistance, drawnSegment, true)
 
                 var tipPos: Offset? = null

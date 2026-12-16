@@ -6,6 +6,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,75 +20,197 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Clean, High-Performance ColorOS 17 / ZynxOS 3 Palette (API 26–36 Safe)
-val SurfaceDark = Color(0xFF060B18)
-val SurfaceElevated = Color(0xFF0E172E)
-val SurfaceHighlight = Color(0xFF172444)
-val BorderSubtle = Color(0x2838BDF8)
-val BorderHighlight = Color(0x5500F0FF)
+// Pure OLED Black (#000000) & Neutral Dark Charcoal (#131314) Canvas (Zero blue background tint)
+val SurfaceDark = Color(0xFF000000)
+val SurfaceElevated = Color(0xFF131314)
+val SurfaceHighlight = Color(0xFF1E1F20)
+val BorderSubtle = Color(0x14FFFFFF)      // rgba(255, 255, 255, 0.08)
+val BorderHighlight = Color(0x1FFFFFFF)   // subtle highlighted hairline
 
 /**
- * Ultra-smooth, lightweight liquid-glass card modifier without expensive GPU blur layers.
- * Renders cleanly across Android 8.0 (API 26) through Android 16 (API 36).
+ * Hairline Liquid Glass highlight (rgba(255, 255, 255, 0.08) in dark mode, subtle mist highlight in light mode).
+ */
+fun liquidGlassSpecularBorder(isDark: Boolean): Brush =
+    Brush.verticalGradient(
+        colors = if (isDark) {
+            listOf(Color(0x1FFFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF))
+        } else {
+            listOf(Color(0xCCFFFFFF), Color(0x4DFFFFFF), Color(0x14131314))
+        }
+    )
+
+/**
+ * Pure Web App Liquid Glass frosted fill:
+ * - Dark Mode: rgba(19, 19, 20, 0.72) neutral charcoal glass
+ * - Light Mode: rgba(255, 255, 255, 0.75) soft mist glass with zero blue tint
+ */
+fun liquidGlassFillBrush(
+    isDark: Boolean,
+    isHighlighted: Boolean = false
+): Brush {
+    val top = if (isDark) {
+        if (isHighlighted) Color(0xCC1C1D1F) else Color(0xB8131314)
+    } else {
+        if (isHighlighted) Color(0xDEFFFFFF) else Color(0xBFFFFFFF)
+    }
+    val bottom = if (isDark) {
+        if (isHighlighted) Color(0xBF131314) else Color(0xB0101011)
+    } else {
+        if (isHighlighted) Color(0xCCF2F4F7) else Color(0xBFECEEF2)
+    }
+    return Brush.verticalGradient(colors = listOf(top, bottom))
+}
+
+/**
+ * Crisp Liquid Glass frosted backing layer with Web App subtle top hairline sheen.
+ */
+@Composable
+fun LiquidGlassFrostedBacking(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    isHighlighted: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") blurRadiusPx: Float = 88f,
+    @Suppress("UNUSED_PARAMETER") blurRadiusDp: Dp = 24.dp
+) {
+    val fillBrush = liquidGlassFillBrush(isDark = isDark, isHighlighted = isHighlighted)
+    val sheenColor = if (isDark) {
+        if (isHighlighted) Color(0x18FFFFFF) else Color(0x14FFFFFF)
+    } else {
+        if (isHighlighted) Color(0x88FFFFFF) else Color(0x55FFFFFF)
+    }
+    Box(
+        modifier = modifier
+            .background(fillBrush)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        sheenColor,
+                        Color.Transparent,
+                        if (isDark) Color(0x14000000) else Color(0x0A131314)
+                    )
+                )
+            )
+    )
+}
+
+/**
+ * Borderless frosted header/footer fade mask so scrolling content dissolves softly
+ * behind top and bottom chrome with crisp text contrast.
+ */
+@Composable
+fun EdgelessGradientFade(
+    isDark: Boolean,
+    fromTop: Boolean,
+    modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") blurRadiusPx: Float = 32f
+) {
+    val strong = if (isDark) Color(0xFA000000) else Color(0xFAECEEF2)
+    val mid = if (isDark) Color(0xD8131314) else Color(0xD8ECEEF2)
+    val edge = if (isDark) Color(0x66000000) else Color(0x66ECEEF2)
+    val colors = if (fromTop) {
+        listOf(strong, mid, edge, Color.Transparent)
+    } else {
+        listOf(Color.Transparent, edge, mid, strong)
+    }
+    Box(
+        modifier = modifier.background(Brush.verticalGradient(colors))
+    )
+}
+
+/**
+ * Web App Liquid Glass Surface:
+ * - Zero blue tint in both Dark (#131314 @ 0.72) and Light (#FFFFFF @ 0.75 / #ECEEF2)
+ * - Subtle hairline highlight (rgba(255, 255, 255, 0.08)) and smooth ambient elevation
+ */
+@Composable
+fun RealLiquidGlassSurface(
+    modifier: Modifier = Modifier,
+    isDark: Boolean = LocalIsDarkTheme.current,
+    shape: Shape = RoundedCornerShape(24.dp),
+    isHighlighted: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") customBorderBrush: Brush? = null,
+    blurRadiusPx: Float = 88f,
+    shadowElevation: Dp = if (isDark) 6.dp else 10.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val ambientTint = if (isDark) Color.Black.copy(alpha = 0.44f) else Color(0x1E131314)
+    val hairlineColor = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+    Box(
+        modifier = modifier
+            .shadow(
+                elevation = shadowElevation,
+                shape = shape,
+                ambientColor = ambientTint,
+                spotColor = ambientTint,
+                clip = false
+            )
+            .clip(shape)
+    ) {
+        LiquidGlassFrostedBacking(
+            isDark = isDark,
+            isHighlighted = isHighlighted,
+            blurRadiusPx = blurRadiusPx,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(0.6.dp, hairlineColor, shape)
+        )
+        content()
+    }
+}
+
+/**
+ * Ultra-smooth Liquid Glass card modifier.
  */
 fun Modifier.liquidGlass(
-    shape: Shape = RoundedCornerShape(18.dp),
-    borderWidth: Dp = 1.dp,
-    borderColor: Color = BorderSubtle,
-    backgroundColor: Color = SurfaceElevated
+    shape: Shape = RoundedCornerShape(20.dp),
+    @Suppress("UNUSED_PARAMETER") borderWidth: Dp = 0.dp,
+    @Suppress("UNUSED_PARAMETER") borderColor: Color = BorderSubtle,
+    backgroundColor: Color = Color(0xB8131314)
 ): Modifier = this
     .clip(shape)
     .background(backgroundColor)
-    .border(width = borderWidth, color = borderColor, shape = shape)
 
 fun Modifier.liquidGlassPill(
-    borderWidth: Dp = 1.dp,
+    @Suppress("UNUSED_PARAMETER") borderWidth: Dp = 0.dp,
     isMintAccent: Boolean = false
 ): Modifier = this
     .clip(RoundedCornerShape(28.dp))
-    .background(if (isMintAccent) Color(0x2600F0FF) else SurfaceElevated)
-    .border(
-        width = borderWidth,
-        color = if (isMintAccent) BorderHighlight else BorderSubtle,
-        shape = RoundedCornerShape(28.dp)
-    )
+    .background(if (isMintAccent) Color(0x2810D876) else Color(0xB8131314))
 
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
     isHighlighted: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val highlightBrush = Brush.linearGradient(
-        colors = if (isHighlighted) {
-            listOf(Color(0xFF00F0FF).copy(alpha = 0.65f), Color(0xFF8B5CF6).copy(alpha = 0.45f))
-        } else {
-            listOf(BorderSubtle, Color(0x228B5CF6))
-        }
-    )
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(if (isHighlighted) Color(0xFF0F1B36) else SurfaceElevated)
-            .border(
-                width = 1.1.dp,
-                brush = highlightBrush,
-                shape = shape
-            ),
+    val isDark = LocalIsDarkTheme.current
+    RealLiquidGlassSurface(
+        modifier = modifier,
+        isDark = isDark,
+        shape = shape,
+        isHighlighted = isHighlighted,
         content = content
     )
 }
@@ -111,9 +236,9 @@ fun ColorOs17LiquidWaveBackground(
         label = "WavePhase"
     )
 
-    val bgTop = if (isDark) ZynxDeepNavy else Color(0xFFF3F8FF)
-    val bgMid = if (isDark) ZynxMidnightNavy else Color(0xFFE6F0FF)
-    val bgBot = if (isDark) Color(0xFF030712) else Color(0xFFDAE7FC)
+    val bgTop = if (isDark) Color(0xFF000000) else Color(0xFFECEEF2)
+    val bgMid = if (isDark) Color(0xFF0A0A0B) else Color(0xFFE4E7EC)
+    val bgBot = if (isDark) Color(0xFF131314) else Color(0xFFDCE0E6)
 
     Canvas(
         modifier = modifier

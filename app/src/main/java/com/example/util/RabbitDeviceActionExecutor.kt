@@ -16,6 +16,14 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import java.util.Locale
 
+data class InAppMapCommand(
+    val nonce: Long = System.currentTimeMillis(),
+    val targetStyleCode: String? = null,
+    val searchPlace: String? = null,
+    val routeFrom: String? = null,
+    val routeTo: String? = null
+)
+
 data class DeviceActionResult(
     val handled: Boolean,
     val succeeded: Boolean,
@@ -24,14 +32,16 @@ data class DeviceActionResult(
     val actionBadge: String = "",
     val launchedPackage: String? = null,
     val steps: List<DeviceActionResult> = emptyList(),
-    internal val launchIntent: Intent? = null
+    internal val launchIntent: Intent? = null,
+    val inAppMapCommand: InAppMapCommand? = null
 ) {
     fun localizedMessage(isArabic: Boolean): String = if (isArabic) messageAr else messageEn
 }
 
 data class GeminiActionParseResult(
     val cleanedText: String,
-    val executedActions: List<DeviceActionResult>
+    val executedActions: List<DeviceActionResult>,
+    val inAppMapCommand: InAppMapCommand? = null
 )
 
 /**
@@ -417,13 +427,21 @@ object RabbitDeviceActionExecutor {
             }
         }
 
-        // 7. Maps / Navigation
+        // 7. External Google Maps Navigation (skip when user is asking for in-app Rabbit route, scooter map, or map layer)
         val navMatch = Regex(
-            """^(?:navigate\s+to\s+|directions\s+to\s+|take\s+me\s+to\s+|route\s+to\s+|show\s+(.+?)\s+on\s+maps|وصلني\s+(?:إلى|لـ?|الي)\s+|اتجاهات\s+)(.+)?$""",
+            """^(?:navigate\s+to\s+|directions\s+to\s+|take\s+me\s+to\s+|open\s+google\s+maps\s+(?:for|to)\s+|وصلني\s+(?:إلى|لـ?|الي)\s+)(.+)$""",
             RegexOption.IGNORE_CASE
         ).find(trimmed)
-        if (navMatch != null) {
-            val destination = (navMatch.groupValues[1].ifBlank { navMatch.groupValues[2] }).trim()
+        if (navMatch != null &&
+            !lower.contains("scooter") &&
+            !lower.contains("battery") &&
+            !lower.contains("rabbit") &&
+            !lower.contains("3d") &&
+            !lower.contains("satellite") &&
+            !lower.contains("hybrid") &&
+            !lower.contains("from ")
+        ) {
+            val destination = navMatch.groupValues[1].trim()
             if (destination.isNotBlank()) {
                 return navigateMaps(context, destination, launchNow = launchImmediately)
             }
@@ -484,10 +502,67 @@ object RabbitDeviceActionExecutor {
      */
     fun executeGeminiActionTags(context: Context, rawText: String): GeminiActionParseResult {
         val plannedResults = mutableListOf<DeviceActionResult>()
+        var mapStyleCode: String? = null
+        var mapSearchPlace: String? = null
+        var mapRouteFrom: String? = null
+        var mapRouteTo: String? = null
+
         val cleaned = ACTION_TAG_REGEX.replace(rawText) { match ->
             val type = match.groupValues[1].uppercase(Locale.ROOT)
             val payload = match.groupValues[2].trim()
             val actionRes = when (type) {
+                "MAP_LAYER" -> {
+                    val normalizedLayer = when (payload.uppercase(Locale.ROOT)) {
+                        "3D", "3D_TILT", "TERRAIN_3D" -> "TERRAIN_3D"
+                        "TERRAIN", "TOPO" -> "TERRAIN"
+                        "SAT", "SATELLITE" -> "SATELLITE"
+                        "HYBRID" -> "HYBRID"
+                        "STANDARD", "LIGHT", "NORMAL" -> "STANDARD"
+                        "DARK" -> "DARK"
+                        else -> "DARK"
+                    }
+                    mapStyleCode = normalizedLayer
+                    DeviceActionResult(
+                        handled = true,
+                        succeeded = true,
+                        messageEn = "Switched map view to $normalizedLayer.",
+                        messageAr = "تم تحويل الخريطة إلى $normalizedLayer.",
+                        actionBadge = "Map: $normalizedLayer"
+                    )
+                }
+                "MAP_SEARCH" -> if (payload.isNotBlank()) {
+                    mapSearchPlace = payload
+                    DeviceActionResult(
+                        handled = true,
+                        succeeded = true,
+                        messageEn = "Searching \"$payload\" on Rabbit Map.",
+                        messageAr = "جاري البحث عن \"$payload\" على الخريطة.",
+                        actionBadge = "Map Search: $payload"
+                    )
+                } else null
+                "MAP_ROUTE" -> if (payload.isNotBlank()) {
+                    val parts = payload.split("|", "->", "→", limit = 2).map { it.trim() }.filter { it.isNotBlank() }
+                    if (parts.size >= 2) {
+                        mapRouteFrom = parts[0]
+                        mapRouteTo = parts[1]
+                        DeviceActionResult(
+                            handled = true,
+                            succeeded = true,
+                            messageEn = "Showing route ${parts[0]} → ${parts[1]} on Rabbit Map.",
+                            messageAr = "عرض المسار ${parts[0]} ← ${parts[1]} على الخريطة.",
+                            actionBadge = "Route: ${parts[0]} → ${parts[1]}"
+                        )
+                    } else {
+                        mapSearchPlace = parts.first()
+                        DeviceActionResult(
+                            handled = true,
+                            succeeded = true,
+                            messageEn = "Showing ${parts.first()} on Rabbit Map.",
+                            messageAr = "عرض ${parts.first()} على الخريطة.",
+                            actionBadge = "Map: ${parts.first()}"
+                        )
+                    }
+                } else null
                 "OPEN_APP" -> if (payload.isNotBlank()) {
                     trySystemTargetShortcut(context, payload, launchNow = false)
                         ?: launchAppByName(context, payload, launchNow = false)
@@ -503,8 +578,15 @@ object RabbitDeviceActionExecutor {
                     searchYouTube(context, payload, launchNow = false)
                 } else launchAppByName(context, "YouTube", launchNow = false)
                 "NAVIGATE", "OPEN_MAPS" -> if (payload.isNotBlank()) {
-                    navigateMaps(context, payload, launchNow = false)
-                } else launchAppByName(context, "Google Maps", launchNow = false)
+                    mapSearchPlace = payload
+                    DeviceActionResult(
+                        handled = true,
+                        succeeded = true,
+                        messageEn = "Showing \"$payload\" on Rabbit Map.",
+                        messageAr = "عرض \"$payload\" على الخريطة.",
+                        actionBadge = "Map: $payload"
+                    )
+                } else null
                 "CALL", "DIAL" -> if (payload.isNotBlank()) dialNumber(context, payload, launchNow = false) else null
                 "WEB_SEARCH" -> if (payload.isNotBlank()) webSearch(context, payload, launchNow = false) else null
                 "OPEN_URL" -> if (payload.isNotBlank()) openUrl(context, payload, launchNow = false) else null
@@ -549,9 +631,22 @@ object RabbitDeviceActionExecutor {
             emptyList()
         }
 
+        val mapCommand = if (mapStyleCode != null || mapSearchPlace != null || mapRouteTo != null) {
+            InAppMapCommand(
+                nonce = System.currentTimeMillis(),
+                targetStyleCode = mapStyleCode,
+                searchPlace = mapSearchPlace,
+                routeFrom = mapRouteFrom,
+                routeTo = mapRouteTo
+            )
+        } else {
+            null
+        }
+
         return GeminiActionParseResult(
             cleanedText = cleaned,
-            executedActions = finalized
+            executedActions = finalized,
+            inAppMapCommand = mapCommand
         )
     }
 

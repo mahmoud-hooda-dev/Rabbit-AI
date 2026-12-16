@@ -98,7 +98,7 @@ fun defaultNewsPosts(): List<ZynxNewsPost> = listOf(
     ZynxNewsPost(
         id = "news_pro_models",
         title = "Gemini 4 Carbon, Hydrogen & Oxygen Arrive in Pro",
-        body = "Subscribers to Rabbit Mobility AI Pro unlock all three flagship Gemini 4 frontier tiers for coding architecture, deep Cairo mobility logistics, and 5 exclusive Edge Lighting styles.",
+        body = "Subscribers to Rabbit Mobility AI Pro unlock all three flagship Gemini 4 frontier tiers for coding architecture, deep Cairo mobility logistics, and live Liquid Blurry Water Wave FX.",
         author = "Mahmoud • Owner",
         category = "AI Engine",
         timestampLabel = "Updated Today",

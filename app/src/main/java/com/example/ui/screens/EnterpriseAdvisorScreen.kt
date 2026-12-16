@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -46,8 +48,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -56,13 +61,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -84,6 +93,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
@@ -91,6 +101,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
@@ -117,6 +128,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -135,10 +147,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -173,6 +189,8 @@ import com.example.ui.components.ImageStudioControlBar
 import com.example.ui.components.ImageSynthesisLiveCard
 import com.example.ui.components.RabbitBrandLogo
 import com.example.ui.components.SmartRouteEstimatorDialog
+import com.example.ui.components.WaterWaveSendAnimation
+import com.example.ui.components.glassifiedReveal
 import com.example.ui.components.pressScaleHaptic
 import com.example.ui.components.rememberFluidShimmerBrush
 import com.example.ui.components.rememberV30TypewriterText
@@ -182,6 +200,7 @@ import com.example.ui.theme.AlertRed
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.BorderHighlight
 import com.example.ui.theme.BorderSubtle
+import com.example.ui.theme.EdgelessGradientFade
 import com.example.ui.theme.LightBackground
 import com.example.ui.theme.LightBorder
 import com.example.ui.theme.LightBubbleAi
@@ -196,6 +215,7 @@ import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.RabbitCyan
 import com.example.ui.theme.RabbitLime
 import com.example.ui.theme.RabbitMint
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.SurfaceHighlight
@@ -232,16 +252,41 @@ fun EnterpriseAdvisorScreen(
     val isEnhancingPrompt by viewModel.isEnhancingPrompt.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val reopenHomeNonce by viewModel.reopenHomeNonce.collectAsState()
+    val openRouteEstimatorNonce by viewModel.openRouteEstimatorNonce.collectAsState()
+    val mapAssistantCommand by viewModel.mapAssistantCommand.collectAsState()
     val isDark = LocalIsDarkTheme.current
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val haptics = rememberLiquidHaptics()
 
     var isAskBarExpanded by remember { mutableStateOf(false) }
+    var collapseAskBarNonce by remember { mutableIntStateOf(0) }
     var showRouteEstimator by remember { mutableStateOf(false) }
     var fullscreenBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var sendWaveNonce by remember { mutableIntStateOf(0) }
+    var speakingMessageId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isSpeaking) {
+        if (!isSpeaking) {
+            speakingMessageId = null
+        }
+    }
+
+    LaunchedEffect(openRouteEstimatorNonce) {
+        if (openRouteEstimatorNonce > 0) {
+            showRouteEstimator = true
+        }
+    }
+
+    LaunchedEffect(mapAssistantCommand?.nonce) {
+        if (mapAssistantCommand != null) {
+            showRouteEstimator = true
+        }
+    }
 
     LaunchedEffect(reopenHomeNonce) {
         if (reopenHomeNonce > 0) {
@@ -303,6 +348,10 @@ fun EnterpriseAdvisorScreen(
     val voicePartialText by voiceRecognizer.partialText.collectAsState()
     val voiceRmsLevel by voiceRecognizer.rmsLevel.collectAsState()
     val voiceError by voiceRecognizer.errorMessage.collectAsState()
+
+    LaunchedEffect(isSingleShotRecording) {
+        viewModel.setVoiceScanning(isSingleShotRecording)
+    }
 
     DisposableEffect(ownVoiceRecognizer) {
         onDispose { ownVoiceRecognizer?.destroy() }
@@ -502,291 +551,69 @@ fun EnterpriseAdvisorScreen(
 
 
     CompositionLocalProvider(LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(screenBg)
-            ) {
-
-            // --- SOLID OPAQUE TOP BAR (Zero underlying text bleed-through) ---
-            val topBarBg = if (isDark) com.example.ui.theme.SolidTopBarDark else com.example.ui.theme.SolidTopBarLight
-            val topBarBorder = if (isDark) com.example.ui.theme.SolidTopBarBorderDark else com.example.ui.theme.SolidTopBarBorderLight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(topBarBg)
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(topBarBg)
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
-                    )
-                    .widthIn(max = 680.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .animateContentSize(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Left: ZynxOS 3 | By Mahmoud (| Owner) — zero box behind By Mahmoud
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .background(Color.Transparent)
-                        .animateContentSize()
-                ) {
-                    RabbitBrandLogo(
-                        size = 24.dp,
-                        framed = false,
-                        animateGlow = false
-                    )
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Rabbit AI",
-                                color = textPrimaryColor,
-                                fontFamily = com.example.ui.theme.OrbitronFontFamily,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.4.sp,
-                                maxLines = 1
-                            )
-
-                            Spacer(modifier = Modifier.width(6.dp))
-
-                            val topBadgeLabels = remember(googleAccount) {
-                                com.example.ui.components.buildHeaderSignatureLabels(googleAccount)
-                            }
-
-                            com.example.ui.components.ByMahmoudCompactLiveBadge(
-                                text = "| By Mahmoud",
-                                cycleLabels = topBadgeLabels,
-                                cycleIntervalMs = 3200L,
-                                isDark = isDark,
-                                fontSize = 11.sp,
-                                showSparkle = false,
-                                useTestTag = true,
-                                onFiveTaps = { viewModel.openOwnerPinStudioModal() }
-                            )
-                        }
-                        Text(
-                            text = if (isArabic) "صُنع لـ Rabbit Mobility" else "Made for Rabbit Mobility",
-                            color = textSecondaryColor,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                // Right: Offline badge | Route Estimator | Stats | Language | The three lines
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .background(Color.Transparent)
-                        .animateContentSize()
-                ) {
-                    if (!isOnline) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .padding(end = 6.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x28F59E0B))
-                                .border(1.dp, Color(0x88F59E0B), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                                .testTag("top_bar_offline_badge")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.WifiOff,
-                                contentDescription = "Offline",
-                                tint = Color(0xFFFBBF24),
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isArabic) "أوفلاين" else "Offline",
-                                color = Color(0xFFFBBF24),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
-
-                    // Smart Route & Battery Estimator Shortcut
-                    IconButton(
-                        onClick = {
-                            haptics.lightTick()
-                            showRouteEstimator = true
-                        },
-                        modifier = Modifier
-                            .size(28.dp)
-                            .springTouchBounce(pressedScale = 0.85f)
-                            .background(Color.Transparent)
-                            .testTag("top_bar_route_estimator_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Route,
-                            contentDescription = "Route & Battery Estimator",
-                            tint = Color(0xFF10D876),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    Text(
-                        text = " | ",
-                        color = textMutedColor.copy(alpha = 0.5f),
-                        fontSize = 11.sp
-                    )
-
-                    // Analytics Metrics Shortcut
-                    IconButton(
-                        onClick = {
-                            haptics.lightTick()
-                            viewModel.toggleAnalyticsDashboard()
-                        },
-                        modifier = Modifier
-                            .size(28.dp)
-                            .springTouchBounce(pressedScale = 0.85f)
-                            .background(Color.Transparent)
-                            .testTag("top_bar_analytics_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QueryStats,
-                            contentDescription = "Analytics Dashboard",
-                            tint = Color(0xFF38BDF8),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-
-                    Text(
-                        text = " | ",
-                        color = textMutedColor.copy(alpha = 0.5f),
-                        fontSize = 11.sp
-                    )
-
-                    // Language Toggle with animated flip transition & spring bounce
-                    AnimatedContent(
-                        targetState = isArabic,
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + slideInVertically { -it / 2 })
-                                .togetherWith(fadeOut(tween(140)) + slideOutVertically { it / 2 })
-                        },
-                        label = "LanguageFlip"
-                    ) { arabicActive ->
-                        Text(
-                            text = if (arabicActive) "EN" else "عربي",
-                            color = if (arabicActive) Color(0xFF38BDF8) else textSecondaryColor,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .springTouchBounce()
-                                .clickable {
-                                    haptics.lightTick()
-                                    viewModel.toggleLanguageMode()
-                                }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("language_toggle_button")
-                        )
-                    }
-
-                    Text(
-                        text = " | ",
-                        color = textMutedColor.copy(alpha = 0.5f),
-                        fontSize = 11.sp
-                    )
-
-                    // The three lines (transparent drawer menu with spring compression)
-                    IconButton(
-                        onClick = {
-                            haptics.click()
-                            onOpenRightDrawer()
-                        },
-                        modifier = Modifier
-                            .size(36.dp)
-                            .springTouchBounce(pressedScale = 0.86f)
-                            .clip(CircleShape)
-                            .background(Color.Transparent)
-                            .testTag("gemini_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "The three lines menu",
-                            tint = textPrimaryColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(color = topBarBorder, thickness = 1.dp)
-            }
-
-
-            // --- MAIN VIEWPORT ---
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(screenBg)
+        ) {
+            // --- FULL-BLEED CONTINUOUS SCROLLING VIEWPORT (scrolls seamlessly behind frosted top & bottom bars) ---
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            collapseAskBarNonce++
+                        }
+                    },
                 contentAlignment = Alignment.TopCenter
             ) {
-                if (chatMessages.isEmpty()) {
-                    // MINIMALIST LUXURY V3.0 AI HOMESCREEN WITH MODULAR WIDGET STYLES (No Generic Suggestions)
-                    Box(
+            if (chatMessages.isEmpty()) {
+                // MINIMALIST LUXURY V3.0 AI HOMESCREEN WITH LIQUID GLASS PILLS
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .widthIn(max = 520.dp)
+                            .verticalScroll(rememberScrollState())
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 64.dp, bottom = 92.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 520.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            // 1. Hero Homepage Prismatic AI Stars Emblem
-                            FluidStaggeredEntrance(delayMillis = 0) {
-                                HomepageAiStarsLogo(
-                                    size = 108.dp
-                                )
-                            }
+                        // 1. Hero Homepage Prismatic AI Stars Emblem
+                        FluidStaggeredEntrance(delayMillis = 0) {
+                            HomepageAiStarsLogo(
+                                size = 94.dp
+                            )
+                        }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                            // 2. ZynxOS 3 Neural Turbo Status Pill (Tap -> Rabbit Mobility AI Pro)
-                            FluidStaggeredEntrance(delayMillis = 45) {
-                                val billingState by viewModel.billingState.collectAsState()
-                                val statusShimmer = rememberFluidShimmerBrush(
-                                    colors = listOf(
-                                        Color(0x1F00F0FF),
-                                        Color(0x408B5CF6),
-                                        Color(0x1F00F0FF)
-                                    )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(statusShimmer)
-                                        .border(1.dp, Color(0x6600F0FF), RoundedCornerShape(14.dp))
-                                        .clickable {
-                                            haptics.click()
-                                            viewModel.setTab(com.example.ui.RabbitNavTab.PRO_SUBSCRIPTION)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
-                                        .testTag("home_v30_status_pill")
+                        // 2. Neural Turbo Status Pill (Real Clear Liquid Glass)
+                        FluidStaggeredEntrance(delayMillis = 45) {
+                            val billingState by viewModel.billingState.collectAsState()
+                            RealLiquidGlassSurface(
+                                isDark = isDark,
+                                shape = RoundedCornerShape(20.dp),
+                                modifier = Modifier
+                                    .clickable {
+                                        haptics.click()
+                                        viewModel.setTab(com.example.ui.RabbitNavTab.PRO_SUBSCRIPTION)
+                                    }
+                                    .testTag("home_v30_status_pill")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             modifier = Modifier
                                                 .size(6.dp)
@@ -800,10 +627,10 @@ fun EnterpriseAdvisorScreen(
                                             } else {
                                                 if (isArabic) "Rabbit AI • Neural Turbo" else "Rabbit AI • Neural Turbo"
                                             },
-                                            color = Color(0xFF00F0FF),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.4.sp
+                                            color = if (isDark) Color(0xFFF1F3F4) else Color(0xFF0D9458),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 0.2.sp
                                         )
                                     }
                                 }
@@ -815,7 +642,7 @@ fun EnterpriseAdvisorScreen(
                             FluidStaggeredEntrance(delayMillis = 80) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     val userGreeting = if (googleAccount.isSignedIn && googleAccount.displayName.isNotBlank() && !googleAccount.displayName.equals("Guest", ignoreCase = true)) {
-                                        if (isArabic) "أهلاً بك، ${googleAccount.displayName.trim()} 👋" else "Welcome, ${googleAccount.displayName.trim()} 👋"
+                                        if (isArabic) "أهلاً بك، ${googleAccount.displayName.trim()} 👋" else "Welcome, ${googleAccount.displayName.trim()}"
                                     } else {
                                         if (isArabic) "أهلاً بيك في Rabbit AI" else "Welcome to Rabbit AI"
                                     }
@@ -823,8 +650,8 @@ fun EnterpriseAdvisorScreen(
                                     Text(
                                         text = userGreeting,
                                         color = textPrimaryColor,
-                                        fontSize = 23.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.Bold,
                                         textAlign = TextAlign.Center
                                     )
 
@@ -832,39 +659,37 @@ fun EnterpriseAdvisorScreen(
 
                                     Text(
                                         text = if (isArabic)
-                                            "اسأل أي شيء، أضف صورة، أو احسب المسار والبطارية عبر القاهرة والجيزة"
+                                            "اسأل أي شيء، أضف صورة، أو احسب المسار والبطارية عبر مصر"
                                         else
-                                            "Ask anything, snap a photo, create AI art, or estimate Cairo & Giza routes",
+                                            "Ask anything, attach a photo, create AI art, or explore smart scooter routes",
                                         color = textSecondaryColor,
                                         fontSize = 12.sp,
                                         textAlign = TextAlign.Center,
-                                        lineHeight = 17.sp
+                                        lineHeight = 16.5.sp
                                     )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // 4. Smart Route & Battery Estimator Liquid Glass Action Pill
+                            // 4. Smart Route & Battery Estimator Real Liquid Glass Action Pill
                             FluidStaggeredEntrance(delayMillis = 120) {
-                                Row(
+                                RealLiquidGlassSurface(
+                                    isDark = isDark,
+                                    shape = RoundedCornerShape(24.dp),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(Color(0x2210D876), Color(0x2600F0FF))
-                                            )
-                                        )
-                                        .border(1.dp, Color(0x6610D876), RoundedCornerShape(16.dp))
                                         .springTouchBounce()
                                         .clickable {
                                             haptics.click()
+                                            viewModel.triggerScanRippleWave()
                                             showRouteEstimator = true
                                         }
-                                        .padding(horizontal = 14.dp, vertical = 9.dp)
-                                        .testTag("open_route_estimator_button"),
+                                        .testTag("open_route_estimator_button")
+                                ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Route,
@@ -874,13 +699,13 @@ fun EnterpriseAdvisorScreen(
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
                                             text = if (isArabic) "حاسبة المسار والبطارية" else "Smart Route & Battery Estimator",
                                             color = textPrimaryColor,
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
                                             text = "(Beta)",
@@ -890,38 +715,55 @@ fun EnterpriseAdvisorScreen(
                                         )
                                     }
                                 }
+                                }
                             }
                         }
                     }
                 } else {
-                    // FAST, SMOOTH MESSAGE LIST WITH ENTRANCE ANIMATIONS
+                    // CONTINUOUS EDGE-TO-EDGE FULL-BLEED SCROLLABLE CHAT (scrolls to true top & bottom screen edges underneath floating chrome)
+                    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 640.dp)
-                            .padding(horizontal = 14.dp),
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp),
+                        contentPadding = PaddingValues(
+                            top = statusTop + 62.dp,
+                            bottom = maxOf(navBottom, imeBottom) + 84.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(chatMessages, key = { it.id }) { message ->
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            val isThisMessageSpeaking = isSpeaking && speakingMessageId == message.id
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassifiedReveal(
+                                        revealKey = message.id,
+                                        initialBlurPx = 8f,
+                                        durationMillis = 320
+                                    )
+                            ) {
                                 AnimatedVisibility(
                                     visible = true,
-                                    enter = fadeIn(animationSpec = tween(280)) + slideInVertically(
+                                    enter = fadeIn(animationSpec = tween(260)) + slideInVertically(
                                         animationSpec = spring(
                                             dampingRatio = Spring.DampingRatioLowBouncy,
                                             stiffness = Spring.StiffnessMediumLow
                                         ),
-                                        initialOffsetY = { 35 }
+                                        initialOffsetY = { 28 }
                                     )
                                 ) {
                                 if (message.isUser) {
-                                    // User Bubble: Smooth, Clean Capsule with Optional Attached Photos
+                                    // User Bubble: Compact Smooth Capsule with Optional Attached Photos
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = if (isArabic) 0.dp else 48.dp, end = if (isArabic) 48.dp else 0.dp),
+                                            .padding(start = if (isArabic) 0.dp else 40.dp, end = if (isArabic) 40.dp else 0.dp),
                                         horizontalAlignment = if (isArabic) Alignment.Start else Alignment.End
                                     ) {
                                         if (message.attachedBitmaps.isNotEmpty()) {
@@ -937,9 +779,8 @@ fun EnterpriseAdvisorScreen(
                                                         contentDescription = "Attached photo",
                                                         contentScale = ContentScale.Crop,
                                                         modifier = Modifier
-                                                            .size(84.dp)
+                                                            .size(80.dp)
                                                             .clip(RoundedCornerShape(14.dp))
-                                                            .border(1.dp, Color(0x5538BDF8), RoundedCornerShape(14.dp))
                                                     )
                                                 }
                                             }
@@ -950,29 +791,19 @@ fun EnterpriseAdvisorScreen(
                                                     RoundedCornerShape(
                                                         topStart = 18.dp,
                                                         topEnd = 18.dp,
-                                                        bottomStart = if (isArabic) 4.dp else 18.dp,
-                                                        bottomEnd = if (isArabic) 18.dp else 4.dp
+                                                        bottomStart = if (isArabic) 5.dp else 18.dp,
+                                                        bottomEnd = if (isArabic) 18.dp else 5.dp
                                                     )
                                                 )
-                                                .background(if (isDark) Color(0x3500F0FF) else Color(0x220284C7))
-                                                .border(
-                                                    1.dp,
-                                                    if (isDark) Color(0x4000F0FF) else Color(0x330284C7),
-                                                    RoundedCornerShape(
-                                                        topStart = 18.dp,
-                                                        topEnd = 18.dp,
-                                                        bottomStart = if (isArabic) 4.dp else 18.dp,
-                                                        bottomEnd = if (isArabic) 18.dp else 4.dp
-                                                    )
-                                                )
-                                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                                                .background(if (isDark) Color(0xFF1E1F20) else LightBubbleUser)
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                                 .testTag("chat_user_message")
                                         ) {
                                             Text(
                                                 text = message.text,
                                                 color = textPrimaryColor,
-                                                fontSize = 14.sp,
-                                                lineHeight = 20.sp,
+                                                fontSize = 13.5.sp,
+                                                lineHeight = 19.sp,
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }
@@ -988,44 +819,59 @@ fun EnterpriseAdvisorScreen(
                                         animateOnMount = false,
                                         isStreaming = true
                                     )
+                                    val streamFadeAlpha by animateFloatAsState(
+                                        targetValue = if (streamedVisible.isNotEmpty()) 1f else 0.35f,
+                                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                        label = "StreamingFadeAlpha"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .background(Color.Transparent)
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .graphicsLayer { alpha = streamFadeAlpha }
+                                            .padding(horizontal = 4.dp, vertical = 3.dp)
                                             .testTag("streaming_ai_message")
                                     ) {
                                         Column {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                RabbitBrandLogo(size = 18.dp, framed = true)
+                                                RabbitBrandLogo(size = 17.dp, framed = false, animateGlow = true)
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
                                                     text = "Rabbit AI",
                                                     color = textPrimaryColor,
-                                                    fontSize = 12.5.sp,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text(
-                                                    text = if (isArabic) "• بث سريع Rabbit AI" else "• Rabbit AI Turbo Stream",
-                                                    color = Color(0xFF00F0FF),
+                                                    text = if (isArabic) "• بث مباشر" else "• Live stream",
+                                                    color = Color(0xFF8AB4F8),
                                                     fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            val annotatedStreamed = remember(streamedVisible, isDark) {
-                                                buildAiHighlightedAnnotatedText(streamedVisible, isDark)
+                                            Spacer(modifier = Modifier.height(5.dp))
+                                            val streamLines = remember(streamedVisible) {
+                                                streamedVisible.split("\n")
                                             }
-                                            Text(
-                                                text = buildAnnotatedString {
-                                                    append(annotatedStreamed)
-                                                    append(" ▌")
-                                                },
-                                                color = textPrimaryColor,
-                                                fontSize = 14.sp,
-                                                lineHeight = 22.sp
-                                            )
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                streamLines.forEachIndexed { lineIdx, lineText ->
+                                                    val annotatedLine = remember(lineText, isDark) {
+                                                        buildAiHighlightedAnnotatedText(lineText, isDark)
+                                                    }
+                                                    Text(
+                                                        text = annotatedLine,
+                                                        color = textPrimaryColor,
+                                                        fontSize = 13.5.sp,
+                                                        lineHeight = 20.sp,
+                                                        modifier = Modifier.glassifiedReveal(
+                                                            revealKey = "${message.id}_line_$lineIdx",
+                                                            initialBlurPx = 8f,
+                                                            durationMillis = 320
+                                                        )
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 } else {
@@ -1040,10 +886,16 @@ fun EnterpriseAdvisorScreen(
                                                 generatedBitmaps = msgBitmaps,
                                                 isArabic = isArabic,
                                                 isDark = isDark,
-                                                isSpeaking = isSpeaking,
+                                                isSpeaking = isThisMessageSpeaking,
                                                 animateTypewriter = shouldTypewrite,
-                                                onSpeak = { viewModel.speakDiagnostic(diag) },
-                                                onStopSpeak = { viewModel.stopSpeaking() },
+                                                onSpeak = {
+                                                    speakingMessageId = message.id
+                                                    viewModel.speakDiagnostic(diag)
+                                                },
+                                                onStopSpeak = {
+                                                    speakingMessageId = null
+                                                    viewModel.stopSpeaking()
+                                                },
                                                 onSaveImage = saveBitmapToGallery,
                                                 onShareImage = shareBitmap,
                                                 onPreviewImage = { fullscreenBitmap = it },
@@ -1084,12 +936,14 @@ fun EnterpriseAdvisorScreen(
                                                     isArabic = isArabic
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             ContextualFollowUpChipsRow(
                                                 chips = followUps,
                                                 isDark = isDark,
                                                 onChipClick = { chip ->
                                                     haptics.lightTick()
+                                                    keyboardController?.hide()
+                                                    focusManager.clearFocus()
                                                     if (chip.contains("battery", ignoreCase = true) || chip.contains("البطارية")) {
                                                         showRouteEstimator = true
                                                     } else {
@@ -1109,63 +963,21 @@ fun EnterpriseAdvisorScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .background(Color.Transparent)
-                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
                                         ) {
                                             Column {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        RabbitBrandLogo(size = 20.dp, framed = true)
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = "Rabbit AI",
-                                                            color = textPrimaryColor,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Bold
-                                                        )
-                                                    }
-
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        IconButton(
-                                                            onClick = {
-                                                                haptics.successRipple()
-                                                                clipboardManager.setText(AnnotatedString(message.text))
-                                                                scope.launch {
-                                                                    snackbarHostState.showSnackbar(
-                                                                        if (isArabic) "تم نسخ النص" else "Copied to clipboard"
-                                                                    )
-                                                                }
-                                                            },
-                                                            modifier = Modifier.size(26.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.ContentCopy,
-                                                                contentDescription = "Copy",
-                                                                tint = if (isDark) Color(0xFF94A3B8) else LightTextMuted,
-                                                                modifier = Modifier.size(13.dp)
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = {
-                                                                haptics.lightTick()
-                                                                if (isSpeaking) viewModel.stopSpeaking() else viewModel.speakText(message.text)
-                                                            },
-                                                            modifier = Modifier.size(26.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                                                                contentDescription = "Voice",
-                                                                tint = if (isSpeaking) AlertRed else Color(0xFF38BDF8),
-                                                                modifier = Modifier.size(14.dp)
-                                                            )
-                                                        }
-                                                    }
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    RabbitBrandLogo(size = 18.dp, framed = true)
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "Rabbit AI",
+                                                        color = textPrimaryColor,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
                                                 }
 
-                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Spacer(modifier = Modifier.height(6.dp))
 
                                                 RichAiMarkdownContent(
                                                     rawText = typedPlain,
@@ -1181,7 +993,7 @@ fun EnterpriseAdvisorScreen(
                                                 )
 
                                                 if (message.generatedBitmaps.isNotEmpty()) {
-                                                    Spacer(modifier = Modifier.height(10.dp))
+                                                    Spacer(modifier = Modifier.height(8.dp))
                                                     ImageCreatorGalleryCard(
                                                         bitmaps = message.generatedBitmaps,
                                                         promptQuery = message.text,
@@ -1205,15 +1017,43 @@ fun EnterpriseAdvisorScreen(
                                                     )
                                                 }
 
+                                                Spacer(modifier = Modifier.height(6.dp))
+
+                                                ReplyActionBar(
+                                                    isArabic = isArabic,
+                                                    isDark = isDark,
+                                                    isSpeaking = isThisMessageSpeaking,
+                                                    showSave = false,
+                                                    onCopy = {
+                                                        clipboardManager.setText(AnnotatedString(message.text))
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                if (isArabic) "تم نسخ النص" else "Copied to clipboard"
+                                                            )
+                                                        }
+                                                    },
+                                                    onSpeakToggle = {
+                                                        if (isThisMessageSpeaking) {
+                                                            speakingMessageId = null
+                                                            viewModel.stopSpeaking()
+                                                        } else {
+                                                            speakingMessageId = message.id
+                                                            viewModel.speakText(message.text)
+                                                        }
+                                                    }
+                                                )
+
                                                 val plainFollowUps = remember(message.text, isArabic) {
                                                     buildContextualFollowUpChips(message.text, isArabic)
                                                 }
-                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Spacer(modifier = Modifier.height(4.dp))
                                                 ContextualFollowUpChipsRow(
                                                     chips = plainFollowUps,
                                                     isDark = isDark,
                                                     onChipClick = { chip ->
                                                         haptics.lightTick()
+                                                        keyboardController?.hide()
+                                                        focusManager.clearFocus()
                                                         if (chip.contains("battery", ignoreCase = true) || chip.contains("البطارية")) {
                                                             showRouteEstimator = true
                                                         } else {
@@ -1229,8 +1069,9 @@ fun EnterpriseAdvisorScreen(
                         }
                     }
 
-                    // --- PURE AI THINKING / IMAGE GENERATION ANIMATION ---
+                    // --- GEMINI-STYLE THINKING / GATHERING INFO / IMAGE GENERATION ANIMATION ---
                     if (isLoading) {
+                        val hasStreamingStarted = chatMessages.lastOrNull()?.isStreaming == true
                         item {
                             Box(
                                 modifier = Modifier
@@ -1247,108 +1088,313 @@ fun EnterpriseAdvisorScreen(
                                         isDark = isDark
                                     )
                                 } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .background(Color.Transparent)
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                                    ) {
-                                        RabbitBrandLogo(
-                                            size = 28.dp,
-                                            framed = true,
-                                            animateGlow = true
-                                        )
-                                    }
+                                    GeminiThinkingStatusRow(
+                                        isArabic = isArabic,
+                                        isDark = isDark,
+                                        hasStreamingStarted = hasStreamingStarted
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                }
             }
+            } // end MAIN VIEWPORT Box
 
-            // --- LIVE VOICE WAVEFORM VISUALIZER ON MICROPHONE RECORDING ---
-            LiveVoiceWaveformVisualizer(
-                isListening = isSingleShotRecording,
-                isArabic = isArabic,
-                rmsLevel = voiceRmsLevel,
-                partialText = voicePartialText,
+            // --- 100% TRANSPARENT FLOATING TOP HEADER (No backdrop box or gradient fade; messages scroll edge-to-edge underneath) ---
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = 352.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 20.dp, vertical = 2.dp)
-            )
-
-            // --- AI IMAGE CREATOR STUDIO BAR (Visible when AI Art mode is active) ---
-            AnimatedVisibility(
-                visible = isImageGenMode,
-                enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom),
-                modifier = Modifier
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 20.dp, vertical = 3.dp),
+                    .background(Color.Transparent)
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                ImageStudioControlBar(
-                    selectedStyle = imageArtStyle,
-                    onSelectStyle = { viewModel.setImageArtStyle(it) },
-                    selectedRatio = imageAspectRatio,
-                    onSelectRatio = { viewModel.setImageAspectRatio(it) },
-                    selectedQuality = imageQualityTier,
-                    onSelectQuality = { viewModel.setImageQualityTier(it) },
-                    canEnhancePrompt = currentQuery.isNotBlank(),
-                    isEnhancingPrompt = isEnhancingPrompt,
-                    onEnhancePrompt = { viewModel.enhanceCurrentImagePrompt() },
-                    showQuickIdeas = currentQuery.isBlank() && attachedImages.isEmpty(),
-                    onApplyIdea = { idea ->
-                        viewModel.updateQuery(idea)
-                        isAskBarExpanded = true
-                    },
-                    isArabic = isArabic,
-                    isDark = isDark
-                )
+                Column(modifier = Modifier.fillMaxWidth().background(Color.Transparent)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .displayCutoutPadding()
+                            .widthIn(max = 680.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .animateContentSize(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        // Left: Rabbit AI | By Mahmoud (all animated perspectives intact)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .background(Color.Transparent)
+                                .animateContentSize()
+                        ) {
+                            RabbitBrandLogo(
+                                size = 24.dp,
+                                framed = false,
+                                animateGlow = false
+                            )
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Rabbit AI",
+                                        color = textPrimaryColor,
+                                        fontFamily = com.example.ui.theme.OrbitronFontFamily,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 0.4.sp,
+                                        maxLines = 1
+                                    )
+
+                                    Spacer(modifier = Modifier.width(6.dp))
+
+                                    val topBadgeLabels = remember(googleAccount) {
+                                        com.example.ui.components.buildHeaderSignatureLabels(googleAccount)
+                                    }
+
+                                    com.example.ui.components.ByMahmoudCompactLiveBadge(
+                                        text = "| By Mahmoud",
+                                        cycleLabels = topBadgeLabels,
+                                        cycleIntervalMs = 3200L,
+                                        isDark = isDark,
+                                        fontSize = 11.sp,
+                                        showSparkle = false,
+                                        useTestTag = true,
+                                        onFiveTaps = { viewModel.openOwnerPinStudioModal() }
+                                    )
+                                }
+                                Text(
+                                    text = if (isArabic) "صُنع لـ Rabbit Mobility" else "Made for Rabbit Mobility",
+                                    color = textSecondaryColor,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        // Right: Offline badge | Route Estimator | Stats | Language | Drawer Menu
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .background(Color.Transparent)
+                                .animateContentSize()
+                        ) {
+                            if (!isOnline) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .padding(end = 6.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0x28F59E0B))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        .testTag("top_bar_offline_badge")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.WifiOff,
+                                        contentDescription = "Offline",
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (isArabic) "أوفلاين" else "Offline",
+                                        color = Color(0xFFFBBF24),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    haptics.lightTick()
+                                    showRouteEstimator = true
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .springTouchBounce(pressedScale = 0.85f)
+                                    .background(Color.Transparent)
+                                    .testTag("top_bar_route_estimator_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Route,
+                                    contentDescription = "Route & Battery Estimator",
+                                    tint = Color(0xFF10D876),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            Text(
+                                text = " | ",
+                                color = textMutedColor.copy(alpha = 0.5f),
+                                fontSize = 11.sp
+                            )
+
+                            IconButton(
+                                onClick = {
+                                    haptics.lightTick()
+                                    viewModel.toggleAnalyticsDashboard()
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .springTouchBounce(pressedScale = 0.85f)
+                                    .background(Color.Transparent)
+                                    .testTag("top_bar_analytics_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.QueryStats,
+                                    contentDescription = "Analytics Dashboard",
+                                    tint = Color(0xFF38BDF8),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            Text(
+                                text = " | ",
+                                color = textMutedColor.copy(alpha = 0.5f),
+                                fontSize = 11.sp
+                            )
+
+                            AnimatedContent(
+                                targetState = isArabic,
+                                transitionSpec = {
+                                    (fadeIn(tween(180)) + slideInVertically { -it / 2 })
+                                        .togetherWith(fadeOut(tween(140)) + slideOutVertically { it / 2 })
+                                },
+                                label = "LanguageFlip"
+                            ) { arabicActive ->
+                                Text(
+                                    text = if (arabicActive) "EN" else "عربي",
+                                    color = if (arabicActive) Color(0xFF38BDF8) else textSecondaryColor,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .springTouchBounce()
+                                        .clickable {
+                                            haptics.lightTick()
+                                            viewModel.toggleLanguageMode()
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("language_toggle_button")
+                                )
+                            }
+
+
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
 
-            // --- STYLISH EXPANDABLE SEARCH / MULTIMODAL INPUT BAR ---
-            ExpandableStylishAskBar(
-                textInput = currentQuery,
-                onTextChange = { viewModel.updateQuery(it) },
-                isExpanded = isAskBarExpanded,
-                onExpandedChange = { isAskBarExpanded = it },
-                isArabic = isArabic,
-                isDark = isDark,
-                autoVoice = autoVoice,
-                isImageGenMode = isImageGenMode,
-                isVoiceRecording = isSingleShotRecording,
-                isLoading = isLoading,
-                attachedImages = attachedImages,
-                onRemoveImage = { id -> viewModel.removeAttachedImage(id) },
-                onPickGalleryClick = onPickGalleryClick,
-                onTakeCameraClick = onTakeCameraClick,
-                onVoiceMicClick = onVoiceMicClick,
-                onToggleImageGen = {
-                    haptics.lightTick()
-                    viewModel.toggleImageGenMode()
-                },
-                onToggleAutoVoice = {
-                    haptics.lightTick()
-                    viewModel.toggleAutoVoice()
-                },
-                onSubmit = {
-                    haptics.click()
-                    if (isSingleShotRecording) {
-                        voiceRecognizer.stopListening()
+            // --- ZERO-SURROUNDINGS FLOATING BOTTOM ASK PILL (100% transparent container; zero solid bar or gradient fade) ---
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Transparent)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().background(Color.Transparent)) {
+                    // --- LIVE VOICE WAVEFORM VISUALIZER ON MICROPHONE RECORDING ---
+                    LiveVoiceWaveformVisualizer(
+                        isListening = isSingleShotRecording,
+                        isArabic = isArabic,
+                        rmsLevel = voiceRmsLevel,
+                        partialText = voicePartialText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
+
+                    // --- AI IMAGE CREATOR STUDIO BAR (Visible when Create Image mode is active) ---
+                    AnimatedVisibility(
+                        visible = isImageGenMode,
+                        enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
+                        exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ImageStudioControlBar(
+                                selectedStyle = imageArtStyle,
+                                onSelectStyle = { viewModel.setImageArtStyle(it) },
+                                selectedRatio = imageAspectRatio,
+                                onSelectRatio = { viewModel.setImageAspectRatio(it) },
+                                selectedQuality = imageQualityTier,
+                                onSelectQuality = { viewModel.setImageQualityTier(it) },
+                                canEnhancePrompt = currentQuery.isNotBlank(),
+                                isEnhancingPrompt = isEnhancingPrompt,
+                                onEnhancePrompt = { viewModel.enhanceCurrentImagePrompt() },
+                                showQuickIdeas = currentQuery.isBlank() && attachedImages.isEmpty(),
+                                onApplyIdea = { idea ->
+                                    viewModel.updateQuery(idea)
+                                    isAskBarExpanded = true
+                                },
+                                isArabic = isArabic,
+                                isDark = isDark
+                            )
+                        }
                     }
-                    viewModel.submitDiagnosticQuery()
+
+                    // --- REAL LIQUID GLASS EXPANDABLE SEARCH / MULTIMODAL INPUT PILL ---
+                    ExpandableStylishAskBar(
+                        textInput = currentQuery,
+                        onTextChange = { viewModel.updateQuery(it) },
+                        isExpanded = isAskBarExpanded,
+                        onExpandedChange = { isAskBarExpanded = it },
+                        isArabic = isArabic,
+                        isDark = isDark,
+                        autoVoice = autoVoice,
+                        isImageGenMode = isImageGenMode,
+                        isVoiceRecording = isSingleShotRecording,
+                        isLoading = isLoading,
+                        attachedImages = attachedImages,
+                        onRemoveImage = { id -> viewModel.removeAttachedImage(id) },
+                        onPickGalleryClick = onPickGalleryClick,
+                        onTakeCameraClick = onTakeCameraClick,
+                        onVoiceMicClick = onVoiceMicClick,
+                        onToggleImageGen = {
+                            haptics.lightTick()
+                            viewModel.toggleImageGenMode()
+                        },
+                        onToggleAutoVoice = {
+                            haptics.lightTick()
+                            viewModel.toggleAutoVoice()
+                        },
+                        onSubmit = {
+                            haptics.click()
+                            if (isSingleShotRecording) {
+                                voiceRecognizer.stopListening()
+                            }
+                            viewModel.submitDiagnosticQuery()
+                        },
+                        onStopResponse = {
+                            haptics.lightTick()
+                            viewModel.cancelActiveResponse()
+                        },
+                        onSendWave = { sendWaveNonce++ },
+                        collapseTriggerNonce = collapseAskBarNonce
+                    )
                 }
+            }
+
+            // App-Native Water Wave Send Animation emanating smoothly above the Ask Bar
+            WaterWaveSendAnimation(
+                triggerNonce = sendWaveNonce,
+                modifier = Modifier.fillMaxSize()
             )
-        }
 
         // Full-Screen Built-In Interactive Smart Route & Battery Estimator
         // Mounted directly (without AnimatedVisibility graphicsLayer) so WebView/WebGL never renders black.
@@ -1356,6 +1402,9 @@ fun EnterpriseAdvisorScreen(
             SmartRouteEstimatorDialog(
                 isArabic = isArabic,
                 isDark = isDark,
+                initialCommand = mapAssistantCommand,
+                onCommandConsumed = { viewModel.clearMapAssistantCommand() },
+                onScanTriggered = { viewModel.triggerScanRippleWave() },
                 onDismiss = { showRouteEstimator = false },
                 onAskAiAboutRoute = { estimate ->
                     showRouteEstimator = false
@@ -1398,10 +1447,11 @@ fun EnterpriseAdvisorScreen(
 }
 
 /**
- * Stylish Expandable Search / Input Bar:
- * - Initially collapsed into a sleek, compact floating search capsule.
- * - Tapping anywhere expands smoothly into the full-width high-tech input bar with send button.
- * - Smooth spring animations on expand, collapse, and send punch!
+ * Authentic Google Gemini Bottom Pill Bar:
+ * - Clean borderless #1E1F20 dark pill (28.dp rounded corners) with subtle light-mode counterpart (#F0F4F9).
+ * - Left: '+' expandable tools button (Pic, Camera, AI Art, Auto Voice)
+ * - Center: Direct 'Ask Rabbit AI' BasicTextField
+ * - Right: Tap-to-speak mic button + live waveform / smooth send trigger
  */
 @Composable
 fun ExpandableStylishAskBar(
@@ -1422,68 +1472,70 @@ fun ExpandableStylishAskBar(
     onVoiceMicClick: () -> Unit,
     onToggleImageGen: () -> Unit,
     onToggleAutoVoice: () -> Unit,
-    onSubmit: () -> Unit
+    onSubmit: () -> Unit,
+    onStopResponse: () -> Unit = {},
+    onSendWave: () -> Unit = {},
+    collapseTriggerNonce: Int = 0
 ) {
     var isSendingAnimation by remember { mutableStateOf(false) }
+    var isUserActivated by remember { mutableStateOf(false) }
     var isInputFocused by remember { mutableStateOf(false) }
+    var pendingAutoFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val haptics = rememberLiquidHaptics()
     val coroutineScope = rememberCoroutineScope()
+
+    val isMorphExpanded = isUserActivated ||
+        isInputFocused ||
+        isExpanded ||
+        textInput.isNotEmpty() ||
+        attachedImages.isNotEmpty() ||
+        isVoiceRecording ||
+        isImageGenMode ||
+        isLoading
+
+    LaunchedEffect(collapseTriggerNonce) {
+        if (collapseTriggerNonce > 0) {
+            pendingAutoFocus = false
+            isInputFocused = false
+            isUserActivated = false
+            onExpandedChange(false)
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
+
+    LaunchedEffect(pendingAutoFocus, isMorphExpanded) {
+        if (pendingAutoFocus && isMorphExpanded) {
+            kotlinx.coroutines.delay(90)
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+            pendingAutoFocus = false
+        }
+    }
+
+    BackHandler(
+        enabled = isMorphExpanded &&
+            textInput.isEmpty() &&
+            attachedImages.isEmpty() &&
+            !isExpanded &&
+            !isVoiceRecording &&
+            !isImageGenMode &&
+            !isLoading
+    ) {
+        pendingAutoFocus = false
+        isInputFocused = false
+        isUserActivated = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     var flyingMessageText by remember { mutableStateOf<String?>(null) }
     val flyingOffsetY = remember { androidx.compose.animation.core.Animatable(0f) }
     val flyingAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     val flyingScale = remember { androidx.compose.animation.core.Animatable(0.92f) }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "V30GlassPillGlow")
-    val shimmerPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "V30ShimmerPhase"
-    )
-
-    val dynamicBorderBrush = Brush.horizontalGradient(
-        colors = if (isImageGenMode) {
-            listOf(
-                Color(0xFFEC4899),
-                Color(0xFF8B5CF6),
-                Color(0xFF00F0FF),
-                Color(0xFFF59E0B),
-                Color(0xFFEC4899)
-            )
-        } else {
-            listOf(
-                Color(0xFF00F0FF),
-                Color(0xFF38BDF8),
-                Color(0xFF818CF8),
-                Color(0xFFC084FC),
-                Color(0xFF00F0FF)
-            )
-        },
-        startX = shimmerPhase,
-        endX = shimmerPhase + 550f
-    )
-
-    val springSpecDp = spring<androidx.compose.ui.unit.Dp>(
-        dampingRatio = 0.76f,
-        stiffness = Spring.StiffnessMediumLow
-    )
-
-    val containerCornerRadius by animateDpAsState(
-        targetValue = if (isExpanded || isInputFocused) 30.dp else 22.dp,
-        animationSpec = springSpecDp,
-        label = "V30GlassCornerRadius"
-    )
-
-    val pillBorderWidth by animateDpAsState(
-        targetValue = if (isExpanded || isInputFocused || isVoiceRecording) 1.35.dp else 1.0.dp,
-        animationSpec = springSpecDp,
-        label = "V30GlassBorderWidth"
-    )
 
     val sendFlyOffset by animateFloatAsState(
         targetValue = if (isSendingAnimation) -26f else 0f,
@@ -1498,12 +1550,18 @@ fun ExpandableStylishAskBar(
     )
 
     val sendButtonScale by animateFloatAsState(
-        targetValue = if (isSendingAnimation) 1.22f else 1.0f,
+        targetValue = if (isSendingAnimation) 1.18f else 1.0f,
         animationSpec = spring(
-            dampingRatio = 0.50f,
+            dampingRatio = 0.55f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "SendButtonPunch"
+    )
+
+    val plusRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 45f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "GeminiPlusRotation"
     )
 
     val triggerSendAnimationAndSubmit: (String?) -> Unit = { overrideQuery ->
@@ -1512,12 +1570,18 @@ fun ExpandableStylishAskBar(
         val hasContent = trimmed.isNotBlank() || attachedImages.isNotEmpty()
         if (hasContent && !isLoading) {
             haptics.click()
+            keyboardController?.hide()
+            focusManager.clearFocus()
             if (overrideQuery != null) {
                 onTextChange(trimmed)
             }
             val flyLabel = trimmed.ifBlank { if (isArabic) "📷 صورة مرفقة" else "📷 Photo attached" }
+            pendingAutoFocus = false
+            isInputFocused = false
+            isUserActivated = false
             onExpandedChange(false)
             isSendingAnimation = true
+            onSendWave()
             coroutineScope.launch {
                 flyingMessageText = flyLabel
                 flyingOffsetY.snapTo(0f)
@@ -1525,21 +1589,21 @@ fun ExpandableStylishAskBar(
                 flyingScale.snapTo(0.92f)
                 launch {
                     flyingOffsetY.animateTo(
-                        targetValue = -120f,
-                        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
+                        targetValue = -110f,
+                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
                     )
                 }
                 launch {
                     flyingScale.animateTo(
-                        targetValue = 1.05f,
-                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                        targetValue = 1.04f,
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
                     )
                 }
                 launch {
-                    kotlinx.coroutines.delay(220)
+                    kotlinx.coroutines.delay(200)
                     flyingAlpha.animateTo(
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = 260, easing = LinearEasing)
+                        animationSpec = tween(durationMillis = 220, easing = LinearEasing)
                     )
                     flyingMessageText = null
                 }
@@ -1548,321 +1612,315 @@ fun ExpandableStylishAskBar(
         }
     }
 
-    val showExpandedBar = isExpanded || textInput.isNotBlank() || attachedImages.isNotEmpty() || isVoiceRecording
+    val iconColor = if (isDark) Color(0xFFE3E3E3) else LightTextSecondary
+    val canSend = (textInput.isNotBlank() || attachedImages.isNotEmpty()) && !isLoading
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-            )
+            .background(Color.Transparent)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .imePadding()
-            .padding(
-                horizontal = 20.dp,
-                vertical = 8.dp
-            ),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(if (showExpandedBar) 0.92f else 0.76f)
-                .widthIn(max = if (showExpandedBar) 352.dp else 272.dp),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .animateContentSize(spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        if (flyingMessageText != null) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationY = flyingOffsetY.value
-                        scaleX = flyingScale.value
-                        scaleY = flyingScale.value
-                        alpha = flyingAlpha.value
-                    }
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFF2563EB), Color(0xFF0284C7), Color(0xFF38BDF8))
+            if (flyingMessageText != null) {
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            translationY = flyingOffsetY.value
+                            scaleX = flyingScale.value
+                            scaleY = flyingScale.value
+                            alpha = flyingAlpha.value
+                        }
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF10D876), Color(0xFF00F0FF), Color(0xFF38BDF8))
+                            )
                         )
-                    )
-                    .border(1.2.dp, Color(0x88FFFFFF), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 9.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = flyingMessageText!!,
-                        color = Color.White,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = flyingMessageText!!,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
-        }
 
-        val glassBackgroundBrush = Brush.verticalGradient(
-            colors = if (isDark) {
-                listOf(Color(0xB8142034), Color(0xD409101E))
-            } else {
-                listOf(Color(0xF0FFFFFF), Color(0xE0F1F5F9))
-            }
-        )
-
-        AnimatedContent(
-            targetState = showExpandedBar,
-            transitionSpec = {
-                if (targetState) {
-                    (fadeIn(tween(220)) +
-                        expandVertically(
-                            animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
-                            ),
-                            expandFrom = Alignment.Bottom
-                        ) +
-                        scaleIn(
-                            initialScale = 0.94f,
-                            animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )) togetherWith (
-                        fadeOut(tween(130)) +
-                            scaleOut(targetScale = 0.96f, animationSpec = tween(130))
-                        )
-                } else {
-                    (fadeIn(tween(200)) +
-                        scaleIn(
-                            initialScale = 0.96f,
-                            animationSpec = spring(
-                                dampingRatio = 0.80f,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        )) togetherWith (
-                        fadeOut(tween(150)) +
-                            shrinkVertically(
-                                animationSpec = tween(170),
-                                shrinkTowards = Alignment.Bottom
-                            ) +
-                            scaleOut(targetScale = 0.96f, animationSpec = tween(150))
-                        )
-                }.using(SizeTransform(clip = false))
-            },
-            label = "SearchBarMorphTransition"
-        ) { expanded ->
-            if (!expanded) {
-                // --- MINIMIZED COMPACT OVULAR FLOATING SEARCH CAPSULE ---
+            // Attached Photos Preview Strip
+            if (attachedImages.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(glassBackgroundBrush)
-                        .border(
-                            width = pillBorderWidth,
-                            brush = dynamicBorderBrush,
-                            shape = RoundedCornerShape(percent = 50)
-                        )
-                        .pressScaleHaptic(haptics = haptics, pressedScale = 0.97f) {
-                            haptics.click()
-                            onExpandedChange(true)
-                        }
-                        .padding(start = 12.dp, end = 8.dp)
-                        .testTag("compact_search_pill"),
-                    verticalAlignment = Alignment.CenterVertically
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp, start = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    RabbitBrandLogo(
-                        size = 20.dp,
-                        framed = true,
-                        animateGlow = isLoading
-                    )
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Text(
-                        text = if (isArabic) "اسأل رابيت..." else "Ask Rabbit...",
-                        color = if (isDark) Color(0xFFF1F5F9) else LightTextPrimary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.1.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    // 4 Minimized Circular Actions inside Compact Capsule
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OneUiSearchCircleAction(
-                            modifier = Modifier.testTag("compact_gallery_button"),
-                            icon = Icons.Default.PhotoLibrary,
-                            contentDesc = if (isArabic) "صورة من المعرض" else "Pic",
-                            accentColor = Color(0xFF38BDF8),
-                            isActive = false,
-                            isDark = isDark,
-                            onClick = onPickGalleryClick
-                        )
-                        OneUiSearchCircleAction(
-                            modifier = Modifier.testTag("compact_camera_button"),
-                            icon = Icons.Default.CameraAlt,
-                            contentDesc = if (isArabic) "التقاط صورة" else "Image",
-                            accentColor = Color(0xFF10D876),
-                            isActive = false,
-                            isDark = isDark,
-                            onClick = onTakeCameraClick
-                        )
-                        OneUiSearchCircleAction(
-                            modifier = Modifier.testTag("compact_image_gen_button"),
-                            icon = Icons.Default.Palette,
-                            contentDesc = if (isArabic) "توليد صورة AI" else "AI Art",
-                            accentColor = Color(0xFFF472B6),
-                            isActive = isImageGenMode,
-                            isDark = isDark,
-                            onClick = {
-                                if (!isImageGenMode) onToggleImageGen()
-                                onExpandedChange(true)
+                    attachedImages.forEach { attached ->
+                        Box(modifier = Modifier.size(56.dp)) {
+                            Image(
+                                bitmap = attached.bitmap.asImageBitmap(),
+                                contentDescription = if (isArabic) "صورة مرفقة" else "Attached image preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                                    .size(20.dp)
+                                    .springTouchBounce(pressedScale = 0.85f)
+                                    .clip(CircleShape)
+                                    .background(Color(0xCC131314))
+                                    .clickable {
+                                        haptics.lightTick()
+                                        onRemoveImage(attached.id)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (isArabic) "إزالة الصورة" else "Remove photo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
                             }
-                        )
-                        OneUiSearchCircleAction(
-                            modifier = Modifier.testTag("compact_mic_button"),
-                            icon = if (isVoiceRecording) Icons.Default.Stop else Icons.Default.Mic,
-                            contentDesc = if (isArabic) "إدخال صوتي" else "Voice",
-                            accentColor = if (isVoiceRecording) Color(0xFFEF4444) else Color(0xFFA855F7),
-                            isActive = isVoiceRecording,
-                            isDark = isDark,
-                            onClick = onVoiceMicClick
-                        )
+                        }
                     }
                 }
-            } else {
-                // --- V3.0 SMOOTH FOCUS-EXPANDING GLASSMORPHIC COMMAND BAR ---
-                LaunchedEffect(isExpanded) {
-                    if (isExpanded && !isVoiceRecording) {
-                        kotlinx.coroutines.delay(90)
-                        try { focusRequester.requestFocus() } catch (_: Exception) {}
-                    }
-                }
+            }
 
-                Column(
+            // Expandable Gemini Tools Tray (Borderless Pure Liquid Blurry)
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn(tween(180)) + expandVertically(expandFrom = Alignment.Bottom),
+                exit = fadeOut(tween(140)) + shrinkVertically(shrinkTowards = Alignment.Bottom)
+            ) {
+                RealLiquidGlassSurface(
+                    isDark = isDark,
+                    shape = RoundedCornerShape(28.dp),
+                    blurRadiusPx = 84f,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateContentSize(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow))
+                        .padding(bottom = 8.dp)
                 ) {
-                    // Attached Photos Preview Strip
-                    if (attachedImages.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NeatToolChipButton(
+                        modifier = Modifier.weight(0.84f).testTag("compact_gallery_button"),
+                        icon = Icons.Default.PhotoLibrary,
+                        label = if (isArabic) "صورة" else "Gallery",
+                        accentColor = Color(0xFF8AB4F8),
+                        isActive = false,
+                        isDark = isDark,
+                        onClick = {
+                            onExpandedChange(false)
+                            onPickGalleryClick()
+                        }
+                    )
+                    NeatToolChipButton(
+                        modifier = Modifier.weight(0.88f).testTag("compact_camera_button"),
+                        icon = Icons.Default.CameraAlt,
+                        label = if (isArabic) "كاميرا" else "Camera",
+                        accentColor = Color(0xFF10D876),
+                        isActive = false,
+                        isDark = isDark,
+                        onClick = {
+                            onExpandedChange(false)
+                            onTakeCameraClick()
+                        }
+                    )
+                    NeatToolChipButton(
+                        modifier = Modifier.weight(1.28f).testTag("compact_image_gen_button"),
+                        icon = Icons.Default.Palette,
+                        label = if (isArabic) "إنشاء صورة" else "Create Image",
+                        accentColor = Color(0xFFF472B6),
+                        isActive = isImageGenMode,
+                        isDark = isDark,
+                        onClick = {
+                            onToggleImageGen()
+                            onExpandedChange(false)
+                        }
+                    )
+                    IconButton(
+                        onClick = {
+                            haptics.lightTick()
+                            onToggleAutoVoice()
+                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (autoVoice) Color(0x2838BDF8) else Color.Transparent)
+                            .testTag("auto_voice_tts_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (autoVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                            contentDescription = if (isArabic) "قراءة تلقائية" else "Auto Voice Readout",
+                            tint = if (autoVoice) Color(0xFF8AB4F8) else iconColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                }
+            }
+
+            // Morphing Liquid Glass Pill ("Ask Rabbit AI..." compact pill <-> calc(100% - 24dp) 46-48dp capsule)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val fullBarWidth = maxWidth
+                val collapsedPillWidth = 172.dp.coerceAtMost(fullBarWidth)
+                val animatedBarWidth by animateDpAsState(
+                    targetValue = if (isMorphExpanded) fullBarWidth else collapsedPillWidth,
+                    animationSpec = tween(
+                        durationMillis = 350,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    ),
+                    label = "MorphAskBarWidth"
+                )
+
+                RealLiquidGlassSurface(
+                    isDark = isDark,
+                    shape = RoundedCornerShape(24.dp),
+                    isHighlighted = isMorphExpanded && (isInputFocused || isVoiceRecording || isImageGenMode),
+                    blurRadiusPx = 92f,
+                    shadowElevation = if (isDark) 6.dp else 10.dp,
+                    modifier = Modifier
+                        .width(animatedBarWidth)
+                        .heightIn(min = 46.dp)
+                        .testTag("gemini_bottom_ask_bar")
+                ) {
+                    if (!isMorphExpanded) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(bottom = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            attachedImages.forEach { attached ->
-                                Box(modifier = Modifier.size(56.dp)) {
-                                    Image(
-                                        bitmap = attached.bitmap.asImageBitmap(),
-                                        contentDescription = if (isArabic) "صورة مرفقة" else "Attached image preview",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .border(1.2.dp, Color(0x8838BDF8), RoundedCornerShape(12.dp))
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(2.dp)
-                                            .size(20.dp)
-                                            .springTouchBounce(pressedScale = 0.85f)
-                                            .clip(CircleShape)
-                                            .background(Color(0xCC0F172A))
-                                            .clickable {
-                                                haptics.lightTick()
-                                                onRemoveImage(attached.id)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = if (isArabic) "إزالة الصورة" else "Remove photo",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                    }
+                                .height(46.dp)
+                                .clickable {
+                                    haptics.lightTick()
+                                    isUserActivated = true
+                                    pendingAutoFocus = true
                                 }
-                            }
-                        }
-                    }
-
-                    // Clean Siri/Bixby-style Frosted Ovular Input Capsule (Fits strictly within screen bounds)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(glassBackgroundBrush)
-                            .border(
-                                width = pillBorderWidth,
-                                brush = dynamicBorderBrush,
-                                shape = RoundedCornerShape(26.dp)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .testTag("gemini_bottom_ask_bar")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             RabbitBrandLogo(
-                                size = 22.dp,
+                                size = 19.dp,
                                 framed = false,
-                                animateGlow = isLoading || isVoiceRecording
+                                animateGlow = false
                             )
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text(
+                                text = if (isArabic) "اسأل Rabbit AI..." else "Ask Rabbit AI...",
+                                color = if (isDark) Color(0xFFE3E3E3) else LightTextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 46.dp)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // '+' Button (Toggles Gallery / Camera / AI Art / Auto Voice tray)
+                            IconButton(
+                                onClick = {
+                                    haptics.lightTick()
+                                    onExpandedChange(!isExpanded)
+                                },
+                                modifier = Modifier.testTag("gemini_plus_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isExpanded) {
+                                                if (isDark) Color(0xFF282A2C) else Color(0xFFE4E7EC)
+                                            } else Color.Transparent
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = if (isArabic) "إضافة أداة أو صورة" else "Add media or tools",
+                                        tint = iconColor,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .graphicsLayer { rotationZ = plusRotation }
+                                    )
+                                }
+                            }
 
-                            Spacer(modifier = Modifier.width(10.dp))
-
+                            // Single-line initially 'Ask Rabbit AI...' Input Field (expands vertically only if multi-line typed)
                             BasicTextField(
                                 value = textInput,
                                 onValueChange = onTextChange,
                                 textStyle = TextStyle(
-                                    color = if (isDark) TextPrimary else LightTextPrimary,
-                                    fontSize = 13.5.sp,
-                                    lineHeight = 18.sp
+                                    color = if (isDark) Color(0xFFE3E3E3) else LightTextPrimary,
+                                    fontSize = 14.5.sp,
+                                    lineHeight = 20.sp
                                 ),
-                                cursorBrush = SolidColor(Color(0xFF00F0FF)),
+                                cursorBrush = SolidColor(if (isDark) Color(0xFF10D876) else Color(0xFF0D9458)),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                 keyboardActions = KeyboardActions(
                                     onSend = { triggerSendAnimationAndSubmit(null) }
                                 ),
-                                maxLines = 3,
+                                maxLines = 4,
                                 decorationBox = { innerTextField ->
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 30.dp)
-                                            .padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                                            .heightIn(min = 32.dp)
+                                            .padding(horizontal = 4.dp, vertical = 4.dp),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
                                         if (textInput.isEmpty()) {
                                             Text(
-                                                text = if (isImageGenMode) {
-                                                    if (isArabic) "اوصف الصورة..." else "Describe AI art..."
-                                                } else {
-                                                    if (isArabic) "اسأل رابيت..." else "Ask Rabbit..."
+                                                text = when {
+                                                    isImageGenMode -> if (isArabic) "اوصف الصورة..." else "Describe image to create..."
+                                                    isVoiceRecording -> if (isArabic) "جاري الاستماع..." else "Listening..."
+                                                    else -> if (isArabic) "اسأل Rabbit AI..." else "Ask Rabbit AI..."
                                                 },
                                                 color = if (isImageGenMode) Color(0xFFF472B6).copy(alpha = 0.85f)
-                                                else if (isDark) TextMuted else LightTextMuted,
-                                                fontSize = 13.sp,
+                                                else if (isDark) Color(0xFF9AA0A6) else LightTextMuted,
+                                                fontSize = 14.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1873,80 +1931,99 @@ fun ExpandableStylishAskBar(
                                 modifier = Modifier
                                     .weight(1f)
                                     .focusRequester(focusRequester)
-                                    .onFocusChanged { isInputFocused = it.isFocused }
+                                    .onFocusChanged { focusState ->
+                                        isInputFocused = focusState.isFocused
+                                        if (!focusState.isFocused &&
+                                            !pendingAutoFocus &&
+                                            textInput.isEmpty() &&
+                                            attachedImages.isEmpty() &&
+                                            !isExpanded &&
+                                            !isVoiceRecording &&
+                                            !isImageGenMode &&
+                                            !isLoading
+                                        ) {
+                                            isUserActivated = false
+                                        }
+                                    }
                                     .testTag("gemini_prompt_input")
                             )
 
-                            // Inline compact Auto Voice toggle inside compact bar
+                            // Tap-to-Speak Microphone Button
                             IconButton(
-                                onClick = {
-                                    haptics.lightTick()
-                                    onToggleAutoVoice()
-                                },
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .springTouchBounce(pressedScale = 0.86f)
-                                    .clip(CircleShape)
-                                    .background(if (autoVoice) Color(0x2838BDF8) else Color.Transparent)
-                                    .testTag("auto_voice_tts_toggle")
+                                onClick = onVoiceMicClick,
+                                modifier = Modifier.testTag("compact_mic_button")
                             ) {
-                                Icon(
-                                    imageVector = if (autoVoice) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                    contentDescription = if (isArabic) "قراءة تلقائية" else "Auto Voice Readout",
-                                    tint = if (autoVoice) Color(0xFF38BDF8) else if (isDark) TextMuted else LightTextMuted,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-
-                            if (textInput.isBlank() && attachedImages.isEmpty() && !isVoiceRecording) {
-                                IconButton(
-                                    onClick = {
-                                        haptics.lightTick()
-                                        onExpandedChange(false)
-                                    },
+                                Box(
                                     modifier = Modifier
-                                        .size(24.dp)
-                                        .springTouchBounce(pressedScale = 0.85f)
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isVoiceRecording) Color(0x2810D876) else Color.Transparent
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Collapse",
-                                        tint = if (isDark) TextMuted else LightTextMuted,
-                                        modifier = Modifier.size(13.dp)
+                                        imageVector = if (isVoiceRecording) Icons.Default.Stop else Icons.Default.Mic,
+                                        contentDescription = if (isArabic) "التحدث مع رابيت AI" else "Tap to speak",
+                                        tint = if (isVoiceRecording) Color(0xFF10D876) else iconColor,
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
 
-                            val canSend = (textInput.isNotBlank() || attachedImages.isNotEmpty()) && !isLoading
+                            // Send ('↑') / Stop Response ('■') Button
                             IconButton(
-                                onClick = { triggerSendAnimationAndSubmit(null) },
-                                enabled = canSend,
+                                onClick = {
+                                    if (isLoading) {
+                                        haptics.click()
+                                        onStopResponse()
+                                    } else if (canSend) {
+                                        triggerSendAnimationAndSubmit(null)
+                                    } else {
+                                        haptics.lightTick()
+                                    }
+                                },
                                 modifier = Modifier
-                                    .size(32.dp)
                                     .scale(sendButtonScale)
-                                    .clip(CircleShape)
-                                    .background(Color.Transparent)
-                                    .testTag("gemini_send_button")
+                                    .testTag(if (isLoading) "gemini_stop_response_button" else "gemini_send_button")
                             ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(13.dp),
-                                        color = Color(0xFF38BDF8),
-                                        strokeWidth = 1.8.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = "Send",
-                                        tint = if (canSend) Color(0xFF38BDF8) else if (isDark) TextMuted.copy(alpha = 0.4f) else LightTextMuted.copy(alpha = 0.4f),
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .graphicsLayer {
-                                                translationX = if (isArabic) -sendFlyOffset else sendFlyOffset
-                                                translationY = sendFlyOffset * 0.45f
-                                                alpha = sendFlyAlpha
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            when {
+                                                isLoading -> if (isDark) Color(0xFFF1F3F4) else Color(0xFF131314)
+                                                canSend -> if (isDark) Color(0xFFF1F3F4) else Color(0xFF131314)
+                                                else -> if (isDark) Color(0xFF282A2C) else Color(0xFFE4E7EC)
                                             }
-                                    )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isLoading) {
+                                        Icon(
+                                            imageVector = Icons.Default.Stop,
+                                            contentDescription = if (isArabic) "إيقاف الرد" else "Stop response",
+                                            tint = if (isDark) Color(0xFF131314) else Color.White,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowUpward,
+                                            contentDescription = if (isArabic) "إرسال" else "Send",
+                                            tint = if (canSend) {
+                                                if (isDark) Color(0xFF131314) else Color.White
+                                            } else {
+                                                iconColor.copy(alpha = 0.55f)
+                                            },
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .graphicsLayer {
+                                                    translationY = sendFlyOffset
+                                                    alpha = sendFlyAlpha
+                                                }
+                                        )
+                                    }
                                 }
                             }
 
@@ -1957,66 +2034,9 @@ fun ExpandableStylishAskBar(
                                 }
                             }
                         }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
-                            thickness = 0.5.dp,
-                            color = if (isDark) Color(0x1CFFFFFF) else Color(0x140F172A)
-                        )
-
-                        // Slimmer Compact Utility Strip: 4 Proportionally Balanced Chips (Pic | Image | AI Art | Voice)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 1.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            NeatToolChipButton(
-                                modifier = Modifier.weight(0.88f).testTag("expanded_gallery_button"),
-                                icon = Icons.Default.PhotoLibrary,
-                                label = if (isArabic) "صورة" else "Pic",
-                                accentColor = Color(0xFF38BDF8),
-                                isActive = false,
-                                isDark = isDark,
-                                onClick = onPickGalleryClick
-                            )
-                            NeatToolChipButton(
-                                modifier = Modifier.weight(1.04f).testTag("expanded_camera_button"),
-                                icon = Icons.Default.CameraAlt,
-                                label = if (isArabic) "كاميرا" else "Image",
-                                accentColor = Color(0xFF10D876),
-                                isActive = false,
-                                isDark = isDark,
-                                onClick = onTakeCameraClick
-                            )
-                            NeatToolChipButton(
-                                modifier = Modifier.weight(1.14f).testTag("expanded_image_gen_toggle"),
-                                icon = Icons.Default.Palette,
-                                label = if (isArabic) "فن AI" else "AI Art",
-                                accentColor = Color(0xFFF472B6),
-                                isActive = isImageGenMode,
-                                isDark = isDark,
-                                onClick = onToggleImageGen
-                            )
-                            NeatToolChipButton(
-                                modifier = Modifier.weight(0.94f).testTag("expanded_mic_button"),
-                                icon = if (isVoiceRecording) Icons.Default.Stop else Icons.Default.Mic,
-                                label = if (isVoiceRecording) {
-                                    if (isArabic) "إيقاف" else "Stop"
-                                } else {
-                                    if (isArabic) "صوت" else "Voice"
-                                },
-                                accentColor = if (isVoiceRecording) Color(0xFFEF4444) else Color(0xFFA855F7),
-                                isActive = isVoiceRecording,
-                                isDark = isDark,
-                                onClick = onVoiceMicClick
-                            )
-                        }
                     }
                 }
             }
-        }
         }
     }
 }
@@ -2038,12 +2058,7 @@ private fun OneUiSearchCircleAction(
             .clip(CircleShape)
             .background(
                 if (isActive) accentColor.copy(alpha = 0.26f)
-                else if (isDark) Color(0x280F172A) else accentColor.copy(alpha = 0.12f)
-            )
-            .border(
-                width = if (isActive) 1.1.dp else 0.8.dp,
-                color = if (isActive) accentColor.copy(alpha = 0.90f) else accentColor.copy(alpha = 0.40f),
-                shape = CircleShape
+                else if (isDark) Color(0xFF282A2C) else accentColor.copy(alpha = 0.12f)
             )
             .pressScaleHaptic(haptics = haptics, pressedScale = 0.90f, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -2070,19 +2085,14 @@ private fun NeatToolChipButton(
     val haptics = rememberLiquidHaptics()
     Row(
         modifier = modifier
-            .height(30.dp)
+            .height(34.dp)
             .clip(RoundedCornerShape(percent = 50))
             .background(
                 if (isActive) accentColor.copy(alpha = 0.22f)
-                else if (isDark) Color(0x281E293B) else LightSurfaceElevated
-            )
-            .border(
-                width = if (isActive) 1.1.dp else 0.8.dp,
-                color = if (isActive) accentColor.copy(alpha = 0.85f) else accentColor.copy(alpha = 0.30f),
-                shape = RoundedCornerShape(percent = 50)
+                else if (isDark) Color(0xFF282A2C) else Color.White.copy(alpha = 0.72f)
             )
             .pressScaleHaptic(haptics = haptics, pressedScale = 0.94f, onClick = onClick)
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -2133,119 +2143,43 @@ fun CleanGeminiMessageCard(
         modifier = Modifier
             .fillMaxWidth()
             .background(Color.Transparent)
-            .padding(vertical = 6.dp, horizontal = 4.dp)
+            .padding(vertical = 4.dp, horizontal = 4.dp)
     ) {
         Column {
-            // Header Row: Identity + Action icons
+            // Compact Header Row: Identity + Model label
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RabbitBrandLogo(
-                        size = 22.dp,
-                        framed = true
-                    )
+                RabbitBrandLogo(
+                    size = 19.dp,
+                    framed = true
+                )
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-                    Text(
-                        text = "Rabbit AI",
-                        color = primaryTextColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.2.sp,
-                        maxLines = 1
-                    )
+                Text(
+                    text = "Rabbit AI",
+                    color = primaryTextColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.2.sp,
+                    maxLines = 1
+                )
 
-                    Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-                    Text(
-                        text = result.modelUsed.ifBlank { if (result.isFromAi) "Gemini 3.8" else "Smart AI" },
-                        color = Color(0xFF38BDF8),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                // Action controls with tactile spring bounce & animated confirmations
-                var copiedFeedback by remember { mutableStateOf(false) }
-                var savedFeedback by remember { mutableStateOf(false) }
-                LaunchedEffect(copiedFeedback) {
-                    if (copiedFeedback) {
-                        kotlinx.coroutines.delay(1300)
-                        copiedFeedback = false
-                    }
-                }
-                LaunchedEffect(savedFeedback) {
-                    if (savedFeedback) {
-                        kotlinx.coroutines.delay(1400)
-                        savedFeedback = false
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            haptics.successRipple()
-                            copiedFeedback = true
-                            onCopy()
-                        },
-                        modifier = Modifier
-                            .size(28.dp)
-                            .springTouchBounce(pressedScale = 0.82f)
-                    ) {
-                        Icon(
-                            imageVector = if (copiedFeedback) Icons.Default.Check else Icons.Default.ContentCopy,
-                            contentDescription = "Copy",
-                            tint = if (copiedFeedback) Color(0xFF10D876) else if (isDark) Color(0xFF94A3B8) else LightTextMuted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            haptics.lightTick()
-                            if (isSpeaking) onStopSpeak() else onSpeak()
-                        },
-                        modifier = Modifier
-                            .size(28.dp)
-                            .springTouchBounce(pressedScale = 0.82f)
-                    ) {
-                        Icon(
-                            imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "Voice",
-                            tint = if (isSpeaking) AlertRed else Color(0xFF38BDF8),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    if (!result.isGeneralChat) {
-                        IconButton(
-                            onClick = {
-                                haptics.successRipple()
-                                savedFeedback = true
-                                onSaveReport()
-                            },
-                            modifier = Modifier
-                                .size(28.dp)
-                                .springTouchBounce(pressedScale = 0.82f)
-                        ) {
-                            Icon(
-                                imageVector = if (savedFeedback) Icons.Default.Check else Icons.Default.BookmarkAdd,
-                                contentDescription = "Save",
-                                tint = if (savedFeedback) Color(0xFF10D876) else Color(0xFF38BDF8),
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = result.modelUsed.ifBlank { if (result.isFromAi) "Gemini 3.8" else "Smart AI" },
+                    color = Color(0xFF38BDF8),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Main Text Content (Smooth V3.0 20%+ faster typewriter reveal on fresh completions)
             val fullDisplayText = result.fullMarkdownResponse.ifBlank { result.executiveSummary }
@@ -2263,7 +2197,7 @@ fun CleanGeminiMessageCard(
 
             // Generated AI Artwork / Photos
             if (generatedBitmaps.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 ImageCreatorGalleryCard(
                     bitmaps = generatedBitmaps,
                     promptQuery = result.query,
@@ -2284,36 +2218,36 @@ fun CleanGeminiMessageCard(
 
             // Solution Steps (Only if technical issue)
             if (!result.isGeneralChat && result.solutionFrameworkSteps.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = if (isArabic) "خطوات الحل السريع" else "ACTIONABLE SOLUTION STEPS",
                     color = Color(0xFF38BDF8),
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.4.sp
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
 
                 result.solutionFrameworkSteps.forEachIndexed { index, step ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp),
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Text(
                             text = "${index + 1}.",
                             color = Color(0xFF38BDF8),
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = step,
                             color = if (isDark) Color(0xFFE2E8F0) else LightTextSecondary,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2321,26 +2255,156 @@ fun CleanGeminiMessageCard(
 
                 // Financial Guarantee Box
                 if (result.financialSafeguardAssurance.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDark) Color(0x0EFFFFFF) else LightSurfaceElevated)
-                            .border(1.dp, if (isDark) Color(0x1AFFFFFF) else LightBorder, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDark) Color(0x12FFFFFF) else LightSurfaceElevated)
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Security, contentDescription = "Safeguard", tint = Color(0xFF38BDF8), modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(imageVector = Icons.Default.Security, contentDescription = "Safeguard", tint = Color(0xFF38BDF8), modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(7.dp))
                         Text(
                             text = result.financialSafeguardAssurance,
                             color = if (isDark) Color(0xFFCBD5E1) else LightTextSecondary,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
+                            fontSize = 10.5.sp,
+                            lineHeight = 15.sp
                         )
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Compact Copy + Speaker Mini-Icon directly under every Rabbit AI reply
+            ReplyActionBar(
+                isArabic = isArabic,
+                isDark = isDark,
+                isSpeaking = isSpeaking,
+                showSave = !result.isGeneralChat,
+                onCopy = onCopy,
+                onSpeakToggle = {
+                    if (isSpeaking) onStopSpeak() else onSpeak()
+                },
+                onSaveReport = onSaveReport
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReplyActionBar(
+    isArabic: Boolean,
+    isDark: Boolean,
+    isSpeaking: Boolean,
+    showSave: Boolean,
+    onCopy: () -> Unit,
+    onSpeakToggle: () -> Unit,
+    onSaveReport: () -> Unit = {}
+) {
+    val haptics = rememberLiquidHaptics()
+    var copiedFeedback by remember { mutableStateOf(false) }
+    var savedFeedback by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            kotlinx.coroutines.delay(1300)
+            copiedFeedback = false
+        }
+    }
+    LaunchedEffect(savedFeedback) {
+        if (savedFeedback) {
+            kotlinx.coroutines.delay(1400)
+            savedFeedback = false
+        }
+    }
+
+    val subtleMuted = if (isDark) Color(0xFF9AA0A6) else LightTextMuted
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // Compact Copy button
+        Row(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (copiedFeedback) Color(0x2010D876) else Color.Transparent)
+                .springTouchBounce(pressedScale = 0.88f)
+                .clickable {
+                    haptics.successRipple()
+                    copiedFeedback = true
+                    onCopy()
+                }
+                .padding(horizontal = 7.dp, vertical = 4.dp)
+                .testTag("reply_copy_button"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (copiedFeedback) Icons.Default.Check else Icons.Default.ContentCopy,
+                contentDescription = if (isArabic) "نسخ" else "Copy",
+                tint = if (copiedFeedback) Color(0xFF10D876) else subtleMuted,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = if (copiedFeedback) {
+                    if (isArabic) "تم النسخ" else "Copied"
+                } else {
+                    if (isArabic) "نسخ" else "Copy"
+                },
+                color = if (copiedFeedback) Color(0xFF10D876) else subtleMuted,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        // Compact Speaker mini-icon directly next to "Copy" (reads aloud in selected Gemini voice & toggles to Stop)
+        IconButton(
+            onClick = {
+                haptics.lightTick()
+                onSpeakToggle()
+            },
+            modifier = Modifier
+                .springTouchBounce(pressedScale = 0.85f)
+                .testTag("reply_speaker_button")
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(if (isSpeaking) Color(0x28EF4444) else Color.Transparent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = if (isSpeaking) (if (isArabic) "إيقاف" else "Stop") else (if (isArabic) "استماع" else "Speak"),
+                    tint = if (isSpeaking) AlertRed else Color(0xFF38BDF8),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+
+        if (showSave) {
+            IconButton(
+                onClick = {
+                    haptics.successRipple()
+                    savedFeedback = true
+                    onSaveReport()
+                },
+                modifier = Modifier
+                    .springTouchBounce(pressedScale = 0.85f)
+                    .testTag("reply_save_report_button")
+            ) {
+                Icon(
+                    imageVector = if (savedFeedback) Icons.Default.Check else Icons.Default.BookmarkAdd,
+                    contentDescription = if (isArabic) "حفظ التقرير" else "Save Report",
+                    tint = if (savedFeedback) Color(0xFF10D876) else Color(0xFF38BDF8),
+                    modifier = Modifier.size(15.dp)
+                )
             }
         }
     }
@@ -2465,9 +2529,9 @@ fun buildAiHighlightedAnnotatedText(
                     if (hashes.length in 1..6 && (trimmed.length == hashes.length || trimmed[hashes.length] == ' ')) {
                         val headerText = trimmed.drop(hashes.length).trimStart()
                         val headerSize = when (hashes.length) {
-                            1 -> 17.sp
-                            2 -> 15.5.sp
-                            else -> 14.5.sp
+                            1 -> 16.sp
+                            2 -> 14.5.sp
+                            else -> 13.5.sp
                         }
                         withStyle(
                             SpanStyle(
@@ -2622,7 +2686,7 @@ fun RichAiMarkdownContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         blocks.forEach { block ->
             when (block) {
@@ -2641,10 +2705,15 @@ fun RichAiMarkdownContent(
                     Text(
                         text = annotated,
                         color = primaryTextColor,
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Normal,
-                        letterSpacing = 0.15.sp
+                        letterSpacing = 0.1.sp,
+                        modifier = Modifier.glassifiedReveal(
+                            revealKey = block.text.take(32),
+                            initialBlurPx = 7f,
+                            durationMillis = 300
+                        )
                     )
                 }
 
@@ -2659,15 +2728,14 @@ fun RichAiMarkdownContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) Color(0xFF060E1F) else Color(0xFFF1F5F9))
-                            .border(1.dp, if (isDark) Color(0x4438BDF8) else LightBorder, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isDark) Color(0xFF131314) else Color.White.copy(alpha = 0.72f))
                             .testTag("markdown_code_block")
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isDark) Color(0xFF0C1A35) else Color(0xFFE2E8F0))
+                                .background(if (isDark) Color(0xFF1E1F20) else LightSurfaceElevated)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -2695,13 +2763,13 @@ fun RichAiMarkdownContent(
                                 Icon(
                                     imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                                     contentDescription = "Copy Code",
-                                    tint = if (copied) RabbitMint else Color(0xFF94A3B8),
+                                    tint = if (copied) RabbitMint else Color(0xFF9AA0A6),
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (copied) "Copied" else "Copy",
-                                    color = if (copied) RabbitMint else if (isDark) Color(0xFFCBD5E1) else LightTextSecondary,
+                                    color = if (copied) RabbitMint else if (isDark) Color(0xFFBDC1C6) else LightTextSecondary,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -2715,7 +2783,7 @@ fun RichAiMarkdownContent(
                         ) {
                             Text(
                                 text = block.code,
-                                color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF0F172A),
+                                color = if (isDark) Color(0xFFF1F3F4) else Color(0xFF1F1F1F),
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 lineHeight = 18.sp
@@ -2725,13 +2793,12 @@ fun RichAiMarkdownContent(
                 }
 
                 is AiMarkdownBlock.TableBlock -> {
-                    val tableBorder = if (isDark) Color(0x3838BDF8) else LightBorder
+                    val tableBorder = if (isDark) Color(0x2EFFFFFF) else LightBorder
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) Color(0xFF091326) else Color(0xFFF8FAFC))
-                            .border(1.dp, tableBorder, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isDark) Color(0xFF131314) else Color.White.copy(alpha = 0.72f))
                             .horizontalScroll(rememberScrollState())
                             .testTag("markdown_table_block")
                     ) {
@@ -2739,7 +2806,7 @@ fun RichAiMarkdownContent(
                             // Header Row
                             Row(
                                 modifier = Modifier
-                                    .background(if (isDark) Color(0x2800F0FF) else Color(0xFFE0F2FE))
+                                    .background(if (isDark) Color(0xFF1E1F20) else LightSurfaceElevated)
                                     .padding(vertical = 8.dp, horizontal = 6.dp)
                             ) {
                                 block.headers.forEach { header ->
@@ -2830,31 +2897,136 @@ fun ContextualFollowUpChipsRow(
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp)
+            .padding(top = 4.dp, bottom = 2.dp)
             .testTag("followup_chips_row"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         chips.forEachIndexed { idx, chip ->
-            Box(
+            RealLiquidGlassSurface(
+                isDark = isDark,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) Color(0x1E00F0FF) else Color(0x180284C7))
-                    .border(1.dp, if (isDark) Color(0x5500F0FF) else Color(0x550284C7), RoundedCornerShape(14.dp))
                     .springTouchBounce()
                     .clickable { onChipClick(chip) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
                     .testTag("followup_chip_$idx")
             ) {
                 Text(
                     text = chip,
-                    color = if (isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1),
-                    fontSize = 11.5.sp,
+                    color = if (isDark) TextPrimary else LightTextPrimary,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
         }
     }
 }
 
+@Composable
+private fun GeminiThinkingStatusRow(
+    isArabic: Boolean,
+    isDark: Boolean,
+    hasStreamingStarted: Boolean
+) {
+    var phaseIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(hasStreamingStarted) {
+        if (!hasStreamingStarted) {
+            phaseIndex = 0
+            kotlinx.coroutines.delay(1300L)
+            phaseIndex = 1
+            kotlinx.coroutines.delay(1800L)
+            phaseIndex = 2
+        }
+    }
+
+    val statusText = when {
+        hasStreamingStarted -> if (isArabic) "جاري كتابة الرد..." else "Responding..."
+        phaseIndex == 0 -> if (isArabic) "جاري التفكير..." else "Thinking..."
+        phaseIndex == 1 -> if (isArabic) "جاري جمع المعلومات..." else "Gathering info..."
+        else -> if (isArabic) "جاري تجهيز الإجابة..." else "Preparing answer..."
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "GeminiThinkingShimmer")
+    val shimmerShift by infiniteTransition.animateFloat(
+        initialValue = -120f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ThinkingShimmerShift"
+    )
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ThinkingSparklePulse"
+    )
+
+    val shimmerBrush = remember(shimmerShift, isDark) {
+        val baseColor = if (isDark) Color(0xFFB8C4D4) else Color(0xFF475569)
+        val highlight = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+        val mint = if (isDark) Color(0xFF10D876) else Color(0xFF059669)
+        Brush.linearGradient(
+            colors = listOf(baseColor, mint, highlight, baseColor),
+            start = androidx.compose.ui.geometry.Offset(shimmerShift, 0f),
+            end = androidx.compose.ui.geometry.Offset(shimmerShift + 160f, 36f)
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .background(Color.Transparent)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .testTag("gemini_thinking_indicator"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        RabbitBrandLogo(
+            size = 24.dp,
+            framed = true,
+            animateGlow = true
+        )
+
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isDark) Color(0x88131314) else Color(0x99ECEEF2))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = if (isDark) Color(0xFF10D876) else Color(0xFF059669),
+                modifier = Modifier
+                    .size(13.dp)
+                    .scale(pulseScale)
+            )
+            AnimatedContent(
+                targetState = statusText,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically { it / 3 })
+                        .togetherWith(fadeOut(tween(160)) + slideOutVertically { -it / 3 })
+                },
+                label = "GeminiThinkingPhase"
+            ) { label ->
+                Text(
+                    text = label,
+                    style = TextStyle(
+                        brush = shimmerBrush,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}

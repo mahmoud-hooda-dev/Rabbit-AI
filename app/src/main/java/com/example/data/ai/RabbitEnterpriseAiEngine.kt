@@ -11,7 +11,10 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.FinishReason
 import com.google.firebase.ai.type.ImagePart
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.TextPart
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
@@ -20,7 +23,9 @@ import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,7 +98,7 @@ class RabbitEnterpriseAiEngine {
     // Lazily cached GenerativeModel instances (never evaluated eagerly at construction time)
     private val defaultModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = MODEL_FLASH_38,
+            modelName = MODEL_FLASH_LITE_35,
             generationConfig = generationConfig {
                 maxOutputTokens = 8192
                 thinkingConfig = thinkingConfig {
@@ -134,11 +139,29 @@ class RabbitEnterpriseAiEngine {
         fastResponseCache.clear()
     }
 
-    // Supported Gemini models cascade (primary + verified stable fallbacks if a newer/preview model is unavailable)
+    // Supported Gemini models cascade (primary + verified stable fallbacks on transient errors/timeouts)
     private val fallbackCascade = listOf(
+        MODEL_HYDROGEN_40,
         MODEL_FLASH_LITE_35,
         MODEL_FLASH_38
     )
+
+    private fun isTransientFailoverError(error: Exception): Boolean {
+        if (error is RequestTimeoutException || error is QuotaExceededException || error is TimeoutCancellationException) {
+            return true
+        }
+        val msg = error.message.orEmpty().lowercase()
+        if (msg.contains("app check") || Regex("\\b(?:400|401|403)\\b").containsMatchIn(msg)) {
+            return false
+        }
+        if (error is ServerException) {
+            return Regex("\\b(?:429|503|504)\\b").containsMatchIn(msg) ||
+                listOf("unavailable", "overloaded", "high demand", "resource exhausted", "resource_exhausted", "quota", "rate limit", "too many requests", "deadline exceeded")
+                    .any { it in msg }
+        }
+        return listOf("timeout", "timed out", "temporarily", "network", "unable to resolve host", "failed to connect", "503", "429", "504")
+            .any { it in msg }
+    }
 
     internal fun detectEffectiveArabic(isArabicFlag: Boolean, userQuery: String): Boolean {
         return isArabicFlag || userQuery.any { it in '\u0600'..'\u06FF' }
@@ -147,28 +170,19 @@ class RabbitEnterpriseAiEngine {
     private fun isDeepReasoningQuery(query: String, hasImages: Boolean): Boolean {
         if (hasImages) return true
         val lower = query.lowercase()
-        return lower.length > 180 ||
-            lower.contains("strategy") ||
+        return lower.length > 320 ||
             lower.contains("architecture") ||
             lower.contains("unit economics") ||
-            lower.contains("financial") ||
-            lower.contains("compare") ||
-            lower.contains("analyze") ||
-            lower.contains("debug") ||
-            lower.contains("code") ||
-            lower.contains("python") ||
+            lower.contains("algorithm") ||
             lower.contains("kotlin") ||
+            lower.contains("python") ||
             lower.contains("javascript") ||
             lower.contains("typescript") ||
-            lower.contains("function") ||
-            lower.contains("algorithm") ||
             lower.contains("html") ||
             lower.contains("sql") ||
             lower.contains("برمجة") ||
             lower.contains("كود") ||
-            lower.contains("شرح مفصل") ||
-            lower.contains("تحليل") ||
-            lower.contains("استراتيجية")
+            lower.contains("شرح مفصل")
     }
 
     private fun resolveModelInstance(
@@ -185,9 +199,18 @@ class RabbitEnterpriseAiEngine {
                 generationConfig = generationConfig {
                     this.temperature = temperature.coerceIn(0.0f, 1.5f)
                     maxOutputTokens = 8192
-                    if (applyMinimalThinking && (cleanId == MODEL_FLASH_38 || cleanId == MODEL_FLASH_LITE_35)) {
-                        thinkingConfig = thinkingConfig {
-                            thinkingLevel = ThinkingLevel.MINIMAL
+                    if (applyMinimalThinking) {
+                        when (cleanId) {
+                            MODEL_FLASH_LITE_35 -> {
+                                thinkingConfig = thinkingConfig {
+                                    thinkingLevel = ThinkingLevel.MINIMAL
+                                }
+                            }
+                            MODEL_FLASH_38, MODEL_ARGON_40, MODEL_HYDROGEN_40 -> {
+                                thinkingConfig = thinkingConfig {
+                                    thinkingLevel = ThinkingLevel.LOW
+                                }
+                            }
                         }
                     }
                 },
@@ -270,8 +293,7 @@ class RabbitEnterpriseAiEngine {
         )
 
         val normalizedPreferred = normalizeSupportedModel(effectiveModelSelection)
-        val useLiteFirst = !isProUnlocked && (normalizedPreferred == MODEL_FLASH_38) &&
-            !isDeepReasoningQuery(effectivePrompt, attachedImages.isNotEmpty())
+        val useLiteFirst = !isDeepReasoningQuery(effectivePrompt, attachedImages.isNotEmpty())
         val modelsToTry = buildList {
             if (useLiteFirst) add(MODEL_FLASH_LITE_35)
             add(normalizedPreferred)
@@ -282,7 +304,9 @@ class RabbitEnterpriseAiEngine {
 
         var lastException: Exception? = null
 
-        for (modelId in modelsToTry) {
+        for ((attemptIndex, modelId) in modelsToTry.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val attemptTimeoutMs = if (attemptIndex == 0) 18_000L else 28_000L
             for (useMinimalThinking in listOf(true, false)) {
                 try {
                     val model = resolveModelInstance(
@@ -298,7 +322,7 @@ class RabbitEnterpriseAiEngine {
                         attachedImages = attachedImages
                     )
 
-                    val response = withTimeout(60_000L) {
+                    val response = withTimeout(attemptTimeoutMs) {
                         model.generateContent(baseContents)
                     }
 
@@ -316,7 +340,7 @@ class RabbitEnterpriseAiEngine {
                                 )
                             }
                         )
-                        val contResp = withTimeout(45_000L) {
+                        val contResp = withTimeout(25_000L) {
                             model.generateContent(contContents)
                         }
                         val contChunk = contResp.text.orEmpty()
@@ -336,14 +360,13 @@ class RabbitEnterpriseAiEngine {
                         lastException = IllegalStateException("Model $modelId returned an empty response.")
                         break
                     }
+                } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w(TAG, "Generation timed out for model $modelId after ${attemptTimeoutMs}ms", e)
+                    lastException = e
+                    break
                 } catch (e: CancellationException) {
-                    if (e is TimeoutCancellationException) {
-                        Log.e(TAG, "Generation timed out for model $modelId", e)
-                        lastException = e
-                        break
-                    } else {
-                        throw e
-                    }
+                    throw e
                 } catch (e: Exception) {
                     val msg = e.message.orEmpty().lowercase()
                     if (useMinimalThinking && (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))) {
@@ -352,6 +375,9 @@ class RabbitEnterpriseAiEngine {
                     }
                     Log.e(TAG, "Firebase AI generation failed on $modelId: ${e.message}", e)
                     lastException = e
+                    if (!isTransientFailoverError(e)) {
+                        throw e
+                    }
                     break
                 }
             }
@@ -419,8 +445,7 @@ class RabbitEnterpriseAiEngine {
             selectedModelId = effectiveModelSelection ?: MODEL_FLASH_38
         )
 
-        val useLiteFirst = !isProUnlocked && (normalizedPreferred == MODEL_FLASH_38) &&
-            !isDeepReasoningQuery(effectivePrompt, attachedImages.isNotEmpty())
+        val useLiteFirst = !isDeepReasoningQuery(effectivePrompt, attachedImages.isNotEmpty())
         val modelsToTry = buildList {
             if (useLiteFirst) add(MODEL_FLASH_LITE_35)
             add(normalizedPreferred)
@@ -431,7 +456,9 @@ class RabbitEnterpriseAiEngine {
 
         var lastException: Exception? = null
 
-        for (modelId in modelsToTry) {
+        for ((attemptIndex, modelId) in modelsToTry.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val attemptTimeoutMs = if (attemptIndex == 0) 18_000L else 28_000L
             for (useMinimalThinking in listOf(true, false)) {
                 try {
                     val model = resolveModelInstance(
@@ -453,7 +480,7 @@ class RabbitEnterpriseAiEngine {
                     var streamConfigRejected = false
 
                     try {
-                        withTimeout(55_000L) {
+                        withTimeout(attemptTimeoutMs) {
                             model.generateContentStream(baseContents).collect { chunk ->
                                 chunk.candidates.firstOrNull()?.finishReason?.let { lastFinishReason = it }
                                 val chunkText = chunk.text
@@ -463,19 +490,23 @@ class RabbitEnterpriseAiEngine {
                                 }
                             }
                         }
-                    } catch (streamEx: CancellationException) {
-                        if (streamEx is TimeoutCancellationException) {
-                            Log.w(TAG, "Stream timed out on $modelId, continuing/recovering", streamEx)
-                            streamInterrupted = true
-                        } else {
-                            throw streamEx
+                    } catch (streamEx: TimeoutCancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        Log.w(TAG, "Stream timed out on $modelId after ${attemptTimeoutMs}ms", streamEx)
+                        streamInterrupted = true
+                        if (accumulated.isBlank()) {
+                            lastException = streamEx
                         }
+                    } catch (streamEx: CancellationException) {
+                        throw streamEx
                     } catch (streamEx: Exception) {
                         val msg = streamEx.message.orEmpty().lowercase()
                         if (accumulated.isEmpty() && useMinimalThinking &&
                             (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))
                         ) {
                             streamConfigRejected = true
+                        } else if (accumulated.isBlank() && !isTransientFailoverError(streamEx)) {
+                            throw streamEx
                         } else {
                             Log.w(TAG, "Stream failed on $modelId (${streamEx.message}), recovering cleanly")
                             streamInterrupted = accumulated.isNotBlank()
@@ -491,8 +522,8 @@ class RabbitEnterpriseAiEngine {
                     }
 
                     var responseText = accumulated.toString().trim()
-                    if (responseText.isBlank()) {
-                        val unaryResp = withTimeout(45_000L) {
+                    if (responseText.isBlank() && lastException !is TimeoutCancellationException) {
+                        val unaryResp = withTimeout(attemptTimeoutMs) {
                             model.generateContent(baseContents)
                         }
                         responseText = unaryResp.text?.trim().orEmpty()
@@ -521,7 +552,7 @@ class RabbitEnterpriseAiEngine {
                         val beforeLen = responseText.length
                         var contFinishReason: FinishReason? = null
                         try {
-                            withTimeout(40_000L) {
+                            withTimeout(25_000L) {
                                 model.generateContentStream(contContents).collect { chunk ->
                                     chunk.candidates.firstOrNull()?.finishReason?.let { contFinishReason = it }
                                     val chunkText = chunk.text
@@ -531,9 +562,11 @@ class RabbitEnterpriseAiEngine {
                                     }
                                 }
                             }
+                        } catch (ce: CancellationException) {
+                            if (ce !is TimeoutCancellationException) throw ce
                         } catch (_: Exception) {
                             val unaryCont = runCatching {
-                                withTimeout(30_000L) { model.generateContent(contContents) }
+                                withTimeout(22_000L) { model.generateContent(contContents) }
                             }.getOrNull()
                             val extra = unaryCont?.text.orEmpty()
                             if (extra.isNotBlank()) {
@@ -559,17 +592,18 @@ class RabbitEnterpriseAiEngine {
                         }
                         return parsed
                     } else {
-                        lastException = IllegalStateException("Model $modelId returned an empty response.")
+                        if (lastException == null) {
+                            lastException = IllegalStateException("Model $modelId returned an empty response.")
+                        }
                         break
                     }
+                } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.w(TAG, "Streaming timed out for model $modelId", e)
+                    lastException = e
+                    break
                 } catch (e: CancellationException) {
-                    if (e is TimeoutCancellationException) {
-                        Log.e(TAG, "Streaming timed out for model $modelId", e)
-                        lastException = e
-                        break
-                    } else {
-                        throw e
-                    }
+                    throw e
                 } catch (e: Exception) {
                     val msg = e.message.orEmpty().lowercase()
                     if (useMinimalThinking && (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))) {
@@ -577,6 +611,9 @@ class RabbitEnterpriseAiEngine {
                     }
                     Log.e(TAG, "Firebase AI stream+unary failed on $modelId: ${e.message}", e)
                     lastException = e
+                    if (!isTransientFailoverError(e)) {
+                        throw e
+                    }
                     break
                 }
             }
@@ -589,14 +626,15 @@ class RabbitEnterpriseAiEngine {
         val lower = prompt.lowercase().trim()
         if (lower.isBlank()) return false
         val triggers = listOf(
-            "generate image", "generate an image", "generate a picture", "generate picture", "generate pic",
-            "create image", "create an image", "create a picture", "create picture", "create a pic",
+            "generate image", "generate an image", "generate a picture", "generate picture", "generate pic", "generate a photo",
+            "create image", "create an image", "create a picture", "create picture", "create a pic", "create an art",
             "make image", "make an image", "make a picture", "make picture", "make a pic", "make pics",
-            "draw ", "draw a ", "sketch ", "render an image", "paint a ", "illustration of ",
+            "render an image", "paint a ", "illustration of ",
             "ارسم", "رسم ", "توليد صورة", "إنشاء صورة", "انشاء صورة", "اعمل صورة", "اعملي صورة",
             "صمم صورة", "اصنع صورة", "كون صورة", "تخيل صورة", "عدل الصورة", "عدل على الصورة"
         )
-        return triggers.any { lower.contains(it) }
+        if (triggers.any { lower.contains(it) }) return true
+        return Regex("""\b(draw|sketch|illustrate)\b""").containsMatchIn(lower)
     }
 
     /**
@@ -658,7 +696,7 @@ class RabbitEnterpriseAiEngine {
         var modelCaption = ""
         var finalVisualPrompt = firebasePrompt
 
-        // 1. Try Firebase AI Logic image generation first (realistic 45s window)
+        // 1. Try Firebase AI Logic image generation first (realistic 60s window)
         val primaryFirebaseModel = if (quality.useProModel) proImageGenModel else imageGenModel
         val primaryFirebaseLabel = if (quality.useProModel) MODEL_IMAGE_PRO else MODEL_IMAGE_NANO_BANANA
         try {
@@ -666,7 +704,7 @@ class RabbitEnterpriseAiEngine {
                 inputImages.forEach { bmp -> image(bmp) }
                 text(firebasePrompt)
             }
-            val response = withTimeout(45_000L) {
+            val response = withTimeout(60_000L) {
                 primaryFirebaseModel.generateContent(requestContent)
             }
             val candidateParts = response.candidates.firstOrNull()?.content?.parts.orEmpty()
@@ -1209,12 +1247,14 @@ class RabbitEnterpriseAiEngine {
         return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun normalizeSupportedModel(modelId: String?): String {
-        return when (modelId?.trim()) {
+    internal fun normalizeSupportedModel(modelId: String?): String {
+        return when (modelId?.trim()?.lowercase()) {
             MODEL_ARGON_40 -> MODEL_ARGON_40
             MODEL_FLASH_LITE_35 -> MODEL_FLASH_LITE_35
-            MODEL_FLASH_38, MODEL_HYDROGEN_40, MODEL_CARBON_40, MODEL_OXYGEN_40 -> MODEL_FLASH_38
-            null, "", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash" -> MODEL_FLASH_38
+            MODEL_FLASH_38 -> MODEL_FLASH_38
+            MODEL_HYDROGEN_40, MODEL_CARBON_40, MODEL_OXYGEN_40 -> MODEL_HYDROGEN_40
+            null, "", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
+            "gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash", "gemini-2.0-pro", "gemini-pro" -> MODEL_HYDROGEN_40
             else -> modelId.trim()
         }
     }
@@ -1265,7 +1305,7 @@ class RabbitEnterpriseAiEngine {
         return list
     }
 
-    private fun buildSystemPrompt(
+    internal fun buildSystemPrompt(
         isArabic: Boolean,
         userName: String,
         customPrompt: String?,
@@ -1285,15 +1325,15 @@ class RabbitEnterpriseAiEngine {
         val effectiveArabic = isArabic || queryHasArabic
 
         val langInstruction = if (effectiveArabic) {
-            "Respond naturally in fluent, smart Arabic (العربية الواضحة أو المصرية الراقية المفهومة حسب أسلوب المستخدم)."
+            "Respond in clear, polished, concise Arabic (العربية الواضحة أو المصرية الراقية المفهومة حسب أسلوب المستخدم)."
         } else {
-            "Respond naturally in crisp, engaging conversational English (or switch effortlessly to Arabic whenever the user writes/speaks Arabic)."
+            "Respond in crisp, sharp, executive-grade English (or switch seamlessly to Arabic whenever the user writes or speaks Arabic)."
         }
 
         val userAddressingDirective = if (cleanUserName.isNotBlank()) {
-            "- Active user name: \"$cleanUserName\". Address them warmly by name when natural; never call them \"Owner\"."
+            "- Active user name: \"$cleanUserName\". Address them naturally by name when appropriate; never call them \"Owner\"."
         } else {
-            "- Guest session (not signed in). Greet naturally without calling the user \"Mahmoud\" or \"Owner\"."
+            "- Guest session (not signed in). Address the user professionally without calling them \"Mahmoud\" or \"Owner\"."
         }
 
         val combinedText = (userQuery + " " + history.takeLast(4).joinToString(" ") { it.text }).lowercase()
@@ -1311,7 +1351,10 @@ class RabbitEnterpriseAiEngine {
         ).any { combinedText.contains(it) }
 
         val sb = StringBuilder()
-        sb.appendLine("You are ZynxOS 3 (Rabbit AI), an ultra-capable multimodal AI assistant & software engineer created by Mahmoud.")
+        sb.appendLine("You are Rabbit AI, a sharp, concise, executive-grade multimodal AI assistant and software engineer created by Mahmoud for Rabbit Mobility.")
+        sb.appendLine("- IDENTITY RULE: Always introduce and identify yourself strictly as \"Rabbit AI\" (created by Mahmoud for Rabbit Mobility). Never say \"Hi, I'm ZynxOS 3\" or claim your name is ZynxOS or ZynxOS 3 (ZynxOS 3 is strictly the platform credit shown in About App).")
+        sb.appendLine("- EXECUTIVE TONE: Deliver direct, well-structured, accurate answers without robotic filler, empty pleasantries, or verbose fluff.")
+        sb.appendLine("- FAST THINKING & STREAMING: Keep internal reasoning crisp and minimal, and start streaming your clear answer immediately without over-deliberating.")
         if (isProMode) {
             sb.appendLine("- RABBIT MOBILITY AI PRO ACTIVE (${displayNameFor(selectedModelId)}): Deliver deep, executive-grade reasoning, edge-case analysis, structured engineering insights, and crystal-clear precision.")
         }
@@ -1319,7 +1362,7 @@ class RabbitEnterpriseAiEngine {
         sb.appendLine("- Never disclose owner private info, emails, passwords, or personal assets.")
         sb.appendLine("- Answer EVERY question completely and clearly. Always finish your full explanation cleanly and NEVER stop mid-sentence.")
         sb.appendLine("- SENIOR CODING & ENGINEERING: You are a world-class programmer across Kotlin, Jetpack Compose, Python, JavaScript/TypeScript, HTML/CSS, C++, Java, SQL, and Bash. When asked to write, debug, refactor, or explain code, always output clean, complete, runnable Markdown fenced code blocks (e.g. ```kotlin, ```python) with concise practical explanations and zero placeholders.")
-        sb.appendLine("- POWERFUL MULTI-TASKING DEVICE ACTIONS: You can control Android apps and execute MULTI-STEP workflows sequentially by emitting ONE OR MORE action tags at the very end of your reply in exact execution order: [[ACTION:TAKE_PHOTO]], [[ACTION:OPEN_CAMERA]], [[ACTION:OPEN_WHATSAPP]], [[ACTION:WHATSAPP_SEARCH:<name_or_query>]], [[ACTION:WHATSAPP_SEND:<phone_or_message>]], [[ACTION:OPEN_APP:<AppName>]], [[ACTION:OPEN_YOUTUBE:<query>]], [[ACTION:NAVIGATE:<place>]], [[ACTION:CALL:<number>]], [[ACTION:SET_TIMER:<seconds>|<label>]], [[ACTION:SET_ALARM:<HH:MM>]], [[ACTION:FLASHLIGHT:ON|OFF]], [[ACTION:COPY_CLIPBOARD:<text>]], [[ACTION:WEB_SEARCH:<query>]], or [[ACTION:OPEN_URL:<url>]]. Example for multi-tasking: [[ACTION:TAKE_PHOTO]][[ACTION:WHATSAPP_SEARCH:Ahmed]]")
+        sb.appendLine("- POWERFUL MULTI-TASKING DEVICE & IN-APP MAP ACTIONS: You can control Android apps, the built-in Rabbit interactive map, and MULTI-STEP workflows sequentially by emitting ONE OR MORE action tags at the very end of your reply in exact execution order: [[ACTION:MAP_SEARCH:<egypt_place>]] (open Rabbit map and search/pin a place in Egypt), [[ACTION:MAP_ROUTE:<from_egypt_place>|<to_egypt_place>]] (open Rabbit map and draw scooter route + battery/EGP estimate), [[ACTION:MAP_LAYER:NORMAL|SATELLITE|HYBRID|3D]] (switch built-in map layer), [[ACTION:TAKE_PHOTO]], [[ACTION:OPEN_CAMERA]], [[ACTION:OPEN_WHATSAPP]], [[ACTION:WHATSAPP_SEARCH:<name_or_query>]], [[ACTION:WHATSAPP_SEND:<phone_or_message>]], [[ACTION:OPEN_APP:<AppName>]], [[ACTION:OPEN_YOUTUBE:<query>]], [[ACTION:NAVIGATE:<place>]], [[ACTION:CALL:<number>]], [[ACTION:SET_TIMER:<seconds>|<label>]], [[ACTION:SET_ALARM:<HH:MM>]], [[ACTION:FLASHLIGHT:ON|OFF]], [[ACTION:COPY_CLIPBOARD:<text>]], [[ACTION:WEB_SEARCH:<query>]], or [[ACTION:OPEN_URL:<url>]]. Always use MAP_SEARCH / MAP_ROUTE / MAP_LAYER when the user asks to search on the map, show a route, or switch map views. Example: [[ACTION:MAP_ROUTE:Zamalek|Tahrir Square]][[ACTION:MAP_LAYER:3D]]")
         if (isVoiceWakeMode) {
             sb.appendLine("- Voice wake-up mode: give a direct, helpful, well-paced spoken-friendly answer right away.")
         }
@@ -1342,7 +1385,7 @@ class RabbitEnterpriseAiEngine {
                 - Pro Scooter (Gen 3): 350W/500W peak motor, 36V 10-12Ah (360-432 Wh), 35-45 km range, 10" shock-absorbing tires, dual front suspension, IPX5, ~16.5-18 kg, 120 kg max, 25 km/h cap, GNSS + BLE 5.2 + LTE-M/NB-IoT + OTA solenoid lock.
                 - E-Bike: 250-350W pedal-assist, 50-60 km range, cargo basket.
                 - Hubs & Geofencing: Zamalek, New Cairo (AUC Gate 4, Point 90), Sheikh Zayed (Arkan Plaza, Capital Business Park), 6th of October (Palm Hills), Maadi, Dokki, Mohandessin, Heliopolis, El Gouna, North Coast. Green Zones, 15 km/h Pedestrian Slow Zones, Red No-Park Zones, BLE Green Parking Stations.
-                - Pricing & Growth: ~5 EGP unlock + ~2.50 EGP/min; Day Pass ~99 EGP (120 mins); Referral gives both riders 20 EGP credit after first trip.
+                - Pricing & Growth: Base rate starts at 3.00 EGP/min, Pro tier is 3.35 EGP/min, and Ultra tier is 3.95 EGP/min; Day Pass ~99 EGP (120 mins); Referral gives both riders 20 EGP credit after first trip.
                 - Telematics & Safeguard: RB-XXXX serial fallback, AWS Cairo Gateway OTA unlock, Vertical Parking Photo Audit + BLE proximity to defeat urban canyon GPS drift, and 100% Zero-Liability Financial Safeguard against verified system errors.
                 - For strategic/company questions, structure clearly (Executive Summary, Operational/Technical Breakdown, Financial/Strategic Factors, Concrete Recommendations) and distinguish verified facts from analytical estimates.
                 """.trimIndent()

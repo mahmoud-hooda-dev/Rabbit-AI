@@ -201,22 +201,22 @@ fun GalaxyAiSplashScreen(
     val opaqueBackdropBrush = if (isDarkTheme) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF02040A),
-                Color(0xFF060B18),
-                Color(0xFF02050D)
+                Color(0xFF000000),
+                Color(0xFF0A0A0B),
+                Color(0xFF131314)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFFFFFFF),
-                Color(0xFFF1F5F9),
-                Color(0xFFE2E8F0)
+                Color(0xFFECEEF2),
+                Color(0xFFE4E7EC),
+                Color(0xFFDCE0E6)
             )
         )
     }
 
-    val primaryTextColor = if (isDarkTheme) Color.White else Color.Black
+    val primaryTextColor = if (isDarkTheme) Color(0xFFF1F3F4) else Color(0xFF1F1F1F)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -240,7 +240,7 @@ fun GalaxyAiSplashScreen(
                 .background(opaqueBackdropBrush),
             contentAlignment = Alignment.Center
         ) {
-            // ColorOS 17 Deep Navy & Translucent Cyan/Blue/Violet Liquid-Glass Wave Backdrop
+            // Neutral Liquid-Glass Wave Backdrop
             ColorOs17LiquidWaveBackground(
                 isDark = isDarkTheme,
                 intensity = 1.05f,
@@ -276,7 +276,7 @@ fun GalaxyAiSplashScreen(
                             drawProgress = rabbitLineProgress.value,
                             size = 212.dp,
                             strokeWidth = 6.6.dp,
-                            lineColor = if (isDarkTheme) Color.White else Color(0xFF0F172A),
+                            lineColor = if (isDarkTheme) Color.White else Color(0xFF1F1F1F),
                             showGlowSpark = true
                         )
                     }
@@ -357,7 +357,7 @@ fun GalaxyAiSplashScreen(
 
                             Text(
                                 text = if (isArabic) "يُرجى الاتصال بالإنترنت للوصول إلى Rabbit AI" else "Please connect to the internet to access Rabbit AI",
-                                color = if (isDarkTheme) Color(0xFF94A3B8) else Color(0xFF475569),
+                                color = if (isDarkTheme) Color(0xFF9AA0A6) else Color(0xFF5F6368),
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center
@@ -395,9 +395,9 @@ fun GalaxyAiSplashScreen(
                             }
                         }
                     } else {
-                        // Connected: Typewriter welcome greeting (Black in Light Mode, White in Dark Mode)
+                        // Connected: Typewriter welcome greeting (Charcoal in Light Mode, White in Dark Mode)
                         val currentlyTypedText = fullTargetText.take(typedCharCount)
-                        val welcomeTextColor = if (isDarkTheme) Color.White else Color.Black
+                        val welcomeTextColor = if (isDarkTheme) Color(0xFFF1F3F4) else Color(0xFF1F1F1F)
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

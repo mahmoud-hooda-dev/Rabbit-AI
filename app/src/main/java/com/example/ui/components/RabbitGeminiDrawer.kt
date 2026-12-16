@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,41 +45,54 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
+import coil.compose.AsyncImage
+import com.example.util.GoogleSignInOutcome
 import com.example.ads.DrawerAdMobBannerSlot
 import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.LightBorder
+import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
+import com.example.ui.theme.LocalAccentColor
 import com.example.ui.theme.LocalCustomFontColor
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.SolidDrawerCardDark
 import com.example.ui.theme.SolidDrawerCardLight
 import com.example.ui.theme.SolidDrawerDark
@@ -103,70 +118,92 @@ import com.example.util.rememberLiquidHaptics
 fun RabbitGeminiDrawer(
     viewModel: RabbitViewModel,
     isDrawerOpen: Boolean = true,
+    isSplitClusterMode: Boolean = false,
     isDefaultAssistantHeld: Boolean = false,
     onOpenAssistantSetup: () -> Unit = {},
     onTestSideButtonWake: () -> Unit = {},
+    onOpenRouteEstimator: () -> Unit = {},
     onCloseDrawer: () -> Unit
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
     val haptics = rememberLiquidHaptics()
-    val density = LocalDensity.current
 
-    val drawerBg = if (isDark) SolidDrawerDark else SolidDrawerLight // Color(0xFF070B14) in dark
+    val drawerBg = if (isDark) SolidDrawerDark else SolidDrawerLight
     val cardBg = if (isDark) SolidDrawerCardDark else SolidDrawerCardLight
     val customFont = LocalCustomFontColor.current
     val textPrimaryColor = if (customFont != Color.Unspecified) customFont else (if (isDark) TextPrimary else LightTextPrimary)
     val textSecondaryColor = if (customFont != Color.Unspecified) customFont.copy(alpha = 0.78f) else (if (isDark) TextSecondary else LightTextSecondary)
     val borderColor = if (isDark) BorderSubtle else LightBorder
     val billingState by viewModel.billingState.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
 
-    val drawerScale by animateFloatAsState(
-        targetValue = if (isDrawerOpen) 1f else 0.94f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-        label = "DrawerPanelScale"
+    val drawerContext = LocalContext.current
+    val drawerDensity = LocalDensity.current.density
+
+    val dockPopProgress by animateFloatAsState(
+        targetValue = if (isDrawerOpen || isSplitClusterMode) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+        label = "DrawerDockPop"
     )
-    val drawerTiltDeg by animateFloatAsState(
-        targetValue = if (isDrawerOpen) 0f else -8f,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-        label = "DrawerPanelTilt"
-    )
+    val drawerScaleX = if (isSplitClusterMode) 1f else (0.86f + 0.14f * dockPopProgress)
+    val drawerScaleY = if (isSplitClusterMode) 1f else (0.93f + 0.07f * dockPopProgress)
+    val drawerSlideX = if (isSplitClusterMode) 0f else ((1f - dockPopProgress) * 96f)
+    val drawerTiltY = if (isSplitClusterMode) 0f else ((1f - dockPopProgress) * -7f)
     val closeIconRotation by animateFloatAsState(
         targetValue = if (isDrawerOpen) 0f else -90f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "CloseIconSpin"
     )
-    val frostedBorderBrush = remember(isDark) {
-        Brush.verticalGradient(
-            colors = if (isDark) {
-                listOf(Color(0x5500F0FF), Color(0x308B5CF6), Color(0x2010D876))
-            } else {
-                listOf(Color(0x880284C7), Color(0x448B5CF6), Color(0x3310B981))
-            }
-        )
+    val drawerAmbientTint = if (isDark) Color.Black.copy(alpha = 0.50f) else Color(0x281F2937)
+
+    fun Modifier.drawerDockWave(waveIndex: Int): Modifier {
+        if (isSplitClusterMode) return this
+        val offsetX = (1f - dockPopProgress) * (24f + waveIndex * 18f)
+        val itemAlpha = (0.35f + 0.65f * dockPopProgress).coerceIn(0f, 1f)
+        return this.graphicsLayer {
+            translationX = offsetX
+            alpha = itemAlpha
+        }
     }
 
+    val drawerHairline = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+
     Column(
-        modifier = Modifier
-            .fillMaxHeight()
-            .fillMaxWidth(0.92f)
-            .widthIn(max = 356.dp)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(vertical = 6.dp, horizontal = 4.dp)
-            .graphicsLayer {
-                cameraDistance = 14f * density.density
-                scaleX = drawerScale
-                scaleY = drawerScale
-                rotationY = drawerTiltDeg
-            }
-            .clip(RoundedCornerShape(26.dp))
-            .background(drawerBg)
-            .border(
-                width = 1.3.dp,
-                brush = frostedBorderBrush,
-                shape = RoundedCornerShape(26.dp)
+        modifier = (if (isSplitClusterMode) {
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(vertical = 6.dp, horizontal = 6.dp)
+        } else {
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 356.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .displayCutoutPadding()
+                .padding(vertical = 6.dp, horizontal = 4.dp)
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(1f, 0.5f)
+                    scaleX = drawerScaleX
+                    scaleY = drawerScaleY
+                    translationX = drawerSlideX
+                    rotationY = drawerTiltY
+                    cameraDistance = 16f * drawerDensity
+                    alpha = dockPopProgress.coerceIn(0f, 1f)
+                }
+        })
+            .shadow(
+                elevation = if (isDark) 8.dp else 12.dp,
+                shape = RoundedCornerShape(28.dp),
+                ambientColor = drawerAmbientTint,
+                spotColor = drawerAmbientTint
             )
+            .clip(RoundedCornerShape(28.dp))
+            .background(drawerBg)
+            .border(0.6.dp, drawerHairline, RoundedCornerShape(28.dp))
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag("gemini_right_drawer")
     ) {
@@ -208,7 +245,7 @@ fun RabbitGeminiDrawer(
                             fontSize = 10.sp,
                             showSparkle = false,
                             onFiveTaps = {
-                                onCloseDrawer()
+                                if (!isSplitClusterMode) onCloseDrawer()
                                 viewModel.openOwnerPinStudioModal()
                             }
                         )
@@ -217,41 +254,163 @@ fun RabbitGeminiDrawer(
                         text = if (isArabic) "صُنع لـ Rabbit Mobility • By Mahmoud" else "Made for Rabbit Mobility • By Mahmoud",
                         color = textSecondaryColor,
                         fontSize = 9.8.sp,
-                        letterSpacing = 0.1.sp
+                        letterSpacing = 0.1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            IconButton(
-                onClick = {
-                    haptics.lightTick()
-                    onCloseDrawer()
-                },
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(cardBg)
-                    .border(1.dp, borderColor, CircleShape)
-                    .testTag("drawer_close_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close Drawer",
-                    tint = textPrimaryColor,
+            if (!isSplitClusterMode) {
+                IconButton(
+                    onClick = {
+                        haptics.lightTick()
+                        onCloseDrawer()
+                    },
                     modifier = Modifier
-                        .size(16.dp)
-                        .graphicsLayer { rotationZ = closeIconRotation }
-                )
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(cardBg)
+                        .testTag("drawer_close_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close Drawer",
+                        tint = textPrimaryColor,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer { rotationZ = closeIconRotation }
+                    )
+                }
             }
         }
 
-        HorizontalDivider(color = borderColor.copy(alpha = 0.45f), thickness = 1.dp)
+        val googleAccount by viewModel.googleAccount.collectAsState()
+        var showGoogleDialog by remember { mutableStateOf(false) }
+        val isGoogleChooserBusy by viewModel.isGoogleAuthBusy.collectAsState()
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawerDockWave(1)
+                .clip(RoundedCornerShape(16.dp))
+                .background(cardBg)
+                .border(0.6.dp, if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF), RoundedCornerShape(16.dp))
+                .clickable(enabled = !isGoogleChooserBusy) {
+                    haptics.click()
+                    if (googleAccount.isSignedIn) {
+                        showGoogleDialog = true
+                    } else {
+                        viewModel.signInWithGoogleChooser(drawerContext) { outcome ->
+                            when (outcome) {
+                                is GoogleSignInOutcome.Success -> haptics.messageDelivered()
+                                is GoogleSignInOutcome.Cancelled -> Unit
+                                is GoogleSignInOutcome.Failure -> showGoogleDialog = true
+                            }
+                        }
+                    }
+                }
+                .padding(12.dp)
+                .testTag("drawer_google_account_card")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (googleAccount.isSignedIn && googleAccount.photoUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = googleAccount.photoUrl,
+                        contentDescription = googleAccount.displayName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    GoogleGIcon(size = 32)
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (googleAccount.isSignedIn) {
+                                googleAccount.displayName
+                            } else {
+                                if (isArabic) "المتابعة باستخدام Google" else "Continue with Google"
+                            },
+                            color = textPrimaryColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        val isRonza = googleAccount.email.trim().equals("ronzaaboelkhair2012@gmail.com", ignoreCase = true)
+                        if (googleAccount.isOwner || isRonza) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isRonza) "(Partial Owner)" else "| Owner",
+                                color = Color(0xFFFBBF24),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (googleAccount.isSignedIn) {
+                            googleAccount.email
+                        } else if (isGoogleChooserBusy) {
+                            if (isArabic) "جارٍ فتح حسابات Google..." else "Opening Google accounts..."
+                        } else {
+                            if (isArabic) "اختر حساب Google للمزامنة" else "Choose a Google account"
+                        },
+                        color = textSecondaryColor,
+                        fontSize = 10.8.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (googleAccount.isSignedIn) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x1EEF4444))
+                            .clickable {
+                                haptics.click()
+                                val credMgr = runCatching { CredentialManager.create(drawerContext) }.getOrNull()
+                                viewModel.signOutGoogle(credMgr)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .testTag("drawer_google_sign_out_button")
+                    ) {
+                        Text(
+                            text = if (isArabic) "خروج" else "Sign Out",
+                            color = Color(0xFFEF4444),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showGoogleDialog) {
+            GoogleAccountDialog(
+                viewModel = viewModel,
+                onDismiss = { showGoogleDialog = false }
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         // --- SCROLLABLE COMPREHENSIVE MENU LIST ---
         Column(
             modifier = Modifier
                 .weight(1f)
+                .drawerDockWave(2)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -403,12 +562,26 @@ fun RabbitGeminiDrawer(
                 accentColor = ZynxVioletGlow
             )
 
-            // 7. Edge Lighting Studio (PRO badge)
+            // Appearance Theme Toggle (System / Light / Dark)
+            DrawerThemeModeSelector(
+                currentMode = themeMode,
+                isArabic = isArabic,
+                isDark = isDark,
+                cardBg = cardBg,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                onSelectMode = { mode ->
+                    haptics.lightTick()
+                    viewModel.setThemeMode(mode)
+                }
+            )
+
+            // 7. Personalization Studio (PRO badge)
             CleanDrawerMenuItem(
-                title = if (isArabic) "استوديو إضاءة الحواف" else "Edge Lighting Studio",
-                subtitle = if (isArabic) "تخصيص الشفق المحيطي والأنماط" else "Aurora waves & screen ambient glow",
+                title = if (isArabic) "استوديو التخصيص والمظهر" else "Personalization Studio",
+                subtitle = if (isArabic) "الزجاج السائل وموجات الماء وتنسيق الواجهة" else "Liquid Glass, Water Wave FX & layout",
                 icon = Icons.Default.Tune,
-                iconTint = ZynxCyanGlow,
+                iconTint = Color(0xFF10D876),
                 badge = "PRO",
                 badgeColor = Color(0xFFFBBF24),
                 isDark = isDark,
@@ -416,7 +589,7 @@ fun RabbitGeminiDrawer(
                 borderColor = borderColor,
                 textPrimary = textPrimaryColor,
                 textSecondary = textSecondaryColor,
-                testTag = "drawer_edge_lighting_button",
+                testTag = "drawer_user_studio_button",
                 onClick = {
                     haptics.click()
                     onCloseDrawer()
@@ -644,38 +817,24 @@ fun RabbitGeminiDrawer(
             // ==========================================
             // Section 5: "Rabbit Mobility AI Pro" Card
             // ==========================================
-            Box(
+            RealLiquidGlassSurface(
+                isDark = isDark,
+                shape = RoundedCornerShape(20.dp),
+                isHighlighted = true,
+                shadowElevation = if (isDark) 4.dp else 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                Color(0xFF0F1A30),
-                                Color(0xFF1E1435)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.3.dp,
-                        brush = Brush.horizontalGradient(
-                            listOf(
-                                Color(0xFFFBBF24),
-                                ZynxCyanGlow,
-                                ZynxVioletGlow
-                            )
-                        ),
-                        shape = RoundedCornerShape(16.dp)
-                    )
                     .clickable {
                         haptics.click()
                         viewModel.setTab(RabbitNavTab.PRO_SUBSCRIPTION)
                         onCloseDrawer()
                     }
-                    .padding(13.dp)
                     .testTag("drawer_pro_subscription_card")
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -691,7 +850,7 @@ fun RabbitGeminiDrawer(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "Rabbit Mobility AI Pro",
-                                color = Color(0xFFFBBF24),
+                                color = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
                                 fontFamily = OrbitronFontFamily,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Black
@@ -700,13 +859,13 @@ fun RabbitGeminiDrawer(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(Color(0xFFFBBF24))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = if (billingState.isProUser) (if (isArabic) "مُفعل ✓" else "ACTIVE") else (if (isArabic) "ترقية ↗" else "UPGRADE"),
-                                color = Color(0xFF040814),
+                                color = Color(0xFF131314),
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Black
                             )
@@ -715,11 +874,11 @@ fun RabbitGeminiDrawer(
 
                     Text(
                         text = if (isArabic) {
-                            "Gemini 4 و5 أنماط إضاءة حواف حصرية وبدون إعلانات"
+                            "Gemini 4 والزجاج السائل وتأثير موجات الماء وبدون إعلانات"
                         } else {
-                            "Gemini 4 Carbon/Hydrogen/Oxygen, 5 Edge styles, and zero ads"
+                            "Gemini 4 Carbon/Hydrogen/Oxygen, Liquid Glass & Water Wave FX, and zero ads"
                         },
-                        color = Color(0xFFCBD5E1),
+                        color = if (isDark) Color(0xFFDADCE0) else LightTextSecondary,
                         fontSize = 10.5.sp,
                         lineHeight = 14.sp
                     )
@@ -728,43 +887,216 @@ fun RabbitGeminiDrawer(
         }
 
         Spacer(modifier = Modifier.height(6.dp))
-        HorizontalDivider(color = borderColor.copy(alpha = 0.45f), thickness = 1.dp)
-        Spacer(modifier = Modifier.height(4.dp))
+
+        // --- QUICK ACTION CONTROLS BOTTOM BAR (Always prominent in Split-Cluster Landscape / Tablet / Foldable Mode) ---
+        if (isSplitClusterMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("split_cluster_quick_actions_bar"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SplitQuickActionPill(
+                    icon = Icons.Default.Add,
+                    label = if (isArabic) "جديد" else "New",
+                    tint = Color(0xFF10D876),
+                    textColor = textPrimaryColor,
+                    modifier = Modifier.weight(1f).testTag("split_quick_new_chat"),
+                    onClick = {
+                        haptics.successRipple()
+                        viewModel.startNewChat()
+                        viewModel.setTab(RabbitNavTab.ADVISOR)
+                    }
+                )
+                SplitQuickActionPill(
+                    icon = Icons.Default.Mic,
+                    label = if (isArabic) "صوت" else "Wake",
+                    tint = Color(0xFF00F0FF),
+                    textColor = textPrimaryColor,
+                    modifier = Modifier.weight(1f).testTag("split_quick_voice_wake"),
+                    onClick = {
+                        haptics.click()
+                        onTestSideButtonWake()
+                    }
+                )
+                SplitQuickActionPill(
+                    icon = Icons.Default.Route,
+                    label = if (isArabic) "مسار" else "Route",
+                    tint = Color(0xFF38BDF8),
+                    textColor = textPrimaryColor,
+                    modifier = Modifier.weight(1f).testTag("split_quick_route_map"),
+                    onClick = {
+                        haptics.click()
+                        onOpenRouteEstimator()
+                    }
+                )
+                SplitQuickActionPill(
+                    icon = Icons.Default.Tune,
+                    label = if (isArabic) "استوديو" else "Studio",
+                    tint = Color(0xFFA855F7),
+                    textColor = textPrimaryColor,
+                    modifier = Modifier.weight(1f).testTag("split_quick_user_studio"),
+                    onClick = {
+                        haptics.click()
+                        viewModel.openUserStudioWindow()
+                    }
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
 
         // --- FOOTER: Clean Unboxed Subtitle & 320x50 Google AdMob Banner Slot ---
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .drawerDockWave(4)
                 .padding(top = 2.dp, bottom = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "Rabbit AI",
-                color = textSecondaryColor,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            ByMahmoudHeroSpotlight(
-                revealProgress = 1f,
-                underlineProgress = 1f,
-                isDark = isDark,
-                fontSize = 11.sp,
-                compactMode = true,
-                badgeText = "Made for Rabbit Mobility • By Mahmoud",
-                onFiveTaps = {
-                    onCloseDrawer()
-                    viewModel.openOwnerPinStudioModal()
-                }
-            )
+            if (!isSplitClusterMode) {
+                Text(
+                    text = "Rabbit AI",
+                    color = textSecondaryColor,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                ByMahmoudHeroSpotlight(
+                    revealProgress = 1f,
+                    underlineProgress = 1f,
+                    isDark = isDark,
+                    fontSize = 11.sp,
+                    compactMode = true,
+                    badgeText = "Made for Rabbit Mobility • By Mahmoud",
+                    onFiveTaps = {
+                        onCloseDrawer()
+                        viewModel.openOwnerPinStudioModal()
+                    }
+                )
+            }
 
             // Bottom Google AdMob 320x50 Banner Slot (Hidden when isProUser == true)
             DrawerAdMobBannerSlot(
                 isProUser = billingState.isProUser,
-                isDark = isDark
+                isDark = isDark,
+                isDrawerOpen = isDrawerOpen || isSplitClusterMode
             )
+        }
+    }
+}
+
+@Composable
+private fun SplitQuickActionPill(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(tint.copy(alpha = 0.12f))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun DrawerThemeModeSelector(
+    currentMode: AppThemeMode,
+    isArabic: Boolean,
+    isDark: Boolean,
+    cardBg: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    onSelectMode: (AppThemeMode) -> Unit
+) {
+    val cardHairline = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = if (isDark) 2.dp else 6.dp,
+                shape = RoundedCornerShape(16.dp),
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x1E1F2937)
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardBg)
+            .border(0.6.dp, cardHairline, RoundedCornerShape(16.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("drawer_theme_mode_selector"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = if (isArabic) "مظهر التطبيق" else "Appearance Theme",
+            color = textSecondary,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (isDark) Color(0xFF09090A) else LightSurfaceElevated)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                Triple(AppThemeMode.SYSTEM, "System", "النظام"),
+                Triple(AppThemeMode.LIGHT, "Light", "فاتح"),
+                Triple(AppThemeMode.DARK, "Dark", "داكن")
+            ).forEach { (mode, labelEn, labelAr) ->
+                val selected = currentMode == mode
+                val chipBg = if (selected) {
+                    if (isDark) Color(0xFF28292C) else Color.White.copy(alpha = 0.88f)
+                } else {
+                    Color.Transparent
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(chipBg)
+                        .clickable { onSelectMode(mode) }
+                        .padding(vertical = 6.dp)
+                        .testTag("drawer_theme_${mode.name.lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isArabic) labelAr else labelEn,
+                        color = if (selected) textPrimary else textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
@@ -815,18 +1147,29 @@ private fun CleanDrawerMenuItem(
     testTag: String,
     onClick: () -> Unit
 ) {
-    val animatedBorder by animateColorAsState(
-        targetValue = if (isSelected) ZynxCyanGlow else borderColor,
+    val activeAccent = LocalAccentColor.current
+    val itemHairline = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+    val selectedTint by animateColorAsState(
+        targetValue = if (isSelected) {
+            if (isDark) Color(0xCC1E1F20) else Color(0xE6FFFFFF)
+        } else {
+            cardBg
+        },
         animationSpec = tween(200),
-        label = "itemBorder"
+        label = "itemBgTint"
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
-            .background(cardBg)
-            .border(1.dp, animatedBorder, RoundedCornerShape(13.dp))
+            .shadow(
+                elevation = if (isSelected) (if (isDark) 4.dp else 8.dp) else (if (isDark) 1.dp else 4.dp),
+                shape = RoundedCornerShape(16.dp),
+                ambientColor = if (isDark) Color.Black.copy(alpha = 0.35f) else Color(0x1C1F2937)
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(selectedTint)
+            .border(0.6.dp, if (isSelected) activeAccent.copy(alpha = 0.35f) else itemHairline, RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag(testTag)
@@ -844,8 +1187,7 @@ private fun CleanDrawerMenuItem(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(iconTint.copy(alpha = 0.16f))
-                        .border(1.dp, iconTint.copy(alpha = 0.35f), CircleShape),
+                        .background(iconTint.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -872,7 +1214,6 @@ private fun CleanDrawerMenuItem(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(badgeColor.copy(alpha = 0.22f))
-                                    .border(0.8.dp, badgeColor, RoundedCornerShape(6.dp))
                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                             ) {
                                 Text(
@@ -896,7 +1237,7 @@ private fun CleanDrawerMenuItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = if (isSelected) ZynxCyanGlow else textSecondary.copy(alpha = 0.45f),
+                tint = if (isSelected) activeAccent else textSecondary.copy(alpha = 0.45f),
                 modifier = Modifier.size(14.dp)
             )
         }

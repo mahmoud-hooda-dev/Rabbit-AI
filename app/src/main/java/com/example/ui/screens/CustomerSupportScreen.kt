@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
@@ -64,8 +67,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -74,15 +80,15 @@ import com.example.ui.RabbitViewModel
 import com.example.ui.components.FluidStaggeredEntrance
 import com.example.ui.components.pressScaleHaptic
 import com.example.ui.components.springTouchBounce
-import com.example.ui.theme.BorderSubtle
-import com.example.ui.theme.LightBorder
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -174,6 +180,8 @@ fun CustomerSupportScreen(
     val isArabic by viewModel.isArabic.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val haptics = rememberLiquidHaptics()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
     var searchQuery by remember { mutableStateOf("") }
     var expandedFaqId by remember { mutableStateOf<String?>(SupportFaqCatalog.items.first().id) }
@@ -192,7 +200,6 @@ fun CustomerSupportScreen(
     ) == PackageManager.PERMISSION_GRANTED
 
     val cardBg = if (isDark) SurfaceElevated else LightSurfaceElevated
-    val borderColor = if (isDark) BorderSubtle else LightBorder
     val textPrimary = if (isDark) TextPrimary else LightTextPrimary
     val textSecondary = if (isDark) TextSecondary else LightTextSecondary
     val textMuted = if (isDark) TextMuted else LightTextMuted
@@ -201,6 +208,7 @@ fun CustomerSupportScreen(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
+            .imePadding()
             .testTag("customer_support_screen"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -208,29 +216,16 @@ fun CustomerSupportScreen(
         // 1. Hero Support Header Card
         item {
             FluidStaggeredEntrance(delayMillis = 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.linearGradient(
-                                if (isDark) {
-                                    listOf(Color(0xFF0E1A30), Color(0xFF14112B))
-                                } else {
-                                    listOf(Color(0xFFE0F2FE), Color(0xFFEDE9FE))
-                                }
-                            )
-                        )
-                        .border(
-                            1.2.dp,
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF00F0FF), Color(0xFF8B5CF6), Color(0xFF10D876))
-                            ),
-                            RoundedCornerShape(22.dp)
-                        )
-                        .padding(16.dp)
+                RealLiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    isDark = isDark,
+                    shape = RoundedCornerShape(24.dp),
+                    isHighlighted = true
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -284,6 +279,8 @@ fun CustomerSupportScreen(
                                         )
                                     )
                                     .pressScaleHaptic(haptics = haptics) {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         viewModel.setTab(RabbitNavTab.ADVISOR)
                                         viewModel.submitQueryDirectly(
                                             if (isArabic) {
@@ -320,8 +317,9 @@ fun CustomerSupportScreen(
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (isDark) Color(0x2810D876) else Color(0xFFD1FAE5))
-                                    .border(1.dp, Color(0x6610D876), RoundedCornerShape(14.dp))
                                     .pressScaleHaptic(haptics = haptics) {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.successRipple()
                                         diagnosticsRan = !diagnosticsRan
                                     }
@@ -333,13 +331,13 @@ fun CustomerSupportScreen(
                                     Icon(
                                         imageVector = Icons.Default.Speed,
                                         contentDescription = "Quick Diagnostics",
-                                        tint = Color(0xFF10D876),
+                                        tint = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (isArabic) "فحص الجهاز الآن" else "Quick Check",
-                                        color = Color(0xFF10D876),
+                                        color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -354,39 +352,42 @@ fun CustomerSupportScreen(
         // 2. Expandable Live Diagnostics Card
         item {
             AnimatedVisibility(visible = diagnosticsRan) {
-                Column(
+                RealLiquidGlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cardBg)
-                        .border(1.dp, Color(0x4410D876), RoundedCornerShape(18.dp))
-                        .padding(14.dp)
                         .testTag("support_diagnostics_panel"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    isDark = isDark,
+                    shape = RoundedCornerShape(20.dp),
+                    isHighlighted = true
                 ) {
-                    Text(
-                        text = if (isArabic) "تقرير الفحص الفوري للنظام" else "Instant System Diagnostics",
-                        color = Color(0xFF10D876),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "تقرير الفحص الفوري للنظام" else "Instant System Diagnostics",
+                            color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
 
-                    DiagnosticCheckRow(
-                        icon = Icons.Default.Wifi,
-                        label = if (isArabic) "اتصال الإنترنت السحابي" else "Cloud & Gemini Connectivity",
-                        ok = isOnline,
-                        okText = if (isArabic) "متصل" else "Online",
-                        failText = if (isArabic) "غير متصل" else "Offline",
-                        textPrimary = textPrimary
-                    )
-                    DiagnosticCheckRow(
-                        icon = Icons.Default.Mic,
-                        label = if (isArabic) "صلاحية الميكروفون للإدخال الصوتي" else "Microphone Voice Input",
-                        ok = hasMicPermission,
-                        okText = if (isArabic) "جاهز" else "Ready",
-                        failText = if (isArabic) "ينقص إذن الميكروفون" else "Mic Denied",
-                        textPrimary = textPrimary
-                    )
+                        DiagnosticCheckRow(
+                            icon = Icons.Default.Wifi,
+                            label = if (isArabic) "اتصال الإنترنت السحابي" else "Cloud & Gemini Connectivity",
+                            ok = isOnline,
+                            okText = if (isArabic) "متصل" else "Online",
+                            failText = if (isArabic) "غير متصل" else "Offline",
+                            textPrimary = textPrimary
+                        )
+                        DiagnosticCheckRow(
+                            icon = Icons.Default.Mic,
+                            label = if (isArabic) "صلاحية الميكروفون للإدخال الصوتي" else "Microphone Voice Input",
+                            ok = hasMicPermission,
+                            okText = if (isArabic) "جاهز" else "Ready",
+                            failText = if (isArabic) "ينقص إذن الميكروفون" else "Mic Denied",
+                            textPrimary = textPrimary
+                        )
+                    }
                 }
             }
         }
@@ -403,6 +404,11 @@ fun CustomerSupportScreen(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                }),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Search,
@@ -415,6 +421,8 @@ fun CustomerSupportScreen(
                         IconButton(onClick = {
                             haptics.lightTick()
                             searchQuery = ""
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
                         }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -432,11 +440,11 @@ fun CustomerSupportScreen(
                     )
                 },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF00F0FF),
-                    unfocusedBorderColor = borderColor,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
                     focusedTextColor = textPrimary,
                     unfocusedTextColor = textPrimary,
-                    focusedContainerColor = cardBg,
+                    focusedContainerColor = if (isDark) SurfaceHighlight else LightSurfaceElevated,
                     unfocusedContainerColor = cardBg
                 ),
                 shape = RoundedCornerShape(24.dp),
@@ -451,46 +459,51 @@ fun CustomerSupportScreen(
         // 4. Instant Filtered FAQ Accordion List
         if (filteredFaqs.isEmpty()) {
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(cardBg)
-                        .border(1.dp, borderColor, RoundedCornerShape(16.dp))
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                RealLiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    isDark = isDark,
+                    shape = RoundedCornerShape(18.dp)
                 ) {
-                    Text(
-                        text = if (isArabic) "لم يتم العثور على نتائج مطابقة" else "No matching help articles found",
-                        color = textPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isArabic) "اسأل رابيت AI مباشرة وسيساعدك فوراً" else "Ask Rabbit AI directly with your question",
-                        color = textSecondary,
-                        fontSize = 11.5.sp
-                    )
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .springTouchBounce()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF0284C7))
-                            .clickable {
-                                viewModel.setTab(RabbitNavTab.ADVISOR)
-                                viewModel.submitQueryDirectly(searchQuery.trim())
-                            }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = if (isArabic) "اسأل رابيت عن هذا ↑" else "Ask Rabbit AI Now ↑",
-                            color = Color.White,
-                            fontSize = 12.sp,
+                            text = if (isArabic) "لم يتم العثور على نتائج مطابقة" else "No matching help articles found",
+                            color = textPrimary,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Text(
+                            text = if (isArabic) "اسأل رابيت AI مباشرة وسيساعدك فوراً" else "Ask Rabbit AI directly with your question",
+                            color = textSecondary,
+                            fontSize = 11.5.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .springTouchBounce()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF0284C7))
+                                .clickable {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    viewModel.setTab(RabbitNavTab.ADVISOR)
+                                    viewModel.submitQueryDirectly(searchQuery.trim())
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isArabic) "اسأل رابيت عن هذا ↑" else "Ask Rabbit AI Now ↑",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -498,17 +511,10 @@ fun CustomerSupportScreen(
             itemsIndexed(filteredFaqs, key = { _, item -> item.id }) { idx, faq ->
                 val isExpanded = expandedFaqId == faq.id
                 FluidStaggeredEntrance(delayMillis = (idx * 35).coerceAtMost(180)) {
-                    Column(
+                    RealLiquidGlassSurface(
                         modifier = Modifier
                             .fillMaxWidth()
                             .springTouchBounce(pressedScale = 0.98f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isDark) Color(0xFF0E1626) else LightSurface)
-                            .border(
-                                width = if (isExpanded) 1.3.dp else 1.dp,
-                                color = if (isExpanded) Color(0xFF38BDF8) else borderColor,
-                                shape = RoundedCornerShape(16.dp)
-                            )
                             .animateContentSize(
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioLowBouncy,
@@ -516,75 +522,87 @@ fun CustomerSupportScreen(
                                 )
                             )
                             .clickable {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.lightTick()
                                 expandedFaqId = if (isExpanded) null else faq.id
                             }
-                            .padding(14.dp)
-                            .testTag("support_faq_card_${faq.id}")
+                            .testTag("support_faq_card_${faq.id}"),
+                        isDark = isDark,
+                        shape = RoundedCornerShape(18.dp),
+                        isHighlighted = isExpanded
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0x2238BDF8))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0x2238BDF8))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) faq.categoryAr else faq.categoryEn,
+                                            color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(5.dp))
                                     Text(
-                                        text = if (isArabic) faq.categoryAr else faq.categoryEn,
-                                        color = Color(0xFF38BDF8),
-                                        fontSize = 9.5.sp,
+                                        text = if (isArabic) faq.questionAr else faq.questionEn,
+                                        color = textPrimary,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Text(
-                                    text = if (isArabic) faq.questionAr else faq.questionEn,
-                                    color = textPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                                    tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (isExpanded) "Collapse" else "Expand",
-                                tint = Color(0xFF38BDF8)
-                            )
-                        }
 
-                        if (isExpanded) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = if (isArabic) faq.answerAr else faq.answerEn,
-                                color = textSecondary,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = 40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x2038BDF8))
-                                    .clickable {
-                                        haptics.click()
-                                        viewModel.setTab(RabbitNavTab.ADVISOR)
-                                        viewModel.submitQueryDirectly(if (isArabic) faq.quickPromptAr else faq.quickPromptEn)
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            if (isExpanded) {
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Text(
-                                    text = if (isArabic) "اطلب تشخيصاً مباشراً من AI →" else "Troubleshoot in AI Chat →",
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    text = if (isArabic) faq.answerAr else faq.answerEn,
+                                    color = textSecondary,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp
                                 )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0x2038BDF8))
+                                        .clickable {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                            haptics.click()
+                                            viewModel.setTab(RabbitNavTab.ADVISOR)
+                                            viewModel.submitQueryDirectly(if (isArabic) faq.quickPromptAr else faq.quickPromptEn)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "اطلب تشخيصاً مباشراً من AI →" else "Troubleshoot in AI Chat →",
+                                        color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -594,55 +612,60 @@ fun CustomerSupportScreen(
 
         // 5. Instagram Report & Error 2514 Quick Info Card
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBg)
-                    .border(1.dp, borderColor, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(18.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "دعم إنستغرام & كود 2514" else "Direct Report Channel • Code 2514",
-                        color = textPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isArabic) "لأي خطأ 404 في استوديو الصور، تواصل مع حساب Rabbit AI على إنستغرام" else "For Image Studio Error 404 reports, reach @RabbitAI on Instagram with code 2514",
-                        color = textSecondary,
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.5.sp
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
+                Row(
                     modifier = Modifier
-                        .heightIn(min = 42.dp)
-                        .springTouchBounce()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x28EC4899))
-                        .clickable {
-                            haptics.click()
-                            try {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/"))
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            } catch (_: Exception) {}
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = if (isArabic) "فتح ↗" else "Report ↗",
-                        color = Color(0xFFF472B6),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabic) "دعم إنستغرام & كود 2514" else "Direct Report Channel • Code 2514",
+                            color = textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isArabic) "لأي خطأ 404 في استوديو الصور، تواصل مع حساب Rabbit AI على إنستغرام" else "For Image Studio Error 404 reports, reach @RabbitAI on Instagram with code 2514",
+                            color = textSecondary,
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.5.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .springTouchBounce()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x28EC4899))
+                            .clickable {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                haptics.click()
+                                try {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (_: Exception) {}
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isArabic) "فتح ↗" else "Report ↗",
+                            color = if (isDark) Color(0xFFF472B6) else Color(0xFFBE185D),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

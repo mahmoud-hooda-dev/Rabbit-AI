@@ -59,64 +59,74 @@ enum class AiVoiceProfile(
     val preferredGender: String, // "female", "male", "neutral"
     val neuralVoiceName: String
 ) {
-    NOVA(
-        id = "nova",
-        displayName = "Nova",
-        arabicName = "نوفا (Gemini Neural)",
-        descriptionEn = "Warm, expressive Gemini neural voice (Aoede)",
-        descriptionAr = "صوت بشري عصبي دافئ ومعبّر من Gemini (Aoede)",
+    AOEDE(
+        id = "aoede",
+        displayName = "Aoede",
+        arabicName = "أويدي (Gemini Live)",
+        descriptionEn = "Warm, expressive, natural conversational voice",
+        descriptionAr = "صوت بشري دافئ ومعبّر وطبيعي مثل Gemini Live",
         pitch = 1.00f,
-        speechRate = 1.12f,
+        speechRate = 1.08f,
         preferredGender = "female",
         neuralVoiceName = "Aoede"
     ),
-    ECHO(
-        id = "echo",
-        displayName = "Echo",
-        arabicName = "إيكو (Gemini Neural)",
-        descriptionEn = "Warm, conversational male Gemini neural voice (Puck)",
-        descriptionAr = "صوت رجالي بشري عصبي وطبيعي من Gemini (Puck)",
-        pitch = 0.96f,
+    ZEPHYR(
+        id = "zephyr",
+        displayName = "Zephyr",
+        arabicName = "زيفير (Gemini Neural)",
+        descriptionEn = "Bright, clear, upbeat conversational voice",
+        descriptionAr = "صوت مشرق وواضح وحيوي من Gemini",
+        pitch = 1.02f,
         speechRate = 1.10f,
-        preferredGender = "male",
-        neuralVoiceName = "Puck"
-    ),
-    SHIMMER(
-        id = "shimmer",
-        displayName = "Shimmer",
-        arabicName = "شيمر (Gemini Neural)",
-        descriptionEn = "Bright, lively Gemini neural voice (Zephyr)",
-        descriptionAr = "صوت حيوي ومشرق عصبي فائق الوضوح (Zephyr)",
-        pitch = 1.03f,
-        speechRate = 1.15f,
         preferredGender = "female",
         neuralVoiceName = "Zephyr"
     ),
-    ONYX(
-        id = "onyx",
-        displayName = "Onyx",
-        arabicName = "أونيكس (Gemini Neural)",
-        descriptionEn = "Calm, articulate Gemini neural narrator (Kore)",
-        descriptionAr = "صوت متزن وهادئ بنبرة بشرية طبيعية (Kore)",
+    PUCK(
+        id = "puck",
+        displayName = "Puck",
+        arabicName = "باك (Gemini Neural)",
+        descriptionEn = "Friendly, natural mid-range Gemini voice",
+        descriptionAr = "صوت ودود وطبيعي متوازن النبرة من Gemini",
         pitch = 0.98f,
         speechRate = 1.08f,
-        preferredGender = "neutral",
-        neuralVoiceName = "Kore"
+        preferredGender = "male",
+        neuralVoiceName = "Puck"
+    ),
+    CHARON(
+        id = "charon",
+        displayName = "Charon",
+        arabicName = "شارون (Gemini Neural)",
+        descriptionEn = "Deep, calm, authoritative Gemini voice",
+        descriptionAr = "صوت عميق وهادئ وواثق من Gemini",
+        pitch = 0.95f,
+        speechRate = 1.05f,
+        preferredGender = "male",
+        neuralVoiceName = "Charon"
     );
 
     companion object {
-        fun fromId(id: String): AiVoiceProfile =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: NOVA
+        val NOVA: AiVoiceProfile get() = AOEDE
+        val ECHO: AiVoiceProfile get() = PUCK
+        val SHIMMER: AiVoiceProfile get() = ZEPHYR
+        val ONYX: AiVoiceProfile get() = CHARON
+
+        fun fromId(id: String): AiVoiceProfile = when (id.trim().lowercase(Locale.ROOT)) {
+            "aoede", "nova" -> AOEDE
+            "zephyr", "shimmer" -> ZEPHYR
+            "puck", "echo" -> PUCK
+            "charon", "onyx", "kore" -> CHARON
+            else -> AOEDE
+        }
     }
 }
 
 /**
  * Dual-Tier Voice Engine for Rabbit AI:
  * 1. Primary (Online): Real Gemini Neural Audio synthesis (`gemini-3.1-flash-tts-preview`) using expressive
- *    prebuilt neural voices (Aoede, Puck, Zephyr, Kore), streamed sentence-by-sentence with lookahead
+ *    prebuilt neural voices (Aoede, Zephyr, Puck, Charon), streamed sentence-by-sentence with lookahead
  *    pre-fetching and played cleanly via MediaPlayer at pitch = 1.0f with zero robotic distortion.
  * 2. Offline Fallback Only: Local Android TextToSpeech locked strictly to pitch = 1.0f and
- *    speechRate = 1.05f, selecting the highest-quality neural/network device voice available.
+ *    speechRate = 1.05f only when offline or on genuine network failure.
  */
 class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
 
@@ -174,10 +184,10 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
     private val _isSpeakingState = MutableStateFlow(false)
     val isSpeakingState: StateFlow<Boolean> = _isSpeakingState.asStateFlow()
 
-    private val _activeVoiceName = MutableStateFlow("Nova • Aoede (Neural)")
+    private val _activeVoiceName = MutableStateFlow("Aoede (Gemini Neural)")
     val activeVoiceName: StateFlow<String> = _activeVoiceName.asStateFlow()
 
-    var currentProfile: AiVoiceProfile = AiVoiceProfile.NOVA
+    var currentProfile: AiVoiceProfile = AiVoiceProfile.AOEDE
         private set
 
     var onSpeechCompleted: (() -> Unit)? = null
@@ -354,7 +364,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         val restore = pendingRestoreProfile ?: return
         pendingRestoreProfile = null
         currentProfile = restore
-        _activeVoiceName.value = "${restore.displayName} • ${restore.neuralVoiceName} (Neural)"
+        _activeVoiceName.value = "${restore.displayName} (Gemini Neural)"
         if (isOfflineTtsInitialized) {
             setupBestOfflineFallbackVoice(isArabic = currentIsArabic)
         }
@@ -370,7 +380,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
     fun setVoiceProfile(profile: AiVoiceProfile) {
         pendingRestoreProfile = null
         currentProfile = profile
-        _activeVoiceName.value = "${profile.displayName} • ${profile.neuralVoiceName} (Neural)"
+        _activeVoiceName.value = "${profile.displayName} (Gemini Neural)"
         if (isOfflineTtsInitialized) {
             setupBestOfflineFallbackVoice(isArabic = currentIsArabic)
         }
@@ -478,7 +488,6 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         requestSpeechAudioFocus()
 
         activeSpeechJob = ttsScope.launch {
-            var useDirectOfflineMode = !isInternetAvailable()
             var sentenceIndex = 0
             try {
                 for (sentence in channel) {
@@ -488,19 +497,18 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
                     val sentenceArabic = sentence.any { it in '\u0600'..'\u06FF' }
                     currentIsArabic = sentenceArabic
 
-                    if (!useDirectOfflineMode && isInternetAvailable()) {
-                        _activeVoiceName.value = "${profileSnapshot.displayName} • ${profileSnapshot.neuralVoiceName} (Neural)"
+                    if (isInternetAvailable()) {
+                        _activeVoiceName.value = "${profileSnapshot.displayName} (Gemini Neural)"
                         _isSpeakingState.value = true
                         val model = getNeuralTtsModel(profileSnapshot.neuralVoiceName)
-                        val timeout = if (sentenceIndex == 0) 2100L else 4800L
+                        val timeout = if (sentenceIndex == 0) 12_000L else 15_000L
                         val audio = withContext(Dispatchers.IO) {
                             synthesizeSingleSentenceAudio(model, sentence, timeoutMs = timeout)
                         }
                         if (audio != null && audio.first.isNotEmpty()) {
                             playAudioBytesWithMediaPlayer(audio.first, audio.second)
                         } else {
-                            // First neural chunk timed out or stalled -> switch seamlessly to zero-delay HD local voice
-                            useDirectOfflineMode = true
+                            // Genuine online synthesis failure for this sentence -> fallback offline for this chunk
                             speakSingleSentenceOfflineSuspend(sentence, isArabic = sentenceArabic, chunkIndex = sentenceIndex)
                         }
                     } else {
@@ -673,7 +681,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         }
 
         val profileSnapshot = currentProfile
-        _activeVoiceName.value = "${profileSnapshot.displayName} • ${profileSnapshot.neuralVoiceName} (Neural)"
+        _activeVoiceName.value = "${profileSnapshot.displayName} (Gemini Neural)"
         requestSpeechAudioFocus()
         _isSpeakingState.value = true
 
@@ -711,7 +719,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         var playedAnyAudio = false
 
         var currentSynthesis: Deferred<Pair<ByteArray, String>?> = async(Dispatchers.IO) {
-            synthesizeSingleSentenceAudio(model, sentences[0], timeoutMs = 2400L)
+            synthesizeSingleSentenceAudio(model, sentences[0], timeoutMs = 12_000L)
         }
 
         for (index in sentences.indices) {
@@ -721,7 +729,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
             // Start pre-fetching the next sentence immediately before starting playback of current sentence
             val nextSynthesis: Deferred<Pair<ByteArray, String>?>? = if (index + 1 < sentences.size && isActive) {
                 async(Dispatchers.IO) {
-                    synthesizeSingleSentenceAudio(model, sentences[index + 1], timeoutMs = 5500L)
+                    synthesizeSingleSentenceAudio(model, sentences[index + 1], timeoutMs = 15_000L)
                 }
             } else {
                 null
@@ -731,7 +739,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
                 playedAnyAudio = true
                 playAudioBytesWithMediaPlayer(synthesized.first, synthesized.second)
             } else if (!playedAnyAudio && index == 0) {
-                // First sentence timed out or failed online neural synthesis -> immediately hand off cleanly to offline TTS
+                // First sentence failed neural synthesis (e.g., network interruption) -> fall back cleanly offline
                 nextSynthesis?.cancel()
                 speakWithOfflineFallback(fullCleanedText, utteranceId, isAlreadyCleaned = true)
                 return@coroutineScope
@@ -758,7 +766,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
     private suspend fun synthesizeSingleSentenceAudio(
         model: GenerativeModel,
         sentence: String,
-        timeoutMs: Long = 5500L
+        timeoutMs: Long = 14_000L
     ): Pair<ByteArray, String>? {
         return withTimeoutOrNull(timeoutMs) {
             try {
@@ -920,7 +928,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         val originalProfile = pendingRestoreProfile ?: currentProfile
         pendingRestoreProfile = originalProfile
         currentProfile = profile
-        _activeVoiceName.value = "${profile.displayName} • ${profile.neuralVoiceName} (Neural)"
+        _activeVoiceName.value = "${profile.displayName} (Gemini Neural)"
         val isArabicText = sampleText.any { it in '\u0600'..'\u06FF' }
         if (isOfflineTtsInitialized) {
             setupBestOfflineFallbackVoice(isArabic = isArabicText)

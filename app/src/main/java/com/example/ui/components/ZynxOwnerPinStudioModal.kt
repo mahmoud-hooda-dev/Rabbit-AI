@@ -1,29 +1,28 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,7 +39,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -58,15 +56,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
@@ -74,7 +74,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.RabbitViewModel
 import com.example.ui.theme.ColorOs17LiquidWaveBackground
+import com.example.ui.theme.LightBackground
+import com.example.ui.theme.LightSurfaceElevated
+import com.example.ui.theme.LightTextMuted
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LightTextSecondary
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ZynxCyanGlow
 import com.example.ui.theme.ZynxElectricBlue
 import com.example.ui.theme.ZynxVioletGlow
@@ -94,10 +106,18 @@ fun ZynxOwnerPinStudioModal(
     val haptics = rememberLiquidHaptics()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val isDark = LocalIsDarkTheme.current
     val isArabic by viewModel.isArabic.collectAsState()
     val isUnlocked by viewModel.isOwnerPinUnlocked.collectAsState()
     val billingState by viewModel.billingState.collectAsState()
     val remoteFeed by viewModel.remoteFeed.collectAsState()
+
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val textMuted = if (isDark) TextMuted else LightTextMuted
+    val accentCyan = if (isDark) ZynxCyanGlow else ZynxElectricBlue
 
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
@@ -121,7 +141,26 @@ fun ZynxOwnerPinStudioModal(
 
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    BackHandler { onClose() }
+    val attemptPinUnlock: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        haptics.click()
+        if (viewModel.verifyOwnerStudioPin(pinInput)) {
+            pinInput = ""
+            pinError = null
+        } else {
+            pinError = if (isArabic) {
+                "رمز PIN غير صحيح. تم رفض الدخول."
+            } else {
+                "Incorrect PIN. Access denied."
+            }
+        }
+    }
+
+    BackHandler {
+        keyboardController?.hide()
+        onClose()
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -137,15 +176,17 @@ fun ZynxOwnerPinStudioModal(
                     }
                 }
                 .testTag("owner_pin_studio_modal"),
-            color = Color(0xFF040814)
+            color = if (isDark) SurfaceDark else LightBackground
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                ColorOs17LiquidWaveBackground(isDark = true, intensity = 0.85f)
+                ColorOs17LiquidWaveBackground(isDark = isDark, intensity = 0.85f)
 
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
+                        .navigationBarsPadding()
                         .imePadding()
                         .widthIn(max = 640.dp)
                         .align(Alignment.TopCenter)
@@ -162,14 +203,13 @@ fun ZynxOwnerPinStudioModal(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0x28FBBF24))
-                                    .border(1.dp, Color(0xFFFBBF24), CircleShape),
+                                    .background(Color(0x28FBBF24)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Star,
                                     contentDescription = if (isArabic) "استوديو المالك" else "Owner Studio",
-                                    tint = Color(0xFFFBBF24),
+                                    tint = Color(0xFFF59E0B),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -177,7 +217,7 @@ fun ZynxOwnerPinStudioModal(
                             Column {
                                 Text(
                                     text = if (isArabic) "استوديو المالك" else "Owner Studio",
-                                    color = Color.White,
+                                    color = textPrimary,
                                     fontFamily = OrbitronFontFamily,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Black
@@ -188,14 +228,17 @@ fun ZynxOwnerPinStudioModal(
                                     } else {
                                         "ZynxOS 3 • Live News, Ads & System Updates"
                                     },
-                                    color = ZynxCyanGlow,
+                                    color = accentCyan,
                                     fontSize = 11.sp
                                 )
                             }
                         }
 
                         IconButton(
-                            onClick = onClose,
+                            onClick = {
+                                keyboardController?.hide()
+                                onClose()
+                            },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("owner_pin_modal_close_button")
@@ -203,7 +246,7 @@ fun ZynxOwnerPinStudioModal(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = if (isArabic) "إغلاق استوديو المالك" else "Close Owner Studio",
-                                tint = Color.White
+                                tint = textPrimary
                             )
                         }
                     }
@@ -212,104 +255,98 @@ fun ZynxOwnerPinStudioModal(
 
                     if (!isUnlocked) {
                         // PIN Gate View (PIN: 2514)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xEB0B142A))
-                                .border(
-                                    1.3.dp,
-                                    Brush.horizontalGradient(listOf(ZynxCyanGlow, ZynxVioletGlow)),
-                                    RoundedCornerShape(22.dp)
-                                )
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        RealLiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            isDark = isDark,
+                            shape = RoundedCornerShape(24.dp),
+                            isHighlighted = true,
+                            shadowElevation = if (isDark) 8.dp else 12.dp
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = if (isArabic) "رمز التحقق مطلوب" else "PIN Required",
-                                    tint = Color(0xFFFBBF24),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isArabic) "أدخل رمز المالك السري" else "Enter Owner PIN",
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = if (isArabic) {
-                                    "إدارة محرر الأخبار والإعلانات وتحديثات نظام ZynxOS وتصدير ملف JSON لـ GitHub Gist."
-                                } else {
-                                    "Access News & Ads Editor, ZynxOS System Update publishing, and GitHub Gist JSON export."
-                                },
-                                color = Color(0xFF94A3B8),
-                                fontSize = 12.sp
-                            )
-
-                            OutlinedTextField(
-                                value = pinInput,
-                                onValueChange = {
-                                    pinInput = it
-                                    pinError = null
-                                },
-                                label = { Text(if (isArabic) "رمز المالك" else "Owner PIN") },
-                                placeholder = { Text(if (isArabic) "أدخل الرمز المكون من 4 أرقام" else "Enter 4-digit PIN") },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("owner_pin_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = ZynxCyanGlow,
-                                    unfocusedBorderColor = Color(0xFF334155),
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White
-                                )
-                            )
-
-                            if (pinError != null) {
-                                Text(
-                                    text = pinError!!,
-                                    color = Color(0xFFEF4444),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-
-                            Button(
-                                onClick = {
-                                    haptics.click()
-                                    if (viewModel.verifyOwnerStudioPin(pinInput)) {
-                                        pinInput = ""
-                                        pinError = null
-                                    } else {
-                                        pinError = if (isArabic) {
-                                            "رمز PIN غير صحيح. تم رفض الدخول."
-                                        } else {
-                                            "Incorrect PIN. Access denied."
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("owner_pin_unlock_button"),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ZynxCyanGlow,
-                                    contentColor = Color(0xFF040814)
-                                )
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = if (isArabic) "رمز التحقق مطلوب" else "PIN Required",
+                                        tint = Color(0xFFF59E0B),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isArabic) "أدخل رمز المالك السري" else "Enter Owner PIN",
+                                        color = textPrimary,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                                 Text(
-                                    text = if (isArabic) "فتح استوديو المالك" else "Unlock Owner Studio",
-                                    fontWeight = FontWeight.Black
+                                    text = if (isArabic) {
+                                        "إدارة محرر الأخبار والإعلانات وتحديثات نظام ZynxOS وتصدير ملف JSON لـ GitHub Gist."
+                                    } else {
+                                        "Access News & Ads Editor, ZynxOS System Update publishing, and GitHub Gist JSON export."
+                                    },
+                                    color = textSecondary,
+                                    fontSize = 12.sp
                                 )
+
+                                OutlinedTextField(
+                                    value = pinInput,
+                                    onValueChange = {
+                                        pinInput = it
+                                        pinError = null
+                                    },
+                                    label = { Text(if (isArabic) "رمز المالك" else "Owner PIN") },
+                                    placeholder = { Text(if (isArabic) "أدخل الرمز المكون من 4 أرقام" else "Enter 4-digit PIN") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.NumberPassword,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { attemptPinUnlock() }),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("owner_pin_input"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = accentCyan,
+                                        unfocusedBorderColor = if (isDark) Color(0xFF3C4043) else Color(0xFFD0D5DD),
+                                        focusedTextColor = textPrimary,
+                                        unfocusedTextColor = textPrimary
+                                    )
+                                )
+
+                                if (pinError != null) {
+                                    Text(
+                                        text = pinError!!,
+                                        color = Color(0xFFEF4444),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+
+                                Button(
+                                    onClick = attemptPinUnlock,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("owner_pin_unlock_button"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = accentCyan,
+                                        contentColor = if (isDark) Color(0xFF000000) else Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "فتح استوديو المالك" else "Unlock Owner Studio",
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -324,14 +361,13 @@ fun ZynxOwnerPinStudioModal(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0x2810D876))
-                                        .border(1.dp, Color(0xFF10D876), RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0x2410D876))
                                         .padding(12.dp)
                                 ) {
                                     Text(
                                         text = actionFeedback!!,
-                                        color = Color(0xFF10D876),
+                                        color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -343,11 +379,12 @@ fun ZynxOwnerPinStudioModal(
                             // =========================================================
                             OwnerSectionShell(
                                 title = if (isArabic) "1. محرر الأخبار والإعلانات" else "1. News & Ads Editor",
+                                isDark = isDark,
                                 testTag = "owner_section_news_ads"
                             ) {
                                 Text(
                                     text = if (isArabic) "نشر خبر رسمي" else "Official News Post",
-                                    color = Color.White,
+                                    color = textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -372,6 +409,8 @@ fun ZynxOwnerPinStudioModal(
                                 )
                                 Button(
                                     onClick = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.successRipple()
                                         viewModel.publishOwnerNewsPost(newsTitle, newsBody, newsCategory)
                                         actionFeedback = if (isArabic) {
@@ -407,13 +446,13 @@ fun ZynxOwnerPinStudioModal(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(1.dp)
-                                        .background(Color(0x2400F0FF))
+                                        .background(if (isDark) Color(0x22FFFFFF) else Color(0x1A1F1F1F))
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
 
                                 Text(
                                     text = if (isArabic) "إعلان ترويجي أونلاين" else "Online Promo Ad Banner",
-                                    color = Color.White,
+                                    color = textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -449,6 +488,8 @@ fun ZynxOwnerPinStudioModal(
                                 )
                                 Button(
                                     onClick = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.successRipple()
                                         viewModel.publishOwnerOnlineAd(
                                             title = adTitle,
@@ -491,15 +532,15 @@ fun ZynxOwnerPinStudioModal(
                             // =========================================================
                             OwnerSectionShell(
                                 title = if (isArabic) "2. تحديث نظام ZynxOS" else "2. ZynxOS System Update",
+                                isDark = isDark,
                                 testTag = "owner_section_system_update"
                             ) {
                                 // Inline Owner Pro Preview Testing Toggle
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0x1600F0FF))
-                                        .border(1.dp, Color(0x3300F0FF), RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isDark) SurfaceHighlight else LightSurfaceElevated)
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -507,7 +548,7 @@ fun ZynxOwnerPinStudioModal(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (isArabic) "وضع معاينة Pro للمالك" else "Preview Pro Mode",
-                                            color = Color.White,
+                                            color = textPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -517,7 +558,7 @@ fun ZynxOwnerPinStudioModal(
                                             } else {
                                                 "Test Gemini 4 Carbon/Hydrogen/Oxygen, 5 Edge styles & ad-free UI"
                                             },
-                                            color = Color(0xFF94A3B8),
+                                            color = textSecondary,
                                             fontSize = 10.5.sp
                                         )
                                     }
@@ -533,8 +574,8 @@ fun ZynxOwnerPinStudioModal(
                                             }
                                         },
                                         colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color(0xFF040814),
-                                            checkedTrackColor = ZynxCyanGlow
+                                            checkedThumbColor = if (isDark) Color(0xFF000000) else Color.White,
+                                            checkedTrackColor = accentCyan
                                         ),
                                         modifier = Modifier.testTag("owner_preview_pro_switch")
                                     )
@@ -566,14 +607,16 @@ fun ZynxOwnerPinStudioModal(
                                     singleLine = false
                                 )
 
-                                OutlinedButton(
+                                Button(
                                     onClick = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.click()
                                         latestVersionInput = "4.0.0"
                                         changelogInput = if (isArabic) {
-                                            "تحديث ZynxOS 4 Liquid Glass + Gemini 4 Carbon & Oxygen Turbo وأنماط إضاءة حواف Pro."
+                                            "تحديث ZynxOS 4 Liquid Blurry + Gemini 4 Carbon & Oxygen Turbo وتأثيرات موجة الماء التفاعلية."
                                         } else {
-                                            "ZynxOS 4 Next-Gen Liquid Glass + Gemini 4 Carbon & Oxygen Turbo."
+                                            "ZynxOS 4 Next-Gen Liquid Blurry + Gemini 4 Carbon & Oxygen Turbo."
                                         }
                                         viewModel.updateOwnerBannerAndVersion(
                                             bannerImageUrl = bannerImageUrlInput,
@@ -592,20 +635,24 @@ fun ZynxOwnerPinStudioModal(
                                         .heightIn(min = 44.dp)
                                         .testTag("owner_bump_v4_button"),
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, ZynxCyanGlow)
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = accentCyan.copy(alpha = 0.16f),
+                                        contentColor = accentCyan
+                                    )
                                 ) {
-                                    Icon(Icons.Default.SystemUpdate, null, tint = ZynxCyanGlow, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.SystemUpdate, null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (isArabic) "ترقية سريعة إلى 4.0.0" else "Prepare ZynxOS 4.0.0 Update",
-                                        color = ZynxCyanGlow,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
 
-                                OutlinedButton(
+                                Button(
                                     onClick = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.successRipple()
                                         viewModel.simulateGitHubUpdate("v3.1.0")
                                         actionFeedback = if (isArabic) {
@@ -620,13 +667,15 @@ fun ZynxOwnerPinStudioModal(
                                         .heightIn(min = 44.dp)
                                         .testTag("owner_simulate_ota_button"),
                                     shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.dp, Color(0xFF10D876))
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0x2210D876),
+                                        contentColor = if (isDark) Color(0xFF10D876) else Color(0xFF047857)
+                                    )
                                 ) {
-                                    Icon(Icons.Default.Download, null, tint = Color(0xFF10D876), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (isArabic) "تجربة محاكاة التحديث (v3.1.0 OTA)" else "Test OTA Update Flow (Simulate v3.1.0)",
-                                        color = Color(0xFF10D876),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -635,6 +684,8 @@ fun ZynxOwnerPinStudioModal(
                                 // Primary Local Deploy & Publish Button
                                 Button(
                                     onClick = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.successRipple()
                                         if (newsTitle.isNotBlank() && newsBody.isNotBlank()) {
                                             viewModel.publishOwnerNewsPost(newsTitle, newsBody, newsCategory)
@@ -673,7 +724,7 @@ fun ZynxOwnerPinStudioModal(
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = Color(0xFF10D876),
-                                        contentColor = Color(0xFF040814)
+                                        contentColor = Color(0xFF000000)
                                     )
                                 ) {
                                     Icon(Icons.Default.Publish, null, modifier = Modifier.size(17.dp))
@@ -691,7 +742,7 @@ fun ZynxOwnerPinStudioModal(
                                     } else {
                                         "Copies the complete JSON feed so you can paste it into your public GitHub Gist (REMOTE_FEED_URL) to push live news, ads, and ZynxOS 4 updates worldwide."
                                     },
-                                    color = Color(0xFF94A3B8),
+                                    color = textSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 16.sp
                                 )
@@ -699,6 +750,8 @@ fun ZynxOwnerPinStudioModal(
                                 // Copy Full JSON for GitHub Gist Button
                                 Button(
                                     onClick = {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.successRipple()
                                         viewModel.updateOwnerBannerAndVersion(
                                             bannerImageUrl = bannerImageUrlInput,
@@ -720,8 +773,8 @@ fun ZynxOwnerPinStudioModal(
                                         .testTag("owner_copy_json_button"),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = ZynxCyanGlow,
-                                        contentColor = Color(0xFF040814)
+                                        containerColor = accentCyan,
+                                        contentColor = if (isDark) Color(0xFF000000) else Color.White
                                     )
                                 ) {
                                     Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(17.dp))
@@ -746,26 +799,31 @@ fun ZynxOwnerPinStudioModal(
 @Composable
 private fun OwnerSectionShell(
     title: String,
+    isDark: Boolean,
     testTag: String,
     content: @Composable () -> Unit
 ) {
-    Column(
+    RealLiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xEB0B142A))
-            .border(1.dp, Color(0x3800F0FF), RoundedCornerShape(18.dp))
-            .padding(14.dp)
             .testTag(testTag),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        isDark = isDark,
+        shape = RoundedCornerShape(24.dp)
     ) {
-        Text(
-            text = title,
-            color = ZynxCyanGlow,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        content()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                color = if (isDark) ZynxCyanGlow else ZynxElectricBlue,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            content()
+        }
     }
 }
 
@@ -777,18 +835,24 @@ private fun StudioTextField(
     placeholder: String,
     singleLine: Boolean = true
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textMuted = if (isDark) TextMuted else LightTextMuted
+    val accent = if (isDark) ZynxCyanGlow else ZynxElectricBlue
+
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label, fontSize = 12.sp) },
-        placeholder = { Text(placeholder, color = Color(0xFF64748B), fontSize = 12.sp) },
+        placeholder = { Text(placeholder, color = textMuted, fontSize = 12.sp) },
         singleLine = singleLine,
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = ZynxCyanGlow,
-            unfocusedBorderColor = Color(0xFF334155),
-            focusedTextColor = Color.White,
-            unfocusedTextColor = Color.White
+            focusedBorderColor = accent,
+            unfocusedBorderColor = if (isDark) Color(0xFF3C4043) else Color(0xFFD0D5DD),
+            focusedTextColor = textPrimary,
+            unfocusedTextColor = textPrimary
         )
     )
 }

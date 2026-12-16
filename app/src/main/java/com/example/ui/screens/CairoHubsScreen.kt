@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,8 +24,6 @@ import androidx.compose.material.icons.filled.ElectricScooter
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -38,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -49,21 +48,19 @@ import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
 import com.example.ui.components.CairoFleetInteractiveMap
 import com.example.ui.theme.LightBackground
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalCustomFontColor
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.RabbitBorder
 import com.example.ui.theme.RabbitCyan
 import com.example.ui.theme.RabbitLime
 import com.example.ui.theme.RabbitMint
-import com.example.ui.theme.RabbitNavySteel
-import com.example.ui.theme.RabbitObsidian
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.StatusGreen
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -75,10 +72,8 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
 
-    val screenBg = if (isDark) RabbitObsidian else LightBackground
-    val cardBg = if (isDark) RabbitNavySteel else LightSurface
-    val cardElevatedBg = if (isDark) RabbitNavySteel else LightSurfaceElevated
-    val borderColor = if (isDark) RabbitBorder else LightBorder
+    val screenBg = if (isDark) SurfaceDark else LightBackground
+    val cardElevatedBg = if (isDark) SurfaceHighlight else LightSurfaceElevated
     val customFont = LocalCustomFontColor.current
     val textPrimary = if (customFont != Color.Unspecified) customFont else (if (isDark) TextPrimary else LightTextPrimary)
     val textSecondary = if (customFont != Color.Unspecified) customFont.copy(alpha = 0.78f) else (if (isDark) TextSecondary else LightTextSecondary)
@@ -88,16 +83,17 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(screenBg)
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Strategic Infrastructure Header
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -169,10 +165,10 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
 
         // Direct-to-Door Delivery Calculator (Day Rentals)
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (isDark) RabbitLime.copy(alpha = 0.6f) else Color(0xFF16A34A))
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -250,7 +246,7 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
                         colors = SliderDefaults.colors(
                             thumbColor = if (isDark) RabbitLime else Color(0xFF16A34A),
                             activeTrackColor = if (isDark) RabbitLime else Color(0xFF16A34A),
-                            inactiveTrackColor = borderColor
+                            inactiveTrackColor = cardElevatedBg
                         ),
                         modifier = Modifier.testTag("day_rental_slider")
                     )
@@ -280,8 +276,7 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
             MobilityHubCard(
                 hub = hub,
                 isDark = isDark,
-                cardBg = cardBg,
-                borderColor = borderColor,
+                pillBg = cardElevatedBg,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary
             )
@@ -293,20 +288,18 @@ fun CairoHubsScreen(viewModel: RabbitViewModel) {
 fun MobilityHubCard(
     hub: MobilityHub,
     isDark: Boolean,
-    cardBg: Color,
-    borderColor: Color,
+    pillBg: Color,
     textPrimary: Color,
     textSecondary: Color
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+    RealLiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("hub_card_${hub.id}")
+            .testTag("hub_card_${hub.id}"),
+        isDark = isDark,
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -329,9 +322,9 @@ fun MobilityHubCard(
 
                 Box(
                     modifier = Modifier
-                        .background(if (isDark) StatusGreen.copy(alpha = 0.15f) else Color(0x1F16A34A), RoundedCornerShape(6.dp))
-                        .border(1.dp, if (isDark) StatusGreen else Color(0xFF16A34A), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isDark) StatusGreen.copy(alpha = 0.16f) else Color(0x1F16A34A))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = hub.operationalHours,
@@ -357,9 +350,9 @@ fun MobilityHubCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (isDark) RabbitObsidian else LightSurfaceElevated, RoundedCornerShape(8.dp))
-                    .border(1.dp, borderColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(pillBg)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {

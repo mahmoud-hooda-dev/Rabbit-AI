@@ -106,19 +106,22 @@ fun CairoFleetInteractiveMap(
         label = "ParkingZonePulse"
     )
 
-    val cardBg = if (isDark) Color(0xFF0A1326) else LightSurface
-    val borderColor = if (isDark) Color(0x4000F0FF) else LightBorder
-    val textPrimary = if (isDark) Color(0xFFF8FAFC) else LightTextPrimary
-    val textSecondary = if (isDark) Color(0xFF94A3B8) else LightTextSecondary
+    val cardBg = if (isDark) Color(0xFF131314) else LightSurface
+    val textPrimary = if (isDark) Color(0xFFF1F3F4) else LightTextPrimary
+    val textSecondary = if (isDark) Color(0xFF9AA0A6) else LightTextSecondary
 
-    Column(
+    com.example.ui.theme.RealLiquidGlassSurface(
+        isDark = isDark,
+        shape = RoundedCornerShape(24.dp),
+        shadowElevation = if (isDark) 4.dp else 8.dp,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(cardBg)
-            .border(1.2.dp, borderColor, RoundedCornerShape(20.dp))
-            .padding(14.dp)
-            .testTag("cairo_fleet_interactive_map"),
+            .testTag("cairo_fleet_interactive_map")
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Map Header
@@ -132,8 +135,7 @@ fun CairoFleetInteractiveMap(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(RabbitMint.copy(alpha = 0.16f))
-                        .border(1.dp, RabbitMint.copy(alpha = 0.6f), CircleShape),
+                        .background(RabbitMint.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -162,10 +164,9 @@ fun CairoFleetInteractiveMap(
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0x2210D876))
-                    .border(1.dp, Color(0x6610D876), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0x2410D876))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = if (isArabic) "${hubs.sumOf { it.activeEscooters }} سكوتر" else "${hubs.sumOf { it.activeEscooters }} LIVE",
@@ -181,14 +182,13 @@ fun CairoFleetInteractiveMap(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(236.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(
                     Brush.linearGradient(
-                        if (isDark) listOf(Color(0xFF040A18), Color(0xFF0A1932), Color(0xFF071124))
-                        else listOf(Color(0xFFE0F2FE), Color(0xFFF0F9FF), Color(0xFFEFF6FF))
+                        if (isDark) listOf(Color(0xFF0A0C0F), Color(0xFF13161A), Color(0xFF101215))
+                        else listOf(Color(0xFFE4E7EC), Color(0xFFECEEF2), Color(0xFFE1E6EE))
                     )
                 )
-                .border(1.dp, if (isDark) Color(0x3338BDF8) else Color(0x440284C7), RoundedCornerShape(16.dp))
         ) {
             val density = LocalDensity.current
             val mapWidthPx = with(density) { maxWidth.toPx() }
@@ -273,9 +273,8 @@ fun CairoFleetInteractiveMap(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(8.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isDark) Color(0xCC060C1A) else Color(0xDDFFFFFF))
-                    .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDark) Color(0xCC131314) else Color(0xBFFFFFFF))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -313,7 +312,7 @@ fun CairoFleetInteractiveMap(
                     label = "PinScale_${hub.id}"
                 )
                 val pinBg by animateColorAsState(
-                    targetValue = if (isSelected) ZynxCyanGlow else Color(0xEE0B162C),
+                    targetValue = if (isSelected) ZynxCyanGlow else Color(0xEE131314),
                     label = "PinBg_${hub.id}"
                 )
 
@@ -329,11 +328,6 @@ fun CairoFleetInteractiveMap(
                         }
                         .clip(RoundedCornerShape(12.dp))
                         .background(pinBg)
-                        .border(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) Color.White else RabbitMint,
-                            shape = RoundedCornerShape(12.dp)
-                        )
                         .clickable {
                             haptics.click()
                             internalSelectedId = hub.id
@@ -347,13 +341,13 @@ fun CairoFleetInteractiveMap(
                         Icon(
                             imageVector = Icons.Default.ElectricScooter,
                             contentDescription = hub.name,
-                            tint = if (isSelected) Color(0xFF040814) else RabbitMint,
+                            tint = if (isSelected) Color(0xFF131314) else RabbitMint,
                             modifier = Modifier.size(11.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "${hub.activeEscooters}",
-                            color = if (isSelected) Color(0xFF040814) else Color.White,
+                            color = if (isSelected) Color(0xFF131314) else Color.White,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -366,9 +360,8 @@ fun CairoFleetInteractiveMap(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (isDark) Color(0xFF0D1830) else LightSurfaceElevated)
-                .border(1.dp, if (isDark) Color(0x3838BDF8) else LightBorder, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (isDark) Color(0xFF1E1F20) else LightSurfaceElevated)
                 .padding(12.dp)
                 .testTag("map_selected_hub_card"),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -389,7 +382,7 @@ fun CairoFleetInteractiveMap(
                     )
                     Text(
                         text = "${selectedHub.district} • ${selectedHub.parkingZoneLabel}",
-                        color = ZynxCyanGlow,
+                        color = if (isDark) ZynxCyanGlow else Color(0xFF0284C7),
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -398,14 +391,9 @@ fun CairoFleetInteractiveMap(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(if (selectedHub.isDesignatedParkingZone) Color(0x2210D876) else Color(0x22F59E0B))
-                        .border(
-                            1.dp,
-                            if (selectedHub.isDesignatedParkingZone) RabbitMint else Color(0xFFF59E0B),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -470,13 +458,14 @@ fun CairoFleetInteractiveMap(
                 ) {
                     Text(
                         text = quickActionLabel,
-                        color = Color(0xFF040814),
+                        color = Color(0xFF131314),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
         }
+    }
     }
 }
 

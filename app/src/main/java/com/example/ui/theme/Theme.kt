@@ -46,15 +46,15 @@ private val RabbitDarkColorScheme = darkColorScheme(
     onPrimaryContainer = Color(0xFFA7F3D0),
     secondary = ZynxElectricBlue,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFF172554),
-    onSecondaryContainer = Color(0xFFDBEAFE),
+    secondaryContainer = Color(0xFF1E1F20),
+    onSecondaryContainer = Color(0xFFF1F3F4),
     tertiary = ZynxCyanGlow,
     onTertiary = Color(0xFF00363A),
-    background = ZynxDeepNavy,
+    background = SurfaceDark,
     onBackground = TextPrimary,
-    surface = SolidDrawerDark,
+    surface = SurfaceElevated,
     onSurface = TextPrimary,
-    surfaceVariant = SolidDrawerCardDark,
+    surfaceVariant = SurfaceHighlight,
     onSurfaceVariant = TextSecondary,
     outline = SolidTopBarBorderDark,
     error = AlertRed,
@@ -62,15 +62,15 @@ private val RabbitDarkColorScheme = darkColorScheme(
 )
 
 private val RabbitLightColorScheme = lightColorScheme(
-    primary = Color(0xFF0284C7),
+    primary = Color(0xFF0D9458),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0F2FE),
-    onPrimaryContainer = Color(0xFF0369A1),
+    primaryContainer = Color(0xFFD8F3E5),
+    onPrimaryContainer = Color(0xFF064E2E),
     secondary = Color(0xFF10B981),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD1FAE5),
-    onSecondaryContainer = Color(0xFF065F46),
-    tertiary = Color(0xFF2563EB),
+    secondaryContainer = Color(0xFFE4E7EC),
+    onSecondaryContainer = Color(0xFF1F1F1F),
+    tertiary = Color(0xFF1F1F1F),
     onTertiary = Color.White,
     background = LightBackground,
     onBackground = LightTextPrimary,
@@ -143,10 +143,10 @@ fun MyApplicationTheme(
             accentColorHex.equals("#DEFAULT", ignoreCase = true)
 
     val effectiveAccent = if (isAutoAccent) {
-        // Automatic default: Mint on dark, Azure on light
-        if (darkTheme) RabbitMint else Color(0xFF0284C7)
+        // Automatic default: Rabbit Mint on dark, deeper Emerald on light (zero blue tint)
+        if (darkTheme) RabbitMint else Color(0xFF0D9458)
     } else {
-        parseCustomFontColor(accentColorHex, if (darkTheme) RabbitMint else Color(0xFF0284C7))
+        parseCustomFontColor(accentColorHex, if (darkTheme) RabbitMint else Color(0xFF0D9458))
     }
 
     val colorScheme = baseColorScheme.copy(
@@ -160,13 +160,13 @@ fun MyApplicationTheme(
         SideEffect {
             val window = (view.context as? Activity)?.window
             if (window != null) {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                    @Suppress("DEPRECATION")
-                    val barColor = if (darkTheme) RabbitObsidian.toArgb() else LightBackground.toArgb()
-                    @Suppress("DEPRECATION")
-                    window.statusBarColor = barColor
-                    @Suppress("DEPRECATION")
-                    window.navigationBarColor = barColor
+                @Suppress("DEPRECATION")
+                window.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isStatusBarContrastEnforced = false
+                    window.isNavigationBarContrastEnforced = false
                 }
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !darkTheme

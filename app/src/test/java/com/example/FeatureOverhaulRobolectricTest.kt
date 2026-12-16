@@ -335,17 +335,47 @@ class FeatureOverhaulRobolectricTest {
     }
 
     @Test
-    fun `maplibre html configures transparent background, Esri satellite, hybrid labels, and 60deg 3D fill-extrusion`() {
+    fun `maplibre html configures transparent background, touch gestures, Esri satellite, hybrid labels, and 60deg 3D fill-extrusion`() {
         val html = com.example.ui.components.buildMapLibreHtml(30.0444, 31.2357)
         assertTrue(html.contains("maplibre-gl"))
         assertTrue(html.contains("background: transparent"))
+        assertTrue(html.contains("touch-action: none"))
+        assertTrue(html.contains("interactive: true"))
+        assertTrue(html.contains("dragPan: true"))
+        assertTrue(html.contains("touchZoomRotate: true"))
+        assertTrue(html.contains("scrollZoom: true"))
+        assertTrue(html.contains("doubleClickZoom: true"))
+        assertTrue(html.contains("basemaps.cartocdn.com/dark_all"))
         assertTrue(html.contains("basemaps.cartocdn.com/rastertiles/voyager"))
+        assertTrue(html.contains("tile.openstreetmap.org"))
         assertTrue(html.contains("World_Imagery/MapServer/tile"))
-        assertTrue(html.contains("World_Transportation/MapServer/tile"))
-        assertTrue(html.contains("voyager_only_labels"))
+        assertTrue(html.contains("World_Boundaries_and_Places/MapServer/tile"))
+        assertTrue(html.contains("tile.opentopomap.org"))
         assertTrue(html.contains("fill-extrusion"))
-        assertTrue(html.contains("pitch: 60"))
+        assertTrue(html.contains("pitch: 50"))
         assertTrue(html.contains("tiles.openfreemap.org/planet"))
+    }
+
+    @Test
+    fun `ai map action tags parse route, search, and layer commands cleanly without leaking tags`() {
+        val routeAndLayer = com.example.util.RabbitDeviceActionExecutor.executeGeminiActionTags(
+            app,
+            "Here is your scooter route. [[ACTION:MAP_ROUTE:Zamalek|Tahrir Square]][[ACTION:MAP_LAYER:3D]]"
+        )
+        assertEquals("Here is your scooter route.", routeAndLayer.cleanedText)
+        val cmd = routeAndLayer.inAppMapCommand
+        assertTrue(cmd != null)
+        assertEquals("Zamalek", cmd!!.routeFrom)
+        assertEquals("Tahrir Square", cmd.routeTo)
+        assertEquals("TERRAIN_3D", cmd.targetStyleCode)
+
+        val searchOnly = com.example.util.RabbitDeviceActionExecutor.executeGeminiActionTags(
+            app,
+            "Pinning Marassi for you. [[ACTION:MAP_SEARCH:Marassi]][[ACTION:MAP_LAYER:SATELLITE]]"
+        )
+        assertEquals("Pinning Marassi for you.", searchOnly.cleanedText)
+        assertEquals("Marassi", searchOnly.inAppMapCommand?.searchPlace)
+        assertEquals("SATELLITE", searchOnly.inAppMapCommand?.targetStyleCode)
     }
 
     @Test
@@ -357,5 +387,96 @@ class FeatureOverhaulRobolectricTest {
         val metaData = appInfo.metaData
         assertFalse(metaData?.containsKey("com.google.android.geo.API_KEY") == true)
         assertFalse(com.example.data.mobility.GoogleMapsRouteService.hasConfiguredMapsApiKey())
+    }
+
+    @Test
+    fun `adaptive launcher icons declare monochrome layer for OPPO ART plus and Flux icons`() {
+        val monochromeDrawable = app.resources.getDrawable(com.rabbitmobility.rabbitai.R.drawable.ic_launcher_monochrome, null)
+        assertTrue("Monochrome launcher drawable must load cleanly", monochromeDrawable != null)
+
+        val launcher = app.resources.getDrawable(com.rabbitmobility.rabbitai.R.mipmap.ic_launcher, null)
+        assertTrue(launcher is android.graphics.drawable.AdaptiveIconDrawable)
+        assertTrue(
+            "ic_launcher must expose monochrome layer for OPPO ART+ / Flux Icons",
+            (launcher as android.graphics.drawable.AdaptiveIconDrawable).monochrome != null
+        )
+
+        val launcherRound = app.resources.getDrawable(com.rabbitmobility.rabbitai.R.mipmap.ic_launcher_round, null)
+        assertTrue(launcherRound is android.graphics.drawable.AdaptiveIconDrawable)
+        assertTrue(
+            "ic_launcher_round must expose monochrome layer for OPPO ART+ / Flux Icons",
+            (launcherRound as android.graphics.drawable.AdaptiveIconDrawable).monochrome != null
+        )
+    }
+
+    @Test
+    fun `maplibre html includes multi-cdn onerror fallback and never references API_KEY`() {
+        val html = com.example.ui.components.buildMapLibreHtml(30.0444, 31.2357)
+        assertTrue("MapLibre CDN fallback should reference jsdelivr", html.contains("cdn.jsdelivr.net"))
+        assertTrue("Leaflet CDN fallback should reference cdnjs", html.contains("cdnjs.cloudflare.com"))
+        assertFalse("MapLibre HTML must never contain API_KEY", html.contains("API_KEY"))
+    }
+
+    @Test
+    fun `scan ripple wave and voice scanning state update cleanly and reset from background`() {
+        val vm = RabbitViewModel(app)
+        val initialNonce = vm.scanRippleNonce.value
+        assertFalse(vm.isVoiceScanning.value)
+
+        vm.triggerScanRippleWave()
+        assertEquals(initialNonce + 1L, vm.scanRippleNonce.value)
+
+        vm.setVoiceScanning(true)
+        assertTrue(vm.isVoiceScanning.value)
+        assertEquals(initialNonce + 2L, vm.scanRippleNonce.value)
+
+        vm.resetToHomepageFromBackground()
+        assertFalse("Voice scanning must stop when returning from background", vm.isVoiceScanning.value)
+    }
+
+    @Test
+    fun `assistant system prompt enforces Rabbit AI identity executive tone and forbids ZynxOS self-intro`() {
+        val engine = com.example.data.ai.RabbitEnterpriseAiEngine()
+        val prompt = engine.buildSystemPrompt(
+            isArabic = false,
+            userName = "Guest",
+            customPrompt = null,
+            userQuery = "Who are you?"
+        )
+        assertTrue(prompt.contains("Rabbit AI"))
+        assertTrue(prompt.contains("Rabbit Mobility"))
+        assertTrue(prompt.contains("Never say \"Hi, I'm ZynxOS 3\""))
+        assertTrue(prompt.contains("EXECUTIVE TONE"))
+    }
+
+    @Test
+    fun `pure OLED dark and Gemini light theme tokens and ViewModel theme toggle behave cleanly`() {
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), com.example.ui.theme.SurfaceDark)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF131314), com.example.ui.theme.SurfaceElevated)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFECEEF2), com.example.ui.theme.LightBackground)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF1F1F1F), com.example.ui.theme.LightTextPrimary)
+
+        val vm = RabbitViewModel(app)
+        assertEquals(com.example.ui.theme.AppThemeMode.SYSTEM, vm.themeMode.value)
+
+        vm.setThemeMode(com.example.ui.theme.AppThemeMode.LIGHT)
+        assertEquals(com.example.ui.theme.AppThemeMode.LIGHT, vm.themeMode.value)
+
+        vm.setThemeMode(com.example.ui.theme.AppThemeMode.DARK)
+        assertEquals(com.example.ui.theme.AppThemeMode.DARK, vm.themeMode.value)
+
+        vm.setThemeMode(com.example.ui.theme.AppThemeMode.SYSTEM)
+        assertEquals(com.example.ui.theme.AppThemeMode.SYSTEM, vm.themeMode.value)
+    }
+
+    @Test
+    fun `maplibre html adapts tile theme cleanly between dark OLED charcoal and light Gemini mist`() {
+        val darkHtml = com.example.ui.components.buildMapLibreHtml(30.0444, 31.2357, isDark = true)
+        assertTrue(darkHtml.contains("basemaps.cartocdn.com/dark_all"))
+        assertTrue(darkHtml.contains("#131314"))
+
+        val lightHtml = com.example.ui.components.buildMapLibreHtml(30.0444, 31.2357, isDark = false)
+        assertTrue(lightHtml.contains("basemaps.cartocdn.com/rastertiles/voyager"))
+        assertTrue(lightHtml.contains("#ECEEF2"))
     }
 }

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="description" content="Rabbit AI Companion PWA — ZynxOS 3 by Mahmoud. Pure Liquid Blurry UI, 100% Transparent Pop-up Assistant, Responsive Split-Cluster Layout, and Smart Route & Battery Estimator." />
+  <title>Rabbit AI — ZynxOS 3 Companion</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/aistudio/rabbit-ai-icon-512x512_0adfa89d.png" />
+  <link rel="apple-touch-icon" href="./assets/aistudio/rabbit-ai-icon-512x512_0adfa89d.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--mint"></div>
+    <div class="ambient-orb ambient-orb--violet"></div>
+  </div>
+
+  <main class="page-shell">
+    <header class="topbar liquid-blur">
+      <a href="#top" class="brand-lockup">
+        <img
+          src="./assets/aistudio/rabbit-ai-icon-512x512_0adfa89d.png"
+          alt="Rabbit AI monoline spiral icon"
+          class="brand-icon"
+          width="40"
+          height="40"
+        />
+        <div>
+          <div class="brand-title">Rabbit AI</div>
+          <div id="brand-subtitle" class="brand-sub">ZynxOS 3 • By Mahmoud</div>
+        </div>
+      </a>
+
+      <div class="topbar-actions">
+        <button id="lang-toggle" type="button" class="pill-btn">العربية</button>
+        <button id="theme-toggle" type="button" class="pill-btn">Light Mist</button>
+        <button id="install-pwa-btn" type="button" class="pill-btn pill-btn--primary" hidden>
+          <span id="install-pwa-label">Install App</span>
+        </button>
+      </div>
+    </header>
+
+    <section id="top" class="hero">
+      <article class="hero-main liquid-blur-strong">
+        <div>
+          <div class="badge-row" style="margin-bottom: 16px;">
+            <span class="status-pill"><span class="status-dot"></span>Android 6 (API 23) → Android 17</span>
+            <span class="status-pill">Liquid Blurry UI</span>
+            <span class="status-pill">Made for Rabbit Mobility</span>
+          </div>
+          <h1 id="hero-title" class="gradient-text">
+            Meet Rabbit AI — Pure Liquid Blurry Mobility Intelligence
+          </h1>
+          <p id="hero-copy" class="hero-copy" style="margin-top: 14px;">
+            Made for Rabbit Mobility. Built with borderless Liquid Blurry surfaces, 100% transparent Pop-up Assistant chat bubbles, responsive Split-Cluster landscape controls, and global + Egypt GPS Smart Route &amp; Battery Estimation from Android 6 to Android 17.
+          </p>
+        </div>
+
+        <div class="hero-cta-row">
+          <a href="#estimator" class="pill-btn pill-btn--primary" style="text-decoration: none;">Try Route Estimator</a>
+          <a href="#split-cluster" class="pill-btn" style="text-decoration: none;">Split-Cluster Preview</a>
+        </div>
+      </article>
+
+      <aside class="hero-visual liquid-blur">
+        <div class="popup-stage">
+          <div id="popup-stage-caption" class="popup-stage-caption">100% Transparent Pop-up Pill Preview</div>
+          <div class="transparent-chat-preview">
+            <div class="chat-bubble chat-bubble--user">Plan a Rabbit scooter ride along Corniche.</div>
+            <div class="chat-bubble chat-bubble--ai">
+              4.2 km coastal route ready — 13 min ride, ~22% battery, ~44 EGP.
+            </div>
+            <div class="chat-bubble chat-bubble--user">Check chat progress &amp; battery reserve.</div>
+          </div>
+
+          <div class="progress-strip">
+            <div class="progress-strip-top">
+              <span>Pop-up Chat Progress</span>
+              <span id="popup-progress-label">Turn 3 / 10 • 30% Ready</span>
+            </div>
+            <div class="progress-track">
+              <div id="popup-progress-bar" class="progress-fill" style="width: 30%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <button id="simulate-turn-btn" type="button" class="pill-btn">Advance Chat Turn</button>
+      </aside>
+    </section>
+
+    <section class="highlights-grid" aria-label="Key Rabbit AI Capabilities">
+      <article class="highlight-card liquid-blur">
+        <h3>100% Transparent Wake</h3>
+        <p>Zero dim scrim or solid container behind pop-up assistant bubbles—only crisp User &amp; AI chat floats.</p>
+      </article>
+      <article class="highlight-card liquid-blur">
+        <h3>Menu Bar Card Motion</h3>
+        <p>Tabs and screens contract smoothly into and out of the side Menu Bar with zero lag on older phones.</p>
+      </article>
+      <article class="highlight-card liquid-blur">
+        <h3>Global + Egypt Maps</h3>
+        <p>Real-time GPS tracking anywhere worldwide, Alexandria &amp; Cairo fleet hubs, and Leaflet fallback.</p>
+      </article>
+      <article class="highlight-card liquid-blur">
+        <h3>Partial Owner Verified</h3>
+        <p>Enterprise workspace permissions supporting Mahmoud (Owner) and ronzaaboelkhair2012@gmail.com (Pre-Owner).</p>
+      </article>
+    </section>
+
+    <section class="section-grid">
+      <article id="estimator" class="card-panel liquid-blur">
+        <div>
+          <h2 id="estimator-title">Smart Route &amp; Battery Estimator</h2>
+          <p id="estimator-sub" class="subtitle">Real-time scooter range, travel duration, and estimated ride fare.</p>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Trip Distance</span>
+            <span id="distance-value">4.2 km</span>
+          </div>
+          <input id="distance-slider" type="range" min="0.8" max="18" step="0.2" value="4.2" aria-label="Trip distance in kilometers" />
+        </div>
+
+        <div class="mode-pills" role="group" aria-label="Scooter speed mode">
+          <button type="button" class="mode-pill" data-ride-mode="eco">Eco (16 km/h)</button>
+          <button type="button" class="mode-pill is-active" data-ride-mode="standard">Standard (21 km/h)</button>
+          <button type="button" class="mode-pill" data-ride-mode="pro">Pro (25 km/h)</button>
+        </div>
+
+        <div class="estimator-metrics">
+          <div class="metric-box">
+            <span class="metric-label">Estimated Time</span>
+            <span id="eta-output" class="metric-value">12 min</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Battery Needed</span>
+            <span id="battery-output" class="metric-value">22%</span>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Estimated Fare</span>
+            <span id="fare-output" class="metric-value">42 EGP</span>
+          </div>
+        </div>
+      </article>
+
+      <article id="split-cluster" class="card-panel liquid-blur">
+        <div>
+          <h2 id="split-title">Responsive Split-Cluster Layout</h2>
+          <p id="split-sub" class="subtitle">Automatically adapts when tilting phones horizontally or using foldables and tablets.</p>
+        </div>
+
+        <div class="mode-pills" role="group" aria-label="Preview orientation mode">
+          <button type="button" class="mode-pill is-active" data-layout-mode="split">Landscape / Tablet Split</button>
+          <button type="button" class="mode-pill" data-layout-mode="portrait">Portrait Drawer</button>
+        </div>
+
+        <div id="split-preview-shell" class="split-preview-shell is-split">
+          <div class="preview-cluster">
+            <span class="preview-cluster-label">Left Cluster • Chat Flow</span>
+            <div class="transparent-chat-preview">
+              <div class="chat-bubble chat-bubble--user">User Prompt</div>
+              <div class="chat-bubble chat-bubble--ai">Rabbit AI Response</div>
+              <div class="chat-bubble chat-bubble--user">Bottom Ask Bar</div>
+            </div>
+          </div>
+
+          <div class="preview-cluster">
+            <span class="preview-cluster-label">Right Cluster • Menu Bar</span>
+            <div style="font-size: 0.82rem; color: var(--text-secondary);">
+              Navigation Tabs, Chat History &amp; ZynxOS 3 Controls
+            </div>
+            <div class="quick-actions-row">
+              <span class="quick-action-chip">New</span>
+              <span class="quick-action-chip">Wake</span>
+              <span class="quick-action-chip">Route</span>
+              <span class="quick-action-chip">Studio</span>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer-bar liquid-blur">
+      <span>About App • Rabbit AI • ZynxOS 3 by Mahmoud</span>
+      <span>Pre-Owner: ronzaaboelkhair2012@gmail.com • PWA Offline Ready</span>
+    </footer>
+  </main>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

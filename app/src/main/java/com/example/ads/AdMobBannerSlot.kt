@@ -5,7 +5,6 @@ import android.os.Build
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +39,17 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 
+import com.example.ui.theme.LightSurfaceElevated
+import com.example.ui.theme.LightTextMuted
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextMuted
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import androidx.compose.runtime.collectAsState
+
 object RabbitAdMobConfig {
     const val APP_ID = "ca-app-pub-7279547113594480~3271363182"
     const val PROD_BANNER_UNIT_ID = "ca-app-pub-7279547113594480/2241121033"
@@ -48,16 +58,24 @@ object RabbitAdMobConfig {
     @Volatile
     private var initialized = false
 
+    private val _isSdkReady = MutableStateFlow(false)
+    val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
+
     fun resolveBannerAdUnitId(isDebug: Boolean = BuildConfig.DEBUG): String =
         if (isDebug) TEST_BANNER_UNIT_ID else PROD_BANNER_UNIT_ID
 
     fun ensureInitialized(context: Context) {
+        if (Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
         if (initialized) return
         synchronized(this) {
             if (initialized) return
+            initialized = true
             runCatching {
-                MobileAds.initialize(context.applicationContext)
-                initialized = true
+                MobileAds.initialize(context.applicationContext) {
+                    _isSdkReady.value = true
+                }
+            }.onFailure {
+                initialized = false
             }
         }
     }
@@ -71,6 +89,7 @@ object RabbitAdMobConfig {
 fun DrawerAdMobBannerSlot(
     isProUser: Boolean,
     isDark: Boolean,
+    isDrawerOpen: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     if (isProUser) return
@@ -78,17 +97,24 @@ fun DrawerAdMobBannerSlot(
     val context = LocalContext.current
     val isPreviewOrTest = LocalInspectionMode.current ||
         Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    val isSdkReady by RabbitAdMobConfig.isSdkReady.collectAsState()
     val adUnitId = remember { RabbitAdMobConfig.resolveBannerAdUnitId() }
     var isAdLoaded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(context, isPreviewOrTest) {
-        if (!isPreviewOrTest) {
+    var hasDrawerOpenedOnce by remember { mutableStateOf(isDrawerOpen) }
+    LaunchedEffect(isDrawerOpen) {
+        if (isDrawerOpen) hasDrawerOpenedOnce = true
+    }
+
+    LaunchedEffect(context, isPreviewOrTest, hasDrawerOpenedOnce) {
+        if (!isPreviewOrTest && hasDrawerOpenedOnce) {
             RabbitAdMobConfig.ensureInitialized(context)
         }
     }
 
-    val adView = remember(context, adUnitId, isPreviewOrTest) {
-        if (isPreviewOrTest) {
+    val shouldMountAdView = !isPreviewOrTest && hasDrawerOpenedOnce && isSdkReady
+    val adView = remember(context, adUnitId, shouldMountAdView) {
+        if (!shouldMountAdView) {
             null
         } else {
             runCatching {
@@ -114,21 +140,29 @@ fun DrawerAdMobBannerSlot(
         }
     }
 
+    LaunchedEffect(adView, isDrawerOpen) {
+        adView?.let { view ->
+            runCatching {
+                if (isDrawerOpen) view.resume() else view.pause()
+            }
+        }
+    }
+
     DisposableEffect(adView) {
-        adView?.let { runCatching { it.resume() } }
         onDispose {
-            adView?.let {
+            adView?.let { view ->
                 runCatching {
-                    it.adListener = object : AdListener() {}
-                    it.pause()
-                    it.destroy()
+                    view.adListener = object : AdListener() {}
+                    view.pause()
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    view.destroy()
                 }
             }
         }
     }
 
-    val slotBg = if (isDark) Color(0xFF0A1224) else Color(0xFFEFF4FB)
-    val slotBorder = if (isDark) Color(0x3338BDF8) else Color(0x440284C7)
+    val slotBg = if (isDark) SurfaceElevated else LightSurfaceElevated
+    val mutedColor = if (isDark) TextMuted else LightTextMuted
 
     Column(
         modifier = modifier
@@ -142,14 +176,13 @@ fun DrawerAdMobBannerSlot(
                 .width(320.dp)
                 .height(50.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(slotBg)
-                .border(0.8.dp, slotBorder, RoundedCornerShape(10.dp)),
+                .background(slotBg),
             contentAlignment = Alignment.Center
         ) {
             if (!isAdLoaded) {
                 Text(
                     text = "Ad • Google AdMob (320×50)",
-                    color = Color(0xFF64748B),
+                    color = mutedColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -184,6 +217,7 @@ fun DismissibleScreenAdBanner(
     val context = LocalContext.current
     val isPreviewOrTest = LocalInspectionMode.current ||
         Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+    val isSdkReady by RabbitAdMobConfig.isSdkReady.collectAsState()
     val adUnitId = remember { RabbitAdMobConfig.resolveBannerAdUnitId() }
     var isAdLoaded by remember { mutableStateOf(false) }
 
@@ -193,8 +227,9 @@ fun DismissibleScreenAdBanner(
         }
     }
 
-    val adView = remember(context, adUnitId, isPreviewOrTest) {
-        if (isPreviewOrTest) {
+    val shouldMountAdView = !isPreviewOrTest && isSdkReady
+    val adView = remember(context, adUnitId, shouldMountAdView) {
+        if (!shouldMountAdView) {
             null
         } else {
             runCatching {
@@ -223,30 +258,30 @@ fun DismissibleScreenAdBanner(
     DisposableEffect(adView) {
         adView?.let { runCatching { it.resume() } }
         onDispose {
-            adView?.let {
+            adView?.let { view ->
                 runCatching {
-                    it.adListener = object : AdListener() {}
-                    it.pause()
-                    it.destroy()
+                    view.adListener = object : AdListener() {}
+                    view.pause()
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    view.destroy()
                 }
             }
         }
     }
 
-    val glassBg = if (isDark) Color(0xCC091224) else Color(0xEEF1F5F9)
-    val glassBorder = if (isDark) Color(0x3338BDF8) else Color(0x440284C7)
+    val mutedColor = if (isDark) TextMuted else LightTextMuted
 
-    Box(
+    RealLiquidGlassSurface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(glassBg)
-            .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .testTag(testTag)
+            .testTag(testTag),
+        isDark = isDark,
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             androidx.compose.foundation.layout.Row(
@@ -256,7 +291,7 @@ fun DismissibleScreenAdBanner(
             ) {
                 Text(
                     text = "Sponsored • Google AdMob",
-                    color = Color(0xFF64748B),
+                    color = mutedColor,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -267,7 +302,7 @@ fun DismissibleScreenAdBanner(
                 ) {
                     Text(
                         text = "Dismiss ✕",
-                        color = Color(0xFF94A3B8),
+                        color = mutedColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -279,13 +314,13 @@ fun DismissibleScreenAdBanner(
                     .width(320.dp)
                     .height(50.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isDark) Color(0xFF060B17) else Color(0xFFE2E8F0)),
+                    .background(if (isDark) SurfaceHighlight else LightSurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
                 if (!isAdLoaded) {
                     Text(
                         text = "Ad • Rabbit Mobility Partner Slot (320×50)",
-                        color = Color(0xFF64748B),
+                        color = mutedColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium
                     )

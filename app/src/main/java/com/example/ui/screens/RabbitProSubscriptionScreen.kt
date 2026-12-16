@@ -53,19 +53,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.navigationBarsPadding
 import com.example.billing.RABBIT_PRO_PLANS
 import com.example.billing.RabbitProPlan
 import com.example.ui.RabbitViewModel
 import com.example.ui.components.ByMahmoudHeroSpotlight
 import com.example.ui.components.springTouchBounce
 import com.example.ui.theme.ColorOs17LiquidWaveBackground
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
+import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.SpaceGroteskFontFamily
+import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ZynxCyanGlow
 import com.example.ui.theme.ZynxElectricBlue
 import com.example.ui.theme.ZynxVioletGlow
@@ -82,10 +87,9 @@ fun RabbitProSubscriptionScreen(
     val billingNotice by viewModel.billingNoticeBanner.collectAsState()
     val haptics = rememberLiquidHaptics()
 
-    val textPrimary = if (isDark) Color.White else LightTextPrimary
-    val textSecondary = if (isDark) Color(0xFF94A3B8) else LightTextSecondary
-    val cardBg = if (isDark) Color(0xD80B142A) else LightSurface
-    val cardBorder = if (isDark) Color(0x4000F0FF) else LightBorder
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
+    val accentCyan = if (isDark) ZynxCyanGlow else ZynxElectricBlue
 
     Box(modifier = modifier.fillMaxSize()) {
         ColorOs17LiquidWaveBackground(isDark = isDark, intensity = 0.95f)
@@ -94,6 +98,7 @@ fun RabbitProSubscriptionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -104,139 +109,134 @@ fun RabbitProSubscriptionScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Hero Liquid-Glass Pro Banner
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF071024))
-                        .border(
-                            width = 1.4.dp,
-                            brush = Brush.horizontalGradient(
-                                listOf(ZynxCyanGlow, ZynxElectricBlue, ZynxVioletGlow)
-                            ),
-                            shape = RoundedCornerShape(24.dp)
-                        )
+                RealLiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    isDark = true,
+                    shape = RoundedCornerShape(26.dp),
+                    isHighlighted = true,
+                    shadowElevation = 10.dp
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_rabbit_pro_banner),
-                        contentDescription = "Rabbit Mobility AI Pro",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.38f)
-                    )
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color(0xBB040814),
-                                        Color(0xE0070E22)
-                                    )
-                                )
-                            )
-                    )
-
-                    Column(
-                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .background(SurfaceElevated)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Image(
+                            painter = painterResource(id = R.drawable.img_rabbit_pro_banner),
+                            contentDescription = "Rabbit Mobility AI Pro",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.38f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color(0xA6000000),
+                                            Color(0xCC131314)
+                                        )
+                                    )
+                                )
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x2800F0FF))
-                                    .border(1.dp, ZynxCyanGlow.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "ZYNXOS 3 • AI PRO",
-                                    color = ZynxCyanGlow,
-                                    fontFamily = OrbitronFontFamily,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 1.sp
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0x2800F0FF))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "ZYNXOS 3 • AI PRO",
+                                        color = ZynxCyanGlow,
+                                        fontFamily = OrbitronFontFamily,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 1.sp
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (billingState.isProEffective) Color(0x3310D876) else Color(0x33F59E0B)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .testTag("pro_status_pill")
+                                ) {
+                                    Text(
+                                        text = if (billingState.isProEffective) {
+                                            if (billingState.ownerPreviewProMode) "OWNER PREVIEW PRO ✓" else "PRO ACTIVE ✓"
+                                        } else {
+                                            if (isArabic) "الخطة المجانية" else "FREE TIER"
+                                        },
+                                        color = if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFFBBF24),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (billingState.isProEffective) Color(0x3310D876) else Color(0x33F59E0B)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFFBBF24),
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    .testTag("pro_status_pill")
-                            ) {
-                                Text(
-                                    text = if (billingState.isProEffective) {
-                                        if (billingState.ownerPreviewProMode) "OWNER PREVIEW PRO ✓" else "PRO ACTIVE ✓"
-                                    } else {
-                                        if (isArabic) "الخطة المجانية" else "FREE TIER"
-                                    },
-                                    color = if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFFBBF24),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
+                            Text(
+                                text = "Rabbit Mobility AI Pro",
+                                color = Color.White,
+                                fontFamily = OrbitronFontFamily,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.Black
+                            )
+
+                            Text(
+                                text = if (isArabic)
+                                    "ذكاء أقوى مع Gemini 4، تأثيرات الضبابية السائلة وموجة الماء الحية، بدون إعلانات Google Ads، ووصول مبكر لتحديثات ZynxOS."
+                                else
+                                    "Smarter Gemini 4 intelligence, live Liquid Blurry & Water Wave FX, zero Google Ads, and Early Access to ZynxOS updates.",
+                                color = Color(0xFFE2E8F0),
+                                fontFamily = SpaceGroteskFontFamily,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp
+                            )
+
+                            ByMahmoudHeroSpotlight(
+                                revealProgress = 1f,
+                                underlineProgress = 1f,
+                                isDark = true,
+                                fontSize = 12.sp,
+                                compactMode = true,
+                                badgeText = "Made for Rabbit Mobility • By Mahmoud",
+                                onFiveTaps = { viewModel.openOwnerPinStudioModal() }
+                            )
                         }
-
-                        Text(
-                            text = "Rabbit Mobility AI Pro",
-                            color = Color.White,
-                            fontFamily = OrbitronFontFamily,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Black
-                        )
-
-                        Text(
-                            text = if (isArabic)
-                                "ذكاء أقوى مع Gemini 4، 5 أنماط إضاءة حواف حصرية، بدون إعلانات Google Ads، ووصول مبكر لتحديثات ZynxOS."
-                            else
-                                "Smarter Gemini 4 intelligence, 5 exclusive Edge Lighting styles, zero Google Ads, and Early Access to ZynxOS updates.",
-                            color = Color(0xFFCBD5E1),
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
-
-                        ByMahmoudHeroSpotlight(
-                            revealProgress = 1f,
-                            underlineProgress = 1f,
-                            isDark = true,
-                            fontSize = 12.sp,
-                            compactMode = true,
-                            badgeText = "Made for Rabbit Mobility • By Mahmoud",
-                            onFiveTaps = { viewModel.openOwnerPinStudioModal() }
-                        )
                     }
                 }
 
                 // Live Google Play / Preview Billing Notice Banner
                 AnimatedVisibility(visible = !billingNotice.isNullOrBlank()) {
-                    Box(
+                    RealLiquidGlassSurface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0x283B82F6))
-                            .border(1.dp, ZynxCyanGlow.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                            .testTag("pro_billing_notice_banner")
+                            .testTag("pro_billing_notice_banner"),
+                        isDark = isDark,
+                        shape = RoundedCornerShape(16.dp),
+                        isHighlighted = true
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -247,20 +247,20 @@ fun RabbitProSubscriptionScreen(
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
                                     contentDescription = null,
-                                    tint = ZynxCyanGlow,
+                                    tint = accentCyan,
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = billingNotice ?: "",
-                                    color = Color.White,
+                                    color = textPrimary,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
                                 text = "✕",
-                                color = Color(0xFF94A3B8),
+                                color = textSecondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier
                                     .clickable { viewModel.clearBillingNoticeBanner() }
@@ -271,22 +271,24 @@ fun RabbitProSubscriptionScreen(
                 }
 
                 // All 4 Rabbit Mobility AI Pro Perks & Flagship Models
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(cardBg)
-                        .border(1.dp, cardBorder, RoundedCornerShape(20.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                RealLiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    isDark = isDark,
+                    shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text(
-                        text = if (isArabic) "مزايا ونماذج Rabbit Mobility AI Pro (4 مزايا حصرية)" else "All 4 Rabbit Mobility AI Pro Perks Included",
-                        color = textPrimary,
-                        fontFamily = SpaceGroteskFontFamily,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "مزايا ونماذج Rabbit Mobility AI Pro (4 مزايا حصرية)" else "All 4 Rabbit Mobility AI Pro Perks Included",
+                            color = textPrimary,
+                            fontFamily = SpaceGroteskFontFamily,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
 
                     listOf(
                         Triple(
@@ -295,8 +297,8 @@ fun RabbitProSubscriptionScreen(
                             ZynxCyanGlow
                         ),
                         Triple(
-                            if (isArabic) "5 أنماط إضاءة حواف حصرية" else "5 Exclusive Edge Lighting Styles",
-                            if (isArabic) "الشفق القطبي، بلازما نيون، التوهج الذهبي، بنفسجي سائل، ومصفوفة زمردية" else "Aurora Borealis, Neon Plasma, Solar Flare Gold, Liquid Violet & Emerald Matrix",
+                            if (isArabic) "تأثيرات الضبابية السائلة وموجة الماء الحية" else "Live Liquid Blurry & Water Wave FX",
+                            if (isArabic) "ضبابية سائلة حية عالية السلاسة مع موجات مائية تفاعلية عند الإرسال" else "Deep frosted Liquid Blurry depth with app-native water wave ripples on every prompt",
                             ZynxElectricBlue
                         ),
                         Triple(
@@ -313,9 +315,8 @@ fun RabbitProSubscriptionScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDark) Color(0xFF0E1A34) else Color(0xFFF1F5F9))
-                                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDark) SurfaceHighlight else LightSurfaceElevated)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -334,7 +335,7 @@ fun RabbitProSubscriptionScreen(
                                     Icon(
                                         imageVector = if (billingState.isProEffective) Icons.Default.CheckCircle else Icons.Default.Lock,
                                         contentDescription = perkTitle,
-                                        tint = if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFFBBF24),
+                                        tint = if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFF59E0B),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -365,12 +366,13 @@ fun RabbitProSubscriptionScreen(
                             ) {
                                 Text(
                                     text = if (billingState.isProEffective) "ACTIVE ✓" else "PRO 🔒",
-                                    color = if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFFBBF24),
+                                    color = if (billingState.isProEffective) Color(0xFF10D876) else Color(0xFFF59E0B),
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                         }
+                    }
                     }
                 }
 
@@ -420,34 +422,25 @@ private fun ProPlanCard(
     isProUnlocked: Boolean,
     onSelectPlan: () -> Unit
 ) {
-    val cardBg = if (plan.isBestValue) {
-        if (isDark) Color(0xE6101E3D) else Color(0xFFEFF6FF)
-    } else {
-        if (isDark) Color(0xD80B142A) else Color.White
-    }
-    val borderBrush = if (plan.isBestValue) {
-        Brush.horizontalGradient(listOf(ZynxCyanGlow, ZynxElectricBlue, ZynxVioletGlow))
-    } else {
-        Brush.horizontalGradient(listOf(Color(0x3838BDF8), Color(0x288B5CF6)))
-    }
     val badgeLabel = if (isArabic) plan.savingsBadgeAr else plan.savingsBadgeEn
     val priceDisplay = if (isArabic) plan.priceDisplayAr else plan.priceDisplayEn
     val breakdownText = if (isArabic) plan.breakdownAr else plan.breakdownEn
+    val accentCyan = if (isDark) ZynxCyanGlow else ZynxElectricBlue
 
-    Surface(
+    RealLiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .springTouchBounce()
             .testTag("pro_plan_${plan.id}"),
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (plan.isBestValue) 1.6.dp else 1.dp,
-            brush = borderBrush
-        )
+        isDark = isDark,
+        shape = RoundedCornerShape(22.dp),
+        isHighlighted = plan.isBestValue,
+        shadowElevation = if (plan.isBestValue) 10.dp else 6.dp
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -462,7 +455,7 @@ private fun ProPlanCard(
                     ) {
                         Text(
                             text = if (isArabic) plan.titleAr else plan.titleEn,
-                            color = if (isDark) Color.White else LightTextPrimary,
+                            color = if (isDark) TextPrimary else LightTextPrimary,
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -471,14 +464,14 @@ private fun ProPlanCard(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        if (plan.isBestValue) ZynxCyanGlow.copy(alpha = 0.22f)
+                                        if (plan.isBestValue) accentCyan.copy(alpha = 0.20f)
                                         else Color(0x288B5CF6)
                                     )
                                     .padding(horizontal = 7.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = badgeLabel,
-                                    color = if (plan.isBestValue) ZynxCyanGlow else Color(0xFFC084FC),
+                                    color = if (plan.isBestValue) accentCyan else if (isDark) Color(0xFFC084FC) else Color(0xFF7C3AED),
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -490,7 +483,7 @@ private fun ProPlanCard(
 
                     Text(
                         text = priceDisplay,
-                        color = ZynxCyanGlow,
+                        color = accentCyan,
                         fontFamily = OrbitronFontFamily,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
@@ -500,7 +493,7 @@ private fun ProPlanCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = breakdownText,
-                            color = if (isDark) Color(0xFF94A3B8) else LightTextSecondary,
+                            color = if (isDark) TextSecondary else LightTextSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -516,8 +509,8 @@ private fun ProPlanCard(
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (plan.isBestValue) ZynxCyanGlow else ZynxElectricBlue,
-                        contentColor = if (plan.isBestValue) Color(0xFF040814) else Color.White
+                        containerColor = if (plan.isBestValue) accentCyan else ZynxElectricBlue,
+                        contentColor = if (plan.isBestValue && isDark) Color(0xFF000000) else Color.White
                     )
                 ) {
                     Icon(

@@ -202,28 +202,20 @@ class ZynxOs3OverhaulRobolectricTest {
             appInfo.metaData?.getString("com.google.android.gms.ads.APPLICATION_ID")
         )
 
-        // Verify all 5 exclusive Edge Lighting Pro styles exist
-        assertEquals(5, com.example.ui.components.EdgeLightingStyle.EXCLUSIVE_PRO_STYLES.size)
-
         val vm = RabbitViewModel(app)
         assertFalse(vm.billingState.value.isProUser)
-        assertEquals(com.example.ui.components.EdgeLightingStyle.CLASSIC_CYAN, vm.edgeLightingStyle.value)
         assertFalse(vm.earlyAccessBetaEnabled.value)
 
-        // Free user cannot select exclusive Pro Edge Lighting styles or enable Early Access
-        assertFalse(vm.selectEdgeLightingStyle(com.example.ui.components.EdgeLightingStyle.AURORA_WAVE))
-        assertEquals(com.example.ui.components.EdgeLightingStyle.CLASSIC_CYAN, vm.edgeLightingStyle.value)
+        // Free user cannot enable Early Access
         assertFalse(vm.setEarlyAccessBetaEnabled(true))
         assertFalse(vm.earlyAccessBetaEnabled.value)
 
         vm.setTab(com.example.ui.RabbitNavTab.ABOUT_APP)
         assertEquals(com.example.ui.RabbitNavTab.ABOUT_APP, vm.currentTab.value)
 
-        // Unlock Pro via valid Play purchase token -> unlocks all 4 perks
+        // Unlock Pro via valid Play purchase token -> unlocks Pro perks
         assertTrue(vm.onPurchaseSuccess("play_tok_pro_user_hide_ads"))
         assertTrue(vm.billingState.value.isProUser)
-        assertTrue(vm.selectEdgeLightingStyle(com.example.ui.components.EdgeLightingStyle.CYBER_GOLD))
-        assertEquals(com.example.ui.components.EdgeLightingStyle.CYBER_GOLD, vm.edgeLightingStyle.value)
         assertTrue(vm.setEarlyAccessBetaEnabled(true))
         assertTrue(vm.earlyAccessBetaEnabled.value)
 

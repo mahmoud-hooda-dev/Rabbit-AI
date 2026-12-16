@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.TextPrimary
 import kotlin.math.sin
 
 /**
@@ -70,26 +73,23 @@ fun LiveVoiceWaveformVisualizer(
         label = "WaveformPhase"
     )
 
+    val isDark = LocalIsDarkTheme.current
     AnimatedVisibility(
         visible = isListening,
         enter = fadeIn(tween(200)) + expandVertically(),
         exit = fadeOut(tween(180)) + shrinkVertically(),
         modifier = modifier
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0x2838BDF8), Color(0x247A26FD), Color(0x2810D876))
-                    )
-                )
-                .border(1.dp, Color(0x5538BDF8), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 9.dp)
+        RealLiquidGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            isDark = isDark,
+            shape = RoundedCornerShape(18.dp),
+            isHighlighted = true
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -146,7 +146,7 @@ fun LiveVoiceWaveformVisualizer(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "\"$partialText\"",
-                        color = Color(0xFFE2E8F0),
+                        color = if (isDark) TextPrimary else LightTextPrimary,
                         fontSize = 12.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis

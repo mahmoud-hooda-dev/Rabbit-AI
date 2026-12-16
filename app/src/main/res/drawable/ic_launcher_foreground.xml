@@ -1,7 +1,38 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_rabbit_app_icon"
-        android:gravity="center" />
-</layer-list>
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monoline Rabbit silhouette centered strictly inside the 66dp safe zone (21..87) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M 37.03,64.79 C 38.71,59.50 46.69,58.49 51.31,63.11 C 55.93,67.73 53.83,78.65 44.17,81.59 C 34.09,84.37 26.53,76.13 27.12,65.63 C 27.62,55.55 35.35,49.93 45.43,50.77 C 53.41,51.44 59.71,51.77 65.17,51.10 C 58.45,49.67 49.63,46.31 44.42,40.43 C 39.97,35.39 39.72,27.58 41.23,26.15 C 43.08,24.39 50.47,30.61 63.07,40.85 C 73.15,49.09 80.54,54.71 80.88,59.75 C 81.13,63.95 76.51,66.22 70.21,66.22 C 63.49,66.22 58.70,69.83 58.70,74.87 C 58.70,77.98 60.55,79.91 62.90,80.75"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="30.0"
+                android:endY="83.0"
+                android:startX="74.0"
+                android:startY="24.0"
+                android:type="linear">
+                <item
+                    android:color="#FF2CEAA3"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF18D2D8"
+                    android:offset="0.32" />
+                <item
+                    android:color="#FF3B82F6"
+                    android:offset="0.58" />
+                <item
+                    android:color="#FFA855F7"
+                    android:offset="0.92" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

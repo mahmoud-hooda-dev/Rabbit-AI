@@ -40,12 +40,10 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,6 +55,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -66,19 +68,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.credentials.CredentialManager
+import coil.compose.AsyncImage
 import com.example.ui.RabbitViewModel
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.LightBorder
 import com.example.ui.theme.LightSurface
+import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import androidx.compose.runtime.LaunchedEffect
+import com.example.util.GoogleSignInOutcome
 import com.example.util.rememberLiquidHaptics
 
 /**
@@ -159,15 +167,20 @@ fun GoogleAccountDialog(
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
     val haptics = rememberLiquidHaptics()
+    val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
-    val dialogBg = if (isDark) SurfaceDark else LightSurface
-    val cardBg = if (isDark) SurfaceElevated else Color(0xFFF8FAFC)
+    val cardBg = if (isDark) SurfaceElevated else LightSurfaceElevated
     val textPrimary = if (isDark) TextPrimary else LightTextPrimary
     val textSecondary = if (isDark) TextSecondary else LightTextSecondary
     val textMuted = if (isDark) TextMuted else LightTextMuted
     val borderColor = if (isDark) BorderSubtle else LightBorder
 
-    // Initial state: If signed in, show profile; otherwise show empty verification form
+    val isGoogleAuthBusy by viewModel.isGoogleAuthBusy.collectAsState()
+    val googleAuthError by viewModel.googleAuthError.collectAsState()
+
+    // Initial state: If signed in, show profile; otherwise show verification form
     var isVerifyingMode by remember { mutableStateOf(!googleAccount.isSignedIn) }
     var inputEmail by remember(googleAccount.email) { mutableStateOf(googleAccount.email) }
     var inputPassword by remember { mutableStateOf("") }
@@ -177,8 +190,14 @@ fun GoogleAccountDialog(
     var passwordVisible by remember { mutableStateOf(false) }
 
     var isProcessingVerification by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errorMessage by remember(googleAuthError) { mutableStateOf(googleAuthError) }
     var successMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(googleAccount.isSignedIn) {
+        if (googleAccount.isSignedIn) {
+            isVerifyingMode = false
+        }
+    }
 
     var isSignUpMode by remember { mutableStateOf(false) }
 
@@ -198,10 +217,11 @@ fun GoogleAccountDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = dialogBg,
-            border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+        RealLiquidGlassSurface(
+            isDark = isDark,
+            shape = RoundedCornerShape(28.dp),
+            isHighlighted = true,
+            shadowElevation = if (isDark) 8.dp else 14.dp,
             modifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
@@ -264,9 +284,8 @@ fun GoogleAccountDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color(0x1DEF4444))
-                            .border(1.dp, Color(0x33EF4444), RoundedCornerShape(12.dp))
                             .padding(10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -292,9 +311,8 @@ fun GoogleAccountDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color(0x1D10B981))
-                            .border(1.dp, Color(0x3310B981), RoundedCornerShape(12.dp))
                             .padding(10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,6 +337,54 @@ fun GoogleAccountDialog(
                 // If in Verification / Login Mode
                 if (isVerifyingMode || !googleAccount.isSignedIn) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        // Primary Google Account Chooser Button (Credential Manager + Firebase Auth)
+                        Button(
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                haptics.click()
+                                errorMessage = null
+                                viewModel.clearGoogleAuthError()
+                                viewModel.signInWithGoogleChooser(context) { outcome ->
+                                    when (outcome) {
+                                        is GoogleSignInOutcome.Success -> {
+                                            isVerifyingMode = false
+                                            successMessage = if (isArabic) {
+                                                "تم تسجيل الدخول بحساب Google بنجاح!"
+                                            } else {
+                                                "Signed in with Google successfully!"
+                                            }
+                                            haptics.messageDelivered()
+                                        }
+                                        is GoogleSignInOutcome.Cancelled -> Unit
+                                        is GoogleSignInOutcome.Failure -> {
+                                            errorMessage = outcome.message
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !isProcessingVerification && !isGoogleAuthBusy,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isDark) Color(0xFFFFFFFF) else Color(0xFF131314),
+                                contentColor = if (isDark) Color(0xFF131314) else Color.White
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("continue_with_google_chooser_button")
+                        ) {
+                            GoogleGIcon(size = 20)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (isArabic) "المتابعة باستخدام Google" else "Continue with Google",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         // Sign In vs Sign Up Tab Switcher
                         Row(
                             modifier = Modifier
@@ -547,6 +613,8 @@ fun GoogleAccountDialog(
                         // Verify & Sign In / Register Button
                         Button(
                             onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.click()
                                 isProcessingVerification = true
                                 errorMessage = null
@@ -575,7 +643,7 @@ fun GoogleAccountDialog(
                             enabled = !isProcessingVerification,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF38BDF8),
-                                contentColor = Color(0xFF0F172A)
+                                contentColor = Color(0xFF131314)
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -633,25 +701,34 @@ fun GoogleAccountDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .background(cardBg)
-                            .border(1.dp, borderColor, RoundedCornerShape(18.dp))
                             .padding(16.dp)
                     ) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Avatar circle with initial
-                                Box(
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF38BDF8)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = googleAccount.displayName.take(1).uppercase(),
-                                        color = Color(0xFF0F172A),
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Bold
+                                if (googleAccount.photoUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = googleAccount.photoUrl,
+                                        contentDescription = googleAccount.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
                                     )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF10D876)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = googleAccount.displayName.take(1).uppercase(),
+                                            color = Color(0xFF042F1A),
+                                            fontSize = 20.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.width(14.dp))
@@ -664,7 +741,8 @@ fun GoogleAccountDialog(
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        if (googleAccount.isOwner) {
+                                        val isRonza = googleAccount.email.trim().equals("ronzaaboelkhair2012@gmail.com", ignoreCase = true)
+                                        if (googleAccount.isOwner || isRonza) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Box(
                                                 modifier = Modifier
@@ -673,7 +751,7 @@ fun GoogleAccountDialog(
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
-                                                    text = "Owner",
+                                                    text = if (isRonza) "Partial Owner (Pre-Owner)" else "| Owner",
                                                     color = Color(0xFFFBBF24),
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
@@ -696,8 +774,6 @@ fun GoogleAccountDialog(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = borderColor.copy(alpha = 0.5f))
                             Spacer(modifier = Modifier.height(12.dp))
 
                             // Sync Status Row
@@ -776,7 +852,8 @@ fun GoogleAccountDialog(
                         Button(
                             onClick = {
                                 haptics.click()
-                                viewModel.signOutGoogle()
+                                val credMgr = runCatching { CredentialManager.create(context) }.getOrNull()
+                                viewModel.signOutGoogle(credMgr)
                                 inputEmail = ""
                                 inputPassword = ""
                                 inputDisplayName = ""

@@ -31,9 +31,9 @@ enum class ScooterRideMode(
     val batteryDrainPerKm: Float,
     val costPerMinEgp: Float
 ) {
-    ECO("Eco (15 km/h)", "اقتصادي (15 كم/س)", 15f, 2.2f, 2.2f),
-    STANDARD("Standard (20 km/h)", "قياسي (20 كم/س)", 20f, 2.6f, 2.6f),
-    SPORT("Sport (25 km/h)", "رياضي (25 كم/س)", 25f, 3.2f, 3.0f)
+    ECO("Base (3 EGP/m)", "أساسي (3 ج/د)", 15f, 2.2f, 3.0f),
+    STANDARD("Pro (3.35 EGP/m)", "برو (3.35 ج/د)", 20f, 2.6f, 3.35f),
+    SPORT("Ultra (3.95 EGP/m)", "ألترا (3.95 ج/د)", 25f, 3.2f, 3.95f)
 }
 
 data class RouteEstimateResult(

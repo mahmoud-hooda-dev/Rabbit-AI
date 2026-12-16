@@ -14,7 +14,7 @@ android {
 
   defaultConfig {
     applicationId = "com.rabbitmobility.rabbitai"
-    minSdk = 26
+    minSdk = 23
     targetSdk = 36
     versionCode = 30
     versionName = "3.0"
@@ -104,10 +104,10 @@ dependencies {
   implementation(libs.firebase.ai)
   // Firestore & Firebase Auth removed/unused — remote feed uses standard HTTP fetch
   // implementation(libs.firebase.firestore)
-  // implementation(libs.firebase.auth)
-  // implementation(libs.androidx.credentials)
-  // implementation(libs.androidx.credentials.play.services)
-  // implementation(libs.googleid)
+  implementation(libs.firebase.auth)
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
@@ -116,8 +116,6 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.ads)
-  // implementation(libs.maps.compose)
-  // implementation(libs.play.services.maps)
   implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

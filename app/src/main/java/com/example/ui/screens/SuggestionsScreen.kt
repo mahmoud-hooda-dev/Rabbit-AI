@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,15 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ElectricScooter
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.WorkspacePremium
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -54,20 +51,17 @@ import com.example.ui.EnterpriseTemplate
 import com.example.ui.RabbitViewModel
 import com.example.ui.components.springTouchBounce
 import com.example.ui.theme.LightBackground
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalCustomFontColor
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.RabbitBorder
-import com.example.ui.theme.RabbitCyan
 import com.example.ui.theme.RabbitLime
 import com.example.ui.theme.RabbitMint
-import com.example.ui.theme.RabbitNavySteel
-import com.example.ui.theme.RabbitObsidian
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -78,10 +72,8 @@ fun SuggestionsScreen(viewModel: RabbitViewModel) {
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
 
-    val screenBg = if (isDark) RabbitObsidian else LightBackground
-    val cardBg = if (isDark) RabbitNavySteel else LightSurface
-    val cardElevatedBg = if (isDark) RabbitNavySteel else LightSurfaceElevated
-    val borderColor = if (isDark) RabbitBorder else LightBorder
+    val screenBg = if (isDark) SurfaceDark else LightBackground
+    val cardElevatedBg = if (isDark) SurfaceHighlight else LightSurfaceElevated
     val customFont = LocalCustomFontColor.current
     val textPrimary = if (customFont != Color.Unspecified) customFont else (if (isDark) TextPrimary else LightTextPrimary)
     val textSecondary = if (customFont != Color.Unspecified) customFont.copy(alpha = 0.78f) else (if (isDark) TextSecondary else LightTextSecondary)
@@ -99,16 +91,17 @@ fun SuggestionsScreen(viewModel: RabbitViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(screenBg)
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Suggestions Tab Header
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -120,8 +113,7 @@ fun SuggestionsScreen(viewModel: RabbitViewModel) {
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (isDark) RabbitLime.copy(alpha = 0.15f) else Color(0x2216A34A))
-                            .border(1.dp, if (isDark) RabbitLime else Color(0xFF16A34A), CircleShape),
+                            .background(if (isDark) RabbitLime.copy(alpha = 0.16f) else Color(0x2216A34A)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -166,18 +158,14 @@ fun SuggestionsScreen(viewModel: RabbitViewModel) {
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                             )
                         },
+                        shape = RoundedCornerShape(14.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = cardElevatedBg,
                             labelColor = textSecondary,
-                            selectedContainerColor = if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x2210B981),
+                            selectedContainerColor = if (isDark) RabbitMint.copy(alpha = 0.22f) else Color(0x2210B981),
                             selectedLabelColor = if (isDark) RabbitMint else Color(0xFF047857)
                         ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = borderColor,
-                            selectedBorderColor = RabbitMint
-                        ),
+                        border = null,
                         modifier = Modifier
                             .springTouchBounce()
                             .testTag("filter_chip_${category.replace(" ", "_")}")
@@ -191,8 +179,6 @@ fun SuggestionsScreen(viewModel: RabbitViewModel) {
             SuggestionItemCard(
                 template = template,
                 isDark = isDark,
-                cardBg = cardBg,
-                borderColor = borderColor,
                 textPrimary = textPrimary,
                 textSecondary = textSecondary,
                 textMuted = textMuted,
@@ -206,24 +192,21 @@ fun SuggestionsScreen(viewModel: RabbitViewModel) {
 fun SuggestionItemCard(
     template: EnterpriseTemplate,
     isDark: Boolean,
-    cardBg: Color,
-    borderColor: Color,
     textPrimary: Color,
     textSecondary: Color,
     textMuted: Color,
     onSelect: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+    RealLiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .springTouchBounce(pressedScale = 0.97f)
             .clickable { onSelect() }
-            .testTag("suggestion_card_${template.title.replace(" ", "_")}")
+            .testTag("suggestion_card_${template.title.replace(" ", "_")}"),
+        isDark = isDark,
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

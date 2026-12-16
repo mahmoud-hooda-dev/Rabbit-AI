@@ -1,14 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,28 +13,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ElectricScooter
-import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.SignalCellularAlt
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.WaterDamage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -56,8 +47,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.mobility.RabbitScooterCatalog
@@ -68,22 +62,17 @@ import com.example.ui.components.CairoFleetInteractiveMap
 import com.example.ui.components.springTouchBounce
 import com.example.ui.theme.AlertAmber
 import com.example.ui.theme.LightBackground
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceElevated
-import com.example.ui.theme.LightTextMuted
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalCustomFontColor
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.RabbitBorder
 import com.example.ui.theme.RabbitCyan
 import com.example.ui.theme.RabbitLime
 import com.example.ui.theme.RabbitMint
-import com.example.ui.theme.RabbitNavySteel
-import com.example.ui.theme.RabbitObsidian
-import com.example.ui.theme.RabbitSurface
-import com.example.ui.theme.TextMuted
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceHighlight
 import com.example.ui.theme.TextOnMint
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -95,15 +84,14 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
     val rssiStrength by viewModel.rssiStrength.collectAsState()
     val isArabic by viewModel.isArabic.collectAsState()
     val isDark = LocalIsDarkTheme.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
-    val screenBg = if (isDark) RabbitObsidian else LightBackground
-    val cardBg = if (isDark) RabbitNavySteel else LightSurface
-    val cardElevatedBg = if (isDark) RabbitSurface else LightSurfaceElevated
-    val borderColor = if (isDark) RabbitBorder else LightBorder
+    val screenBg = if (isDark) SurfaceDark else LightBackground
+    val cardElevatedBg = if (isDark) SurfaceHighlight else LightSurfaceElevated
     val customFont = LocalCustomFontColor.current
     val textPrimary = if (customFont != Color.Unspecified) customFont else (if (isDark) TextPrimary else LightTextPrimary)
     val textSecondary = if (customFont != Color.Unspecified) customFont.copy(alpha = 0.78f) else (if (isDark) TextSecondary else LightTextSecondary)
-    val textMuted = if (customFont != Color.Unspecified) customFont.copy(alpha = 0.55f) else (if (isDark) TextMuted else LightTextMuted)
 
     var manualSerial by remember { mutableStateOf("RB-8492") }
     var selectedScooterTab by remember { mutableStateOf("standard") }
@@ -123,16 +111,18 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(screenBg)
+            .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Telematics Terminal Header
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (isDark) RabbitMint.copy(alpha = 0.5f) else LightBorder)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -144,8 +134,7 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .background(RabbitCyan.copy(alpha = 0.15f), CircleShape)
-                                    .border(1.dp, RabbitCyan, CircleShape),
+                                    .background(RabbitCyan.copy(alpha = 0.15f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -173,8 +162,7 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
                         Box(
                             modifier = Modifier
-                                .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x2210B981), RoundedCornerShape(6.dp))
-                                .border(1.dp, RabbitMint, RoundedCornerShape(6.dp))
+                                .background(if (isDark) RabbitMint.copy(alpha = 0.18f) else Color(0x2210B981), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
@@ -192,8 +180,8 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (isDark) Color(0xFF071B2B) else LightSurfaceElevated, RoundedCornerShape(10.dp))
-                            .border(1.dp, if (isDark) RabbitCyan.copy(alpha = 0.6f) else LightBorder, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(cardElevatedBg)
                             .padding(12.dp)
                     ) {
                         Column {
@@ -244,7 +232,7 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp)),
                                     color = RabbitMint,
-                                    trackColor = if (isDark) RabbitSurface else Color(0xFFE2E8F0)
+                                    trackColor = if (isDark) SurfaceHighlight else Color(0xFFD0D5DD)
                                 )
                             }
                         }
@@ -276,10 +264,10 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
         // OFFICIAL RABBIT MOBILITY SCOOTERS (EGYPT) SPECIFICATIONS
         // ===================================================================
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp).animateContentSize()) {
                     Row(
@@ -291,8 +279,7 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .background(if (isDark) Color(0x3310D876) else Color(0x1F10D876), CircleShape)
-                                    .border(1.dp, RabbitMint, CircleShape),
+                                    .background(if (isDark) Color(0x2810D876) else Color(0x1F10D876), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -320,10 +307,9 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(if (isDark) Color(0x22F59E0B) else Color(0x1AF59E0B))
-                                .border(1.dp, AlertAmber, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = "25 km/h CAP",
@@ -340,9 +326,8 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(cardElevatedBg)
-                            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -359,15 +344,15 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .springTouchBounce()
-                                    .clip(RoundedCornerShape(9.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(tabBg)
                                     .clickable { selectedScooterTab = tabId }
-                                    .padding(vertical = 7.dp),
+                                    .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
-                                    color = if (isSelected) Color(0xFF0F172A) else textSecondary,
+                                    color = if (isSelected) Color(0xFF000000) else textSecondary,
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -387,10 +372,9 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDark) Color(0x1838BDF8) else Color(0x120284C7))
-                            .border(1.dp, if (isDark) Color(0x3338BDF8) else Color(0x330284C7), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDark) Color(0x1838BDF8) else Color(0x140284C7))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -413,24 +397,24 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
                     // Specification Key-Value Grid
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ScooterSpecRow(if (isArabic) "السرعة القصوى" else "Speed Limit", spec.speedLimit, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "أوضاع القيادة" else "Speed Modes", spec.speedModes, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "قوة المحرك" else "Motor Output", spec.motorOutput, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "سعة البطارية" else "Battery Rating", spec.batteryRating, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "المدى بالشحنة" else "Estimated Range", spec.estimatedRange, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "زمن الشحن" else "Charge Time", spec.chargeTime, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "حجم ونوع الإطارات" else "Tire Size", spec.tireSize, textPrimary, textSecondary, borderColor)
+                        ScooterSpecRow(if (isArabic) "السرعة القصوى" else "Speed Limit", spec.speedLimit, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "أوضاع القيادة" else "Speed Modes", spec.speedModes, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "قوة المحرك" else "Motor Output", spec.motorOutput, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "سعة البطارية" else "Battery Rating", spec.batteryRating, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "المدى بالشحنة" else "Estimated Range", spec.estimatedRange, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "زمن الشحن" else "Charge Time", spec.chargeTime, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "حجم ونوع الإطارات" else "Tire Size", spec.tireSize, textPrimary, textSecondary, cardElevatedBg)
                         if (spec.suspension != null) {
-                            ScooterSpecRow(if (isArabic) "المساعدين" else "Suspension", spec.suspension, textPrimary, textSecondary, borderColor)
+                            ScooterSpecRow(if (isArabic) "المساعدين" else "Suspension", spec.suspension, textPrimary, textSecondary, cardElevatedBg)
                         }
-                        ScooterSpecRow(if (isArabic) "نظام الفرامل" else "Braking System", spec.brakingSystem, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "مادة الشاسيه" else "Frame Material", spec.frameMaterial, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "الوزن الصافي" else "Net Weight", spec.netWeight, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "أقصى حمولة" else "Max Payload", spec.maxPayload, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "شاشة القياس" else "Dashboard Display", spec.dashboardDisplay, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "الإضاءة والأمان" else "Lighting & Safety", spec.lightingSafety, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "مقاومة الماء" else "Water Resistance", spec.waterResistance, textPrimary, textSecondary, borderColor)
-                        ScooterSpecRow(if (isArabic) "التكامل والاتصال" else "Ecosystem", spec.ecosystem, textPrimary, textSecondary, borderColor)
+                        ScooterSpecRow(if (isArabic) "نظام الفرامل" else "Braking System", spec.brakingSystem, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "مادة الشاسيه" else "Frame Material", spec.frameMaterial, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "الوزن الصافي" else "Net Weight", spec.netWeight, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "أقصى حمولة" else "Max Payload", spec.maxPayload, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "شاشة القياس" else "Dashboard Display", spec.dashboardDisplay, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "الإضاءة والأمان" else "Lighting & Safety", spec.lightingSafety, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "مقاومة الماء" else "Water Resistance", spec.waterResistance, textPrimary, textSecondary, cardElevatedBg)
+                        ScooterSpecRow(if (isArabic) "التكامل والاتصال" else "Ecosystem", spec.ecosystem, textPrimary, textSecondary, cardElevatedBg)
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -474,10 +458,10 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
         // Manual Serial Input & Diagnostics Controls
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -504,12 +488,18 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                         label = { Text("Vehicle Numeric Serial ID") },
                         placeholder = { Text("e.g. RB-8492") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }),
                         leadingIcon = {
                             Icon(imageVector = Icons.Default.Pin, contentDescription = "Serial", tint = RabbitMint)
                         },
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = RabbitMint,
-                            unfocusedBorderColor = borderColor,
+                            unfocusedBorderColor = if (isDark) Color(0xFF3C4043) else Color(0xFFD0D5DD),
                             focusedTextColor = textPrimary,
                             unfocusedTextColor = textPrimary,
                             focusedLabelColor = RabbitMint,
@@ -525,17 +515,20 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         // Refresh BLE Handshake Button
                         Button(
-                            onClick = { viewModel.triggerBleHandshake(manualSerial) },
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                viewModel.triggerBleHandshake(manualSerial)
+                            },
                             enabled = !isTelematicsActive && manualSerial.isNotBlank(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isDark) RabbitCyan.copy(alpha = 0.2f) else Color(0x1F0284C7),
+                                containerColor = if (isDark) RabbitCyan.copy(alpha = 0.18f) else Color(0x1F0284C7),
                                 contentColor = if (isDark) RabbitCyan else Color(0xFF0284C7)
                             ),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isDark) RabbitCyan else Color(0xFF0284C7)),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .springTouchBounce(enabled = !isTelematicsActive && manualSerial.isNotBlank())
                                 .testTag("refresh_ble_button")
                         ) {
@@ -548,16 +541,20 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
                         // Trigger OTA Server Ping Unlock
                         Button(
-                            onClick = { viewModel.triggerOtaServerUnlockPing(manualSerial) },
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                                viewModel.triggerOtaServerUnlockPing(manualSerial)
+                            },
                             enabled = !isTelematicsActive && manualSerial.isNotBlank(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = RabbitMint,
                                 contentColor = TextOnMint
                             ),
                             modifier = Modifier
                                 .weight(1.3f)
-                                .height(46.dp)
+                                .height(48.dp)
                                 .springTouchBounce(enabled = !isTelematicsActive && manualSerial.isNotBlank())
                                 .testTag("trigger_ota_ping_button")
                         ) {
@@ -572,10 +569,10 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
 
         // Standard 7-Step Operational Lifecycle Timeline
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                border = androidx.compose.foundation.BorderStroke(1.dp, borderColor)
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(22.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -597,8 +594,7 @@ fun TelematicsTerminalScreen(viewModel: RabbitViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x2210B981), CircleShape)
-                                    .border(1.dp, RabbitMint, CircleShape),
+                                    .background(if (isDark) RabbitMint.copy(alpha = 0.2f) else Color(0x2210B981), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -639,14 +635,13 @@ private fun ScooterSpecRow(
     value: String,
     primaryColor: Color,
     secondaryColor: Color,
-    borderColor: Color
+    pillBg: Color
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.Transparent)
-            .border(1.dp, borderColor.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(pillBg.copy(alpha = 0.55f))
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

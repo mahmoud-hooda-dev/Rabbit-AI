@@ -1,26 +1,23 @@
 package com.example.ui.screens
 
-import android.content.Context
-import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import com.rabbitmobility.rabbitai.R
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -28,87 +25,84 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
-import com.example.ui.components.ByMahmoudHeroSpotlight
+import com.example.ui.components.RabbitBrandLogo
 import com.example.ui.components.springTouchBounce
-import com.example.ui.theme.ColorOs17LiquidWaveBackground
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LightBackground
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.OrbitronFontFamily
+import com.example.ui.theme.RabbitMint
+import com.example.ui.theme.RealLiquidGlassSurface
 import com.example.ui.theme.SpaceGroteskFontFamily
 import com.example.ui.theme.ZynxCyanGlow
-import com.example.ui.theme.ZynxElectricBlue
-import com.example.ui.theme.ZynxVioletGlow
 import com.example.util.OneOsGitHubUpdater
 import com.example.util.rememberLiquidHaptics
 
+private data class AboutPropertySpec(
+    val propertyLabel: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val testTag: String
+)
+
 /**
- * ColorOS 17-Style "About App" Page & Real OneOS-Style GitHub APK Updater.
- *
- * 1. Top Hero Banner Card:
- *    - Liquid-glass wave background image
- *    - "ZynxOS 3" in glowing futuristic liquid-glass font
- *    - "By Mahmoud" underneath (unboxed, clean)
- *    - "Check for Updates" fetching https://api.github.com/repos/${GITHUB_REPO}/releases/latest
- *    - "Download & Install Update" with live progress bar and package installer trigger
- * 2. Info Grid Cards:
- *    - App Name ("Rabbit AI")
- *    - Made For ("Rabbit Mobility")
- *    - OS Engine ("ZynxOS 3.0.0")
- *    - Developer ("Mahmoud")
- *    - Android Compatibility ("Supports Android 11+")
- *    - Pro-locked "Early Access Beta Channel" toggle
+ * Compact OLED Liquid Glass "About App" Screen:
+ * - Pure OLED #000000 canvas in Dark Mode & Mist #ECEEF2 in Light Mode (zero blue tint).
+ * - Top Hero Header with subtle translucent Rabbit emblem watermark, frosted "Rabbit AI App · V3.0" pill,
+ *   and compact "powered by ZynxOS 3 | By Mahmoud" headline (5-tap Owner PIN unlock preserved).
+ * - Clean 2-column "APP PROPERTIES" Bento Grid of 8 compact Liquid Glass cards.
+ * - GitHub OTA Update checker & Pro Early Access toggle preserved in matching compact Liquid Glass cards.
  */
 @Composable
 fun AboutAppScreen(
@@ -129,11 +123,83 @@ fun AboutAppScreen(
     val gitHubStatusMsg by viewModel.gitHubUpdateStatusMessage.collectAsState()
 
     val haptics = rememberLiquidHaptics()
+    var ownerTapCount by remember { mutableIntStateOf(0) }
 
-    val textPrimary = if (isDark) Color.White else LightTextPrimary
-    val textSecondary = if (isDark) Color(0xFF94A3B8) else LightTextSecondary
-    val cardBg = if (isDark) Color(0xEB070E22) else LightSurface
-    val cardBorder = if (isDark) Color(0x3D00F0FF) else LightBorder
+    val canvasBg = if (isDark) Color(0xFF000000) else LightBackground
+    val textPrimary = if (isDark) Color(0xFFF1F3F4) else LightTextPrimary
+    val textSecondary = if (isDark) Color(0xFF9AA0A6) else LightTextSecondary
+    val cardBorderColor = if (isDark) Color(0x14FFFFFF) else Color(0x18131314)
+    val cardBgColor = if (isDark) Color(0xBF131314) else Color(0xBFFFFFFF)
+    val mintAccent = if (isDark) RabbitMint else Color(0xFF0D9458)
+
+    val propertySpecs = remember(isArabic, isDark) {
+        listOf(
+            AboutPropertySpec(
+                propertyLabel = "VERSION",
+                title = "V3.0",
+                subtitle = if (isArabic) "إصدار أندرويد الرسمي" else "Official Android Release",
+                icon = Icons.Default.AutoAwesome,
+                accent = Color(0xFF10D876),
+                testTag = "about_card_version"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "SYSTEM CORE",
+                title = "ZynxOS 3",
+                subtitle = if (isArabic) "معمارية الزجاج السائل" else "Liquid Glass Architecture",
+                icon = Icons.Default.Layers,
+                accent = Color(0xFF38BDF8),
+                testTag = "about_card_os_engine"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "AI ENGINE",
+                title = "Gemini Multi-Model",
+                subtitle = if (isArabic) "الصوت العصبي والبحث" else "Neural Voice & Search",
+                icon = Icons.Default.Memory,
+                accent = Color(0xFFA855F7),
+                testTag = "about_card_ai_engine"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "CROSS-DEVICE",
+                title = "PWA & Android Sync",
+                subtitle = if (isArabic) "هواتف · أجهزة لوحية · كمبيوتر" else "Phones · Tablets · PC",
+                icon = Icons.Default.Devices,
+                accent = Color(0xFF06B6D4),
+                testTag = "about_card_cross_device"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "ANDROID APP",
+                title = "Android 6.0 – 17",
+                subtitle = if (isArabic) "الخرائط وحاسبة المسار" else "Native Maps & Smart Route",
+                icon = Icons.Default.PhoneAndroid,
+                accent = Color(0xFF10B981),
+                testTag = "about_card_android_compat"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "VOICE ENGINE",
+                title = "Hey Rabbit",
+                subtitle = if (isArabic) "أمر صوتي بدون استخدام اليدين" else "Hands-Free Wake Word",
+                icon = Icons.Default.Mic,
+                accent = Color(0xFFF59E0B),
+                testTag = "about_card_voice_engine"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "DISPLAY MODE",
+                title = "OLED #000000",
+                subtitle = if (isArabic) "واجهة خالية من الأزرق" else "Zero Blue Tint UI",
+                icon = Icons.Default.Contrast,
+                accent = if (isDark) Color(0xFFE5E7EB) else Color(0xFF374151),
+                testTag = "about_card_display_mode"
+            ),
+            AboutPropertySpec(
+                propertyLabel = "CREATOR",
+                title = "Mahmoud",
+                subtitle = if (isArabic) "النسخة الرسمية لـ Rabbit AI" else "Rabbit AI Official",
+                icon = Icons.Default.VerifiedUser,
+                accent = Color(0xFF2CEAA3),
+                testTag = "about_card_developer"
+            )
+        )
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -141,206 +207,218 @@ fun AboutAppScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .background(canvasBg)
                 .testTag("about_app_screen")
         ) {
-            ColorOs17LiquidWaveBackground(isDark = isDark, intensity = 0.9f)
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 640.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .widthIn(max = 580.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // =========================================================
-                    // 1. TOP HERO BANNER CARD (Liquid-Glass Wave + ZynxOS 3)
+                    // 1. TOP HERO HEADER (Translucent Watermark + Compact Pill)
                     // =========================================================
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(Color(0xFF070B14))
-                            .border(
-                                width = 1.6.dp,
-                                brush = Brush.horizontalGradient(
-                                    listOf(ZynxCyanGlow, ZynxElectricBlue, ZynxVioletGlow)
-                                ),
-                                shape = RoundedCornerShape(26.dp)
-                            )
-                            .testTag("about_hero_banner_card")
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(cardBgColor)
+                            .border(0.75.dp, cardBorderColor, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 16.dp, vertical = 16.dp)
+                            .testTag("about_hero_banner_card"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_zynxos3_liquid_banner),
-                            contentDescription = "ZynxOS 3 Liquid Wave Banner",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.40f)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0x80040814), Color(0xF0070B14))
-                                    )
-                                )
+                        RabbitBrandLogo(
+                            size = 112.dp,
+                            framed = false,
+                            animateGlow = false,
+                            modifier = Modifier.alpha(if (isDark) 0.12f else 0.08f)
                         )
 
                         Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0x20FFFFFF) else Color(0x14131314))
+                                    .border(0.6.dp, cardBorderColor, CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Rabbit AI App · V3.0",
+                                    color = mintAccent,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.3.sp
+                                )
+                            }
+
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(color = textPrimary, fontWeight = FontWeight.Bold)) {
+                                        append("powered by ZynxOS 3 | ")
+                                    }
+                                    withStyle(SpanStyle(color = mintAccent, fontWeight = FontWeight.ExtraBold)) {
+                                        append("By Mahmoud")
+                                    }
+                                },
+                                fontFamily = SpaceGroteskFontFamily,
+                                fontSize = 19.sp,
+                                lineHeight = 24.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.pointerInput(Unit) {
+                                    detectTapGestures {
+                                        ownerTapCount++
+                                        if (ownerTapCount >= 5) {
+                                            ownerTapCount = 0
+                                            viewModel.openOwnerPinStudioModal()
+                                        }
+                                    }
+                                }
+                            )
+
+                            Text(
+                                text = if (isArabic) {
+                                    "مساعد ذكي متكيف بتصميم الزجاج السائل OLED للهواتف والأجهزة اللوحية والقابلة للطي."
+                                } else {
+                                    "Adaptive pure OLED Liquid Glass AI assistant built for phones, tablets, and foldables."
+                                },
+                                color = textSecondary,
+                                fontSize = 11.sp,
+                                lineHeight = 15.5.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    // =========================================================
+                    // 2. "APP PROPERTIES" 2-COLUMN BENTO GRID (8 Compact Cards)
+                    // =========================================================
+                    Text(
+                        text = if (isArabic) "خصائص التطبيق" else "APP PROPERTIES",
+                        color = textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        propertySpecs.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                pair.forEach { spec ->
+                                    AboutPropertyBentoCard(
+                                        spec = spec,
+                                        cardBg = cardBgColor,
+                                        borderColor = cardBorderColor,
+                                        textPrimary = textPrimary,
+                                        textSecondary = textSecondary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // 3. COMPACT OTA GITHUB UPDATE CHECKER CARD
+                    // =========================================================
+                    RealLiquidGlassSurface(
+                        isDark = isDark,
+                        shape = RoundedCornerShape(18.dp),
+                        shadowElevation = if (isDark) 2.dp else 6.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val effectiveRepo = OneOsGitHubUpdater.getEffectiveRepo(context)
+                            val hasNewRelease = gitHubRelease?.isNewer == true
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x2800F0FF))
-                                        .border(1.dp, ZynxCyanGlow.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "CURRENT v${OneOsGitHubUpdater.CURRENT_VERSION}",
-                                        color = ZynxCyanGlow,
-                                        fontFamily = OrbitronFontFamily,
-                                        fontSize = 10.sp,
+                                        text = if (isArabic) "تحديثات النظام (GitHub OTA)" else "Software Updates (OTA)",
+                                        color = textPrimary,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
+                                    Text(
+                                        text = "v${OneOsGitHubUpdater.CURRENT_VERSION} · $effectiveRepo",
+                                        color = textSecondary,
+                                        fontSize = 10.sp,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-
-                                val hasNewRelease = gitHubRelease?.isNewer == true
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (hasNewRelease) Color(0x3310D876) else Color(0x283B82F6))
-                                        .border(
-                                            1.dp,
-                                            if (hasNewRelease) Color(0xFF10D876) else Color(0xFF60A5FA),
-                                            RoundedCornerShape(10.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (hasNewRelease) RabbitMint.copy(alpha = 0.18f)
+                                            else (if (isDark) Color(0x18FFFFFF) else Color(0x12131314))
                                         )
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = if (hasNewRelease) "NEW UPDATE AVAILABLE ✨" else "OFFICIAL CHANNEL ✓",
-                                        color = if (hasNewRelease) Color(0xFF10D876) else Color(0xFF93C5FD),
-                                        fontSize = 10.sp,
+                                        text = if (hasNewRelease) "NEW UPDATE" else "OFFICIAL",
+                                        color = if (hasNewRelease) mintAccent else textSecondary,
+                                        fontSize = 9.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                 }
                             }
 
-                            // Glowing futuristic "ZynxOS 3" font + "By Mahmoud"
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "ZynxOS 3",
-                                    style = TextStyle(
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(
-                                                Color.White,
-                                                ZynxCyanGlow,
-                                                ZynxVioletGlow
-                                            )
-                                        ),
-                                        fontFamily = OrbitronFontFamily,
-                                        fontSize = 28.sp,
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 1.2.sp
-                                    )
-                                )
-
-                                ByMahmoudHeroSpotlight(
-                                    revealProgress = 1f,
-                                    underlineProgress = 1f,
-                                    isDark = true,
-                                    fontSize = 13.sp,
-                                    compactMode = true,
-                                    badgeText = "By Mahmoud",
-                                    onFiveTaps = {
-                                        viewModel.openOwnerPinStudioModal()
-                                    }
-                                )
-                            }
-
-                            Text(
-                                text = if (isArabic) {
-                                    "واجهة الجيل القادم المبنية على فلسفة ColorOS 17 مع محرك التحديثات OneOS عبر GitHub."
-                                } else {
-                                    "Next-generation shell built on ColorOS 17 liquid glass with real OneOS OTA GitHub delivery."
-                                },
-                                color = Color(0xFFCBD5E1),
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp
-                            )
-
-                            // Active GitHub Repository indicator
-                            val effectiveRepo = OneOsGitHubUpdater.getEffectiveRepo(context)
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x200D1424))
-                                    .border(1.dp, Color(0x3500F0FF), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Default.Memory,
-                                    null,
-                                    tint = ZynxCyanGlow,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "REPO: $effectiveRepo",
-                                    color = Color(0xFFE2E8F0),
-                                    fontSize = 11.sp,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            // Status Banner
                             if (!gitHubStatusMsg.isNullOrBlank()) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0x2200F0FF))
-                                        .border(1.dp, ZynxCyanGlow.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isDark) Color(0x1600F0FF) else Color(0x140284C7))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = gitHubStatusMsg!!,
-                                        color = ZynxCyanGlow,
-                                        fontSize = 11.5.sp,
+                                        color = if (isDark) ZynxCyanGlow else Color(0xFF0369A1),
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
 
-                            // Real OTA APK Update Action Area
                             val newerRelease = gitHubRelease?.takeIf { it.isNewer }
                             if (newerRelease != null) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0x3010D876))
-                                        .border(1.dp, Color(0xFF10D876), RoundedCornerShape(16.dp))
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(RabbitMint.copy(alpha = 0.14f))
+                                        .padding(11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -349,23 +427,23 @@ fun AboutAppScreen(
                                     ) {
                                         Text(
                                             text = newerRelease.title,
-                                            color = Color.White,
-                                            fontSize = 14.sp,
+                                            color = textPrimary,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = newerRelease.tagName,
-                                            color = Color(0xFF10D876),
-                                            fontSize = 12.sp,
+                                            color = mintAccent,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.ExtraBold
                                         )
                                     }
 
                                     Text(
                                         text = newerRelease.changelog,
-                                        color = Color(0xFFE2E8F0),
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 15.sp
+                                        color = textSecondary,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 14.sp
                                     )
 
                                     if (gitHubProgress != null) {
@@ -374,15 +452,15 @@ fun AboutAppScreen(
                                                 progress = { gitHubProgress!! },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(6.dp)
+                                                    .height(5.dp)
                                                     .clip(RoundedCornerShape(3.dp)),
-                                                color = Color(0xFF10D876),
-                                                trackColor = Color(0xFF1E293B)
+                                                color = mintAccent,
+                                                trackColor = textSecondary.copy(alpha = 0.25f)
                                             )
                                             Text(
                                                 text = "Downloading: ${String.format("%.1f", gitHubDownloadedMb)} MB / ${String.format("%.1f", gitHubTotalMb)} MB (${(gitHubProgress!! * 100).toInt()}%)",
-                                                color = Color(0xFF94A3B8),
-                                                fontSize = 10.5.sp
+                                                color = textSecondary,
+                                                fontSize = 10.sp
                                             )
                                         }
                                     } else {
@@ -397,18 +475,19 @@ fun AboutAppScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .minimumInteractiveComponentSize()
-                                                .heightIn(min = 46.dp)
+                                                .heightIn(min = 42.dp)
                                                 .testTag("about_download_install_apk_button"),
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = Color(0xFF10D876),
-                                                contentColor = Color(0xFF040814)
+                                                containerColor = RabbitMint,
+                                                contentColor = Color(0xFF042F1A)
                                             )
                                         ) {
-                                            Icon(Icons.Default.Download, null, modifier = Modifier.size(17.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = if (isArabic) "تحميل وتثبيت التحديث (APK)" else "Download & Install Update",
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.Black
                                             )
                                         }
@@ -416,7 +495,6 @@ fun AboutAppScreen(
                                 }
                             }
 
-                            // Primary "Check for Updates" Button
                             Button(
                                 onClick = {
                                     haptics.click()
@@ -426,135 +504,48 @@ fun AboutAppScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .minimumInteractiveComponentSize()
-                                    .heightIn(min = 46.dp)
+                                    .heightIn(min = 42.dp)
                                     .testTag("about_check_for_updates_button"),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = ZynxCyanGlow,
-                                    contentColor = Color(0xFF040814)
+                                    containerColor = if (isDark) Color(0xFF282A2C) else Color(0xFF1F1F1F),
+                                    contentColor = Color.White
                                 )
                             ) {
                                 if (isCheckingGitHub) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        color = Color(0xFF040814),
+                                        modifier = Modifier.size(16.dp),
+                                        color = Color.White,
                                         strokeWidth = 2.dp
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (isArabic) "جارٍ الاتصال بـ GitHub..." else "Connecting to GitHub...",
+                                        text = if (isArabic) "جارٍ الاتصال بـ GitHub..." else "Checking GitHub...",
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                 } else {
-                                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(17.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = if (isArabic) "التحقق من وجود تحديثات" else "Check for Updates",
-                                        fontWeight = FontWeight.Black
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Section Title
-                    Text(
-                        text = if (isArabic) "معلومات التطبيق والنظام" else "APP & SYSTEM SPECIFICATIONS",
-                        color = ZynxCyanGlow,
-                        fontFamily = OrbitronFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-
                     // =========================================================
-                    // 2. INFO GRID CARDS (Exact 6 cards requested)
+                    // 4. PRO-LOCKED "EARLY ACCESS BETA CHANNEL" TOGGLE
                     // =========================================================
-                    // Row 1: App Name & Made For
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AboutAppInfoCard(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Default.AutoAwesome,
-                            accent = ZynxCyanGlow,
-                            label = if (isArabic) "اسم التطبيق" else "App Name",
-                            value = "Rabbit AI",
-                            subtitle = if (isArabic) "المساعد الذكي المتكامل" else "Flagship AI Copilot",
-                            cardBg = cardBg,
-                            cardBorder = cardBorder,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            testTag = "about_card_app_name"
-                        )
-                        AboutAppInfoCard(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Default.Star,
-                            accent = Color(0xFFFBBF24),
-                            label = if (isArabic) "صُنع لـ" else "Made For",
-                            value = "Rabbit Mobility",
-                            subtitle = if (isArabic) "التنقل الذكي بمصر" else "Cairo Smart Mobility",
-                            cardBg = cardBg,
-                            cardBorder = cardBorder,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            testTag = "about_card_made_for"
-                        )
-                    }
-
-                    // Row 2: OS Engine & Developer
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AboutAppInfoCard(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Default.Memory,
-                            accent = ZynxVioletGlow,
-                            label = if (isArabic) "محرك النظام" else "OS Engine",
-                            value = "ZynxOS 3.0.0",
-                            subtitle = "ColorOS 17 Liquid Glass",
-                            cardBg = cardBg,
-                            cardBorder = cardBorder,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            testTag = "about_card_os_engine"
-                        )
-                        AboutAppInfoCard(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Default.Person,
-                            accent = Color(0xFF10D876),
-                            label = if (isArabic) "المطور" else "Developer",
-                            value = "Mahmoud",
-                            subtitle = if (isArabic) "مهندس النظام والمالك" else "Lead Architect & Owner",
-                            cardBg = cardBg,
-                            cardBorder = cardBorder,
-                            textPrimary = textPrimary,
-                            textSecondary = textSecondary,
-                            testTag = "about_card_developer"
-                        )
-                    }
-
-                    // Row 3: Android Compatibility ("Supports Android 11+")
-                    AboutAppInfoCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        icon = Icons.Default.Android,
-                        accent = Color(0xFF10D876),
-                        label = if (isArabic) "توافق أندرويد" else "Android Compatibility",
-                        value = "Supports Android 11+",
-                        subtitle = "Runtime API 30 to 36+ with Desugaring & Backward Fallbacks",
-                        cardBg = cardBg,
-                        cardBorder = cardBorder,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        testTag = "about_card_android_compat"
-                    )
-
-                    // Row 4: Pro-locked "Early Access Beta Channel" Toggle
                     val isPro = billingState.isProEffective
-                    Surface(
+                    RealLiquidGlassSurface(
+                        isDark = isDark,
+                        shape = RoundedCornerShape(18.dp),
+                        isHighlighted = isPro && earlyAccessEnabled,
+                        shadowElevation = if (isDark) 2.dp else 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .springTouchBounce()
@@ -566,22 +557,12 @@ fun AboutAppScreen(
                                     viewModel.setTab(RabbitNavTab.PRO_SUBSCRIPTION)
                                 }
                             }
-                            .testTag("about_early_access_card"),
-                        shape = RoundedCornerShape(22.dp),
-                        color = cardBg,
-                        border = androidx.compose.foundation.BorderStroke(
-                            width = 1.2.dp,
-                            color = when {
-                                isPro && earlyAccessEnabled -> Color(0xFF10D876)
-                                isPro -> ZynxCyanGlow.copy(alpha = 0.55f)
-                                else -> Color(0x55F59E0B)
-                            }
-                        )
+                            .testTag("about_early_access_card")
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -591,28 +572,28 @@ fun AboutAppScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(32.dp)
                                         .clip(CircleShape)
-                                        .background(if (isPro) Color(0x2200F0FF) else Color(0x24F59E0B)),
+                                        .background(if (isPro) RabbitMint.copy(alpha = 0.16f) else Color(0x24F59E0B)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (isPro) Icons.Default.AutoAwesome else Icons.Default.Lock,
                                         contentDescription = "Early Access Beta Channel",
-                                        tint = if (isPro) ZynxCyanGlow else Color(0xFFFBBF24),
-                                        modifier = Modifier.size(19.dp)
+                                        tint = if (isPro) mintAccent else Color(0xFFFBBF24),
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = if (isArabic) "قناة الوصول التجريبي المبكر" else "Early Access Beta Channel",
+                                            text = if (isArabic) "قناة الوصول التجريبي" else "Early Access Beta",
                                             color = textPrimary,
-                                            fontSize = 13.5.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -620,14 +601,14 @@ fun AboutAppScreen(
                                         if (!isPro) {
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color(0x33F59E0B))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(Color(0x30F59E0B))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
                                             ) {
                                                 Text(
-                                                    text = "PRO 🔒",
+                                                    text = "PRO",
                                                     color = Color(0xFFFBBF24),
-                                                    fontSize = 9.sp,
+                                                    fontSize = 8.5.sp,
                                                     fontWeight = FontWeight.ExtraBold
                                                 )
                                             }
@@ -635,14 +616,12 @@ fun AboutAppScreen(
                                     }
                                     Text(
                                         text = if (isPro) {
-                                            if (isArabic) "معاينات ZynxOS 4 التجريبية قبل الإطلاق الرسمي"
-                                            else "Priority access to upcoming ZynxOS 4 updates"
+                                            if (isArabic) "معاينات ZynxOS القادمة" else "Priority ZynxOS preview builds"
                                         } else {
-                                            if (isArabic) "ميزة حصرية لمشتركي Rabbit Mobility AI Pro"
-                                            else "Included with Rabbit Mobility AI Pro"
+                                            if (isArabic) "ميزة حصرية لمشتركي Pro" else "Included with Rabbit AI Pro"
                                         },
                                         color = textSecondary,
-                                        fontSize = 11.sp
+                                        fontSize = 10.sp
                                     )
                                 }
                             }
@@ -658,17 +637,17 @@ fun AboutAppScreen(
                                     }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color(0xFF040814),
-                                    checkedTrackColor = Color(0xFF10D876),
+                                    checkedThumbColor = Color(0xFF131314),
+                                    checkedTrackColor = RabbitMint,
                                     uncheckedThumbColor = if (isPro) Color.White else Color(0xFFFBBF24),
-                                    uncheckedTrackColor = Color(0xFF1E293B)
+                                    uncheckedTrackColor = if (isDark) Color(0xFF282A2C) else Color(0xFFE4E7EC)
                                 ),
                                 modifier = Modifier.testTag("about_early_access_toggle")
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
         }
@@ -676,64 +655,69 @@ fun AboutAppScreen(
 }
 
 @Composable
-private fun AboutAppInfoCard(
-    modifier: Modifier = Modifier,
-    icon: ImageVector,
-    accent: Color,
-    label: String,
-    value: String,
-    subtitle: String,
+private fun AboutPropertyBentoCard(
+    spec: AboutPropertySpec,
     cardBg: Color,
-    cardBorder: Color,
+    borderColor: Color,
     textPrimary: Color,
     textSecondary: Color,
-    testTag: String
+    modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(cardBg)
-            .border(1.dp, accent.copy(alpha = 0.35f).let { if (cardBg == LightSurface) cardBorder else it }, RoundedCornerShape(22.dp))
-            .padding(14.dp)
-            .testTag(testTag),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .border(0.75.dp, borderColor, RoundedCornerShape(16.dp))
+            .padding(12.dp)
+            .testTag(spec.testTag),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = accent,
-                modifier = Modifier.size(17.dp)
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(spec.accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = spec.icon,
+                    contentDescription = spec.propertyLabel,
+                    tint = spec.accent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = spec.propertyLabel,
+                color = textSecondary,
+                fontSize = 8.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                maxLines = 1
             )
         }
-        Text(
-            text = label,
-            color = textSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Text(
-            text = value,
-            color = textPrimary,
-            fontFamily = SpaceGroteskFontFamily,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = subtitle,
-            color = accent,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = spec.title,
+                color = textPrimary,
+                fontFamily = SpaceGroteskFontFamily,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = spec.subtitle,
+                color = textSecondary,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

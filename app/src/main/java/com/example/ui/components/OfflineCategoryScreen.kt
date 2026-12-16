@@ -16,7 +16,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,14 +25,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -42,6 +44,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -87,9 +91,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,7 +107,18 @@ import com.example.ui.ChatSession
 import com.example.ui.RabbitViewModel
 import com.example.ui.screens.SupportFaqCatalog
 import com.example.ui.screens.RichAiMarkdownContent
+import com.example.ui.theme.LightBackground
+import com.example.ui.theme.LightSurface
+import com.example.ui.theme.LightSurfaceElevated
+import com.example.ui.theme.LightTextPrimary
+import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.util.AssistantRoleHelper
 import com.example.util.RabbitDeviceActionExecutor
 import com.example.util.rememberLiquidHaptics
@@ -212,6 +230,8 @@ fun OfflineCategoryWorkspace(
     val context = LocalContext.current
     val haptics = rememberLiquidHaptics()
     val isDark = LocalIsDarkTheme.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val isArabic by viewModel.isArabic.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val pastSessions by viewModel.pastSessions.collectAsState()
@@ -263,21 +283,22 @@ fun OfflineCategoryWorkspace(
         derivedStateOf { SupportFaqCatalog.filter(searchQuery, isArabic) }
     }
 
-    val surfaceColor = if (isDark) Color(0xFF0C1220) else Color(0xFFFFFFFF)
-    val cardBorder = if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)
-    val textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val textSecondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+    val surfaceColor = if (isDark) SurfaceElevated else LightSurfaceElevated
+    val dividerColor = if (isDark) Color(0x18FFFFFF) else Color(0x14000000)
+    val textPrimary = if (isDark) TextPrimary else LightTextPrimary
+    val textSecondary = if (isDark) TextSecondary else LightTextSecondary
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    if (isDark) listOf(Color(0xFF050811), Color(0xFF070C17), Color(0xFF0A1020))
-                    else listOf(Color(0xFFF8FAFC), Color(0xFFF1F5F9), Color(0xFFE2E8F0))
+                    if (isDark) listOf(SurfaceDark, Color(0xFF0A0A0B), SurfaceElevated)
+                    else listOf(LightBackground, Color(0xFFE4E7EC), Color(0xFFDCE0E6))
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding()
             .testTag("offline_category_workspace")
     ) {
         // Header: Back + Rabbit AI | Offline Category + Retry Online
@@ -359,13 +380,12 @@ fun OfflineCategoryWorkspace(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0x28F59E0B))
-                            .border(1.dp, Color(0x88F59E0B), RoundedCornerShape(14.dp))
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                             .testTag("offline_status_pill")
                     ) {
                         Text(
                             text = if (isArabic) "بدون إنترنت" else "Offline",
-                            color = Color(0xFFFBBF24),
+                            color = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -374,11 +394,12 @@ fun OfflineCategoryWorkspace(
 
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0x223B82F6))
-                        .border(1.dp, Color(0x553B82F6), RoundedCornerShape(18.dp))
                         .clickable {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
                             haptics.click()
                             if (isOnline) {
                                 onBackToBarrier()
@@ -394,7 +415,7 @@ fun OfflineCategoryWorkspace(
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = if (isOnline) "Return Online" else "Retry Online",
-                            tint = Color(0xFF38BDF8),
+                            tint = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
@@ -404,7 +425,7 @@ fun OfflineCategoryWorkspace(
                             } else {
                                 if (isArabic) "اتصال" else "Go Online"
                             },
-                            color = Color(0xFF38BDF8),
+                            color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -421,16 +442,19 @@ fun OfflineCategoryWorkspace(
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0x1400F0FF))
-                    .border(1.dp, Color(0x3800F0FF), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            RealLiquidGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                isDark = isDark,
+                shape = RoundedCornerShape(18.dp),
+                isHighlighted = true
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
@@ -459,6 +483,7 @@ fun OfflineCategoryWorkspace(
                         )
                     }
                 }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -484,7 +509,11 @@ fun OfflineCategoryWorkspace(
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
+                        IconButton(onClick = {
+                            searchQuery = ""
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Clear Search",
@@ -494,12 +523,17 @@ fun OfflineCategoryWorkspace(
                         }
                     }
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                }),
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF00F0FF),
-                    unfocusedBorderColor = cardBorder,
-                    focusedContainerColor = surfaceColor,
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = if (isDark) SurfaceHighlight else LightSurfaceElevated,
                     unfocusedContainerColor = surfaceColor,
                     focusedTextColor = textPrimary,
                     unfocusedTextColor = textPrimary
@@ -520,19 +554,17 @@ fun OfflineCategoryWorkspace(
             ) {
                 OfflineCategorySection.entries.forEach { section ->
                     val isSelected = selectedSection == section
+                    val sectionTint = if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7)
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 42.dp)
+                            .heightIn(min = 44.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 if (isSelected) Color(0x2800F0FF) else surfaceColor
                             )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) Color(0xFF00F0FF) else cardBorder,
-                                shape = RoundedCornerShape(14.dp)
-                            )
                             .clickable {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                                 haptics.lightTick()
                                 selectedSection = section
                             }
@@ -544,13 +576,13 @@ fun OfflineCategoryWorkspace(
                             Icon(
                                 imageVector = section.icon,
                                 contentDescription = section.titleEn,
-                                tint = if (isSelected) Color(0xFF00F0FF) else textSecondary,
+                                tint = if (isSelected) sectionTint else textSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isArabic) section.titleAr else section.titleEn,
-                                color = if (isSelected) Color(0xFF00F0FF) else textPrimary,
+                                color = if (isSelected) sectionTint else textPrimary,
                                 fontSize = 12.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             )
@@ -620,19 +652,24 @@ fun OfflineCategoryWorkspace(
                                     SimpleDateFormat("MMM d • HH:mm", Locale.getDefault()).format(Date(session.timestamp))
                                 }
 
-                                Column(
+                                RealLiquidGlassSurface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(surfaceColor)
-                                        .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
                                         .clickable {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
                                             haptics.click()
                                             inspectingSession = session
                                         }
-                                        .padding(14.dp)
-                                        .testTag("offline_chat_card_${session.id}")
+                                        .testTag("offline_chat_card_${session.id}"),
+                                    isDark = isDark,
+                                    shape = RoundedCornerShape(18.dp)
                                 ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp)
+                                    ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -701,10 +738,11 @@ fun OfflineCategoryWorkspace(
                                         )
                                         Text(
                                             text = if (isArabic) "عرض المحادثة ←" else "Read Full Chat →",
-                                            color = Color(0xFF00F0FF),
+                                            color = if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7),
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
+                                    }
                                     }
                                 }
                             }
@@ -719,13 +757,12 @@ fun OfflineCategoryWorkspace(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(OFFLINE_QUICK_COMMANDS, key = { it.id }) { cmd ->
-                            Row(
+                            RealLiquidGlassSurface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(surfaceColor)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
                                     .clickable {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.click()
                                         val res = RabbitDeviceActionExecutor.tryExecuteQuickCommand(context, cmd.command)
                                         Toast.makeText(
@@ -734,95 +771,108 @@ fun OfflineCategoryWorkspace(
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
-                                    .padding(14.dp)
                                     .testTag("offline_action_${cmd.id}"),
-                                verticalAlignment = Alignment.CenterVertically
+                                isDark = isDark,
+                                shape = RoundedCornerShape(18.dp)
                             ) {
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(cmd.accentColor.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(cmd.accentColor.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = cmd.icon,
+                                            contentDescription = cmd.titleEn,
+                                            tint = cmd.accentColor,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isArabic) cmd.titleAr else cmd.titleEn,
+                                            color = textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (isArabic) cmd.subtitleAr else cmd.subtitleEn,
+                                            color = textSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                     Icon(
-                                        imageVector = cmd.icon,
-                                        contentDescription = cmd.titleEn,
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = "Launch",
                                         tint = cmd.accentColor,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isArabic) cmd.titleAr else cmd.titleEn,
-                                        color = textPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (isArabic) cmd.subtitleAr else cmd.subtitleEn,
-                                        color = textSecondary,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = "Launch",
-                                    tint = cmd.accentColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
                         }
 
                         item {
-                            Row(
+                            RealLiquidGlassSurface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(surfaceColor)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
                                     .clickable {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
                                         haptics.click()
                                         AssistantRoleHelper.openDefaultAssistantSettingsPage(context)
-                                    }
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    },
+                                isDark = isDark,
+                                shape = RoundedCornerShape(18.dp)
                             ) {
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0x248B5CF6)),
-                                    contentAlignment = Alignment.Center
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x248B5CF6)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Settings,
+                                            contentDescription = "Assistant Settings",
+                                            tint = Color(0xFFC084FC),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isArabic) "إعدادات المساعد الافتراضي" else "Default Assistant Settings",
+                                            color = textPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (isArabic) "ضبط الزر الجانبي والاستيقاظ الفوري" else "Configure long-press side button wake-up",
+                                            color = textSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                     Icon(
-                                        imageVector = Icons.Default.Settings,
-                                        contentDescription = "Assistant Settings",
+                                        imageVector = Icons.Default.Smartphone,
+                                        contentDescription = "Open Settings",
                                         tint = Color(0xFFC084FC),
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (isArabic) "إعدادات المساعد الافتراضي" else "Default Assistant Settings",
-                                        color = textPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (isArabic) "ضبط الزر الجانبي والاستيقاظ الفوري" else "Configure long-press side button wake-up",
-                                        color = textSecondary,
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Default.Smartphone,
-                                    contentDescription = "Open Settings",
-                                    tint = Color(0xFFC084FC),
-                                    modifier = Modifier.size(18.dp)
-                                )
                             }
                         }
                     }
@@ -837,20 +887,22 @@ fun OfflineCategoryWorkspace(
                         item {
                             Text(
                                 text = if (isArabic) "دليل محطات رابيت (متاح بدون نت)" else "Rabbit Cairo & Giza Hubs (Offline Directory)",
-                                color = Color(0xFF00F0FF),
+                                color = if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         items(filteredHubs, key = { it.id }) { hub ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(surfaceColor)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                                    .padding(14.dp)
+                            RealLiquidGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                isDark = isDark,
+                                shape = RoundedCornerShape(18.dp)
                             ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -884,6 +936,7 @@ fun OfflineCategoryWorkspace(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
+                                }
                             }
                         }
 
@@ -904,28 +957,31 @@ fun OfflineCategoryWorkspace(
                             if (isArabic) "التقط صورة الركن لتأكيد إغلاق القفل وإيقاف العداد" else "Always capture parking photo to seal billing & lock"
                         )
                         items(safetyRules) { rule ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(surfaceColor)
-                                    .border(1.dp, Color(0x3310D876), RoundedCornerShape(14.dp))
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            RealLiquidGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                isDark = isDark,
+                                shape = RoundedCornerShape(16.dp)
                             ) {
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF10D876))
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = rule,
-                                    color = textPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF10D876))
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = rule,
+                                        color = textPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                         }
 
@@ -952,73 +1008,79 @@ fun OfflineCategoryWorkspace(
                             )
                         )
                         items(troubleshootingGuides) { (title, steps, code) ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(surfaceColor)
-                                    .border(1.dp, Color(0x3338BDF8), RoundedCornerShape(16.dp))
-                                    .padding(14.dp)
+                            RealLiquidGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                isDark = isDark,
+                                shape = RoundedCornerShape(18.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
                                 ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = code,
+                                            color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = title,
-                                        color = Color(0xFF38BDF8),
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = code,
-                                        color = Color(0xFF10D876),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        text = steps,
+                                        color = textSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = steps,
-                                    color = textSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 17.sp
-                                )
                             }
                         }
 
                         items(filteredFaqs, key = { it.id }) { faq ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(surfaceColor)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                                    .padding(14.dp)
+                            RealLiquidGlassSurface(
+                                modifier = Modifier.fillMaxWidth(),
+                                isDark = isDark,
+                                shape = RoundedCornerShape(18.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                                        contentDescription = null,
-                                        tint = Color(0xFFA855F7),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                            contentDescription = null,
+                                            tint = Color(0xFFA855F7),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isArabic) faq.questionAr else faq.questionEn,
+                                            color = textPrimary,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = if (isArabic) faq.questionAr else faq.questionEn,
-                                        color = textPrimary,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold
+                                        text = if (isArabic) faq.answerAr else faq.answerEn,
+                                        color = textSecondary,
+                                        fontSize = 12.sp,
+                                        lineHeight = 18.sp
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = if (isArabic) faq.answerAr else faq.answerEn,
-                                    color = textSecondary,
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp
-                                )
                             }
                         }
                     }
@@ -1047,47 +1109,50 @@ fun OfflineCategoryWorkspace(
                             }
                         } else {
                             items(allReports, key = { it.id }) { report ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(surfaceColor)
-                                        .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                                        .padding(14.dp)
+                                RealLiquidGlassSurface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    isDark = isDark,
+                                    shape = RoundedCornerShape(18.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp)
                                     ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${report.vehicleSerial} • ${report.issueCategory}",
+                                                color = if (isDark) Color(0xFF10D876) else Color(0xFF047857),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = report.serverAuditCode,
+                                                color = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(5.dp))
                                         Text(
-                                            text = "${report.vehicleSerial} • ${report.issueCategory}",
-                                            color = Color(0xFF10D876),
+                                            text = report.problemQuery,
+                                            color = textPrimary,
                                             fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Medium
                                         )
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = report.serverAuditCode,
-                                            color = Color(0xFF38BDF8),
-                                            fontSize = 11.sp
+                                            text = report.solutionFramework,
+                                            color = textSecondary,
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp,
+                                            maxLines = 4,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(5.dp))
-                                    Text(
-                                        text = report.problemQuery,
-                                        color = textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = report.solutionFramework,
-                                        color = textSecondary,
-                                        fontSize = 12.sp,
-                                        lineHeight = 17.sp,
-                                        maxLines = 4,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
                             }
                         }
@@ -1106,152 +1171,161 @@ fun OfflineCategoryWorkspace(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xB802050E))
-                    .padding(16.dp)
-                    .navigationBarsPadding(),
+                    .background(if (isDark) Color(0xCC000000) else Color(0x88000000))
+                    .statusBarsPadding()
+                    .displayCutoutPadding()
+                    .navigationBarsPadding()
+                    .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
+                RealLiquidGlassSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 580.dp)
-                        .heightIn(max = 640.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(surfaceColor)
-                        .border(1.dp, Color(0x4400F0FF), RoundedCornerShape(24.dp))
-                        .padding(18.dp)
+                        .heightIn(max = 640.dp),
+                    isDark = isDark,
+                    shape = RoundedCornerShape(26.dp),
+                    isHighlighted = true
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = session.title,
-                                color = textPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isArabic) "نسخة محفوظة محلياً في Room" else "Instant Room Offline Transcript",
-                                color = Color(0xFF00F0FF),
-                                fontSize = 11.5.sp
-                            )
-                        }
-                        IconButton(onClick = { inspectingSession = null }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = textSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = cardBorder)
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    LazyColumn(
+                    Column(
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .fillMaxWidth()
+                            .padding(18.dp)
                     ) {
-                        items(session.messages, key = { it.id }) { msg ->
-                            val bubbleColor = if (msg.isUser) Color(0x283B82F6) else Color(0x1400F0FF)
-                            val bubbleBorder = if (msg.isUser) Color(0x553B82F6) else Color(0x3800F0FF)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(bubbleColor)
-                                    .border(1.dp, bubbleBorder, RoundedCornerShape(14.dp))
-                                    .padding(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (msg.isUser) (if (isArabic) "أنت" else "You") else "Rabbit AI",
-                                        color = if (msg.isUser) Color(0xFF60A5FA) else Color(0xFF00F0FF),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    if (!msg.isUser && msg.text.isNotBlank()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0x2200F0FF))
-                                                .clickable {
-                                                    if (isSpeaking) viewModel.ttsManager.stop()
-                                                    else viewModel.ttsManager.speak(msg.text)
-                                                }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                                    contentDescription = "Speak",
-                                                    tint = Color(0xFF00F0FF),
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text(
-                                                    text = if (isSpeaking) "Stop" else "Read Aloud",
-                                                    color = Color(0xFF00F0FF),
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                val rawContent = msg.diagnosticResult?.fullMarkdownResponse?.ifBlank { msg.text } ?: msg.text
-                                RichAiMarkdownContent(
-                                    rawText = rawContent,
-                                    isDark = isDark,
-                                    primaryTextColor = textPrimary
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = session.title,
+                                    color = textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isArabic) "نسخة محفوظة محلياً في Room" else "Instant Room Offline Transcript",
+                                    color = if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            IconButton(onClick = { inspectingSession = null }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close",
+                                    tint = textSecondary
                                 )
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = dividerColor)
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Box(
+                        LazyColumn(
                             modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF2563EB))
-                                .clickable {
-                                    viewModel.restoreSession(session)
-                                    Toast.makeText(
-                                        context,
-                                        if (isArabic) "تم تجهيز المحادثة في الشاشة الرئيسية"
-                                        else "Session staged for Main Chat",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    inspectingSession = null
-                                }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                                .weight(1f, fill = false)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = if (isArabic) "استعادة في المحادثة الرئيسية" else "Load into Main Chat",
-                                color = Color.White,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            items(session.messages, key = { it.id }) { msg ->
+                                val bubbleColor = if (msg.isUser) {
+                                    if (isDark) Color(0x283B82F6) else Color(0x182563EB)
+                                } else {
+                                    if (isDark) Color(0x1400F0FF) else Color(0x120284C7)
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(bubbleColor)
+                                        .padding(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (msg.isUser) (if (isArabic) "أنت" else "You") else "Rabbit AI",
+                                            color = if (msg.isUser) Color(0xFF60A5FA) else if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (!msg.isUser && msg.text.isNotBlank()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Color(0x2200F0FF))
+                                                    .clickable {
+                                                        if (isSpeaking) viewModel.ttsManager.stop()
+                                                        else viewModel.ttsManager.speak(msg.text)
+                                                    }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                                        contentDescription = "Speak",
+                                                        tint = if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7),
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (isSpeaking) "Stop" else "Read Aloud",
+                                                        color = if (isDark) Color(0xFF00F0FF) else Color(0xFF0284C7),
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    val rawContent = msg.diagnosticResult?.fullMarkdownResponse?.ifBlank { msg.text } ?: msg.text
+                                    RichAiMarkdownContent(
+                                        rawText = rawContent,
+                                        isDark = isDark,
+                                        primaryTextColor = textPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFF2563EB))
+                                    .clickable {
+                                        viewModel.restoreSession(session)
+                                        Toast.makeText(
+                                            context,
+                                            if (isArabic) "تم تجهيز المحادثة في الشاشة الرئيسية"
+                                            else "Session staged for Main Chat",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        inspectingSession = null
+                                    }
+                                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "استعادة في المحادثة الرئيسية" else "Load into Main Chat",
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }

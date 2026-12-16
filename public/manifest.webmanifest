@@ -1,0 +1,20 @@
+{
+  "name": "Rabbit AI",
+  "short_name": "Rabbit AI",
+  "description": "Rabbit AI Mobility Assistant — ZynxOS 3 by Mahmoud, Liquid Blurry UI, Smart Route & Battery Estimator, and Transparent Pop-up Assistant.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "./assets/aistudio/rabbit-ai-icon-512x512_0adfa89d.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["navigation", "productivity", "utilities"]
+}

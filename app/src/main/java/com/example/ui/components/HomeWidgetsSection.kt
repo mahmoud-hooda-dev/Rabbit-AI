@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,11 +49,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.HomeScreenStyle
 import com.example.ui.RabbitNavTab
-import com.example.ui.theme.BorderSubtle
-import com.example.ui.theme.LightBorder
-import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceElevated
-import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.LightTextSecondary
+import com.example.ui.theme.RealLiquidGlassSurface
+import com.example.ui.theme.SurfaceHighlight
+import com.example.ui.theme.TextSecondary
 import com.example.util.rememberLiquidHaptics
 
 /**
@@ -85,44 +84,45 @@ fun HomeScreenModularWidgets(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Style Selector Pill
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (isDark) Color(0x281E293B) else LightSurfaceElevated)
-                .border(1.dp, if (isDark) BorderSubtle else LightBorder, RoundedCornerShape(16.dp))
-                .padding(3.dp)
-                .testTag("home_style_selector"),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+        RealLiquidGlassSurface(
+            modifier = Modifier.testTag("home_style_selector"),
+            isDark = isDark,
+            shape = RoundedCornerShape(16.dp)
         ) {
-            HomeScreenStyle.entries.forEach { option ->
-                val selected = style == option
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 34.dp)
-                        .springTouchBounce(pressedScale = 0.92f)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            if (selected) {
-                                Brush.horizontalGradient(listOf(Color(0xFF00F0FF), Color(0xFF38BDF8)))
-                            } else {
-                                Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+            Row(
+                modifier = Modifier.padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HomeScreenStyle.entries.forEach { option ->
+                    val selected = style == option
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 34.dp)
+                            .springTouchBounce(pressedScale = 0.92f)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                if (selected) {
+                                    Brush.horizontalGradient(listOf(Color(0xFF00F0FF), Color(0xFF38BDF8)))
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                }
+                            )
+                            .clickable {
+                                haptics.lightTick()
+                                onStyleChange(option)
                             }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("home_style_chip_${option.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isArabic) option.titleAr else option.titleEn,
+                            color = if (selected) Color(0xFF111111) else textSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
-                        .clickable {
-                            haptics.lightTick()
-                            onStyleChange(option)
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("home_style_chip_${option.name.lowercase()}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isArabic) option.titleAr else option.titleEn,
-                        color = if (selected) Color(0xFF04101D) else textSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
+                    }
                 }
             }
         }
@@ -251,19 +251,14 @@ fun HomeScreenModularWidgets(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
+                        RealLiquidGlassSurface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .pressScaleHaptic(haptics = haptics) { onNavigateTab(RabbitNavTab.TELEMATICS) }
                                 .testTag("home_executive_telemetry_card"),
+                            isDark = isDark,
                             shape = RoundedCornerShape(18.dp),
-                            color = if (isDark) SurfaceElevated else LightSurface,
-                            tonalElevation = 4.dp,
-                            shadowElevation = if (isDark) 0.dp else 4.dp,
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                Brush.horizontalGradient(listOf(Color(0x5500F0FF), Color(0x558B5CF6)))
-                            )
+                            isHighlighted = true
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -373,15 +368,12 @@ private fun HomeCompactActionCard(
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberLiquidHaptics()
-    Surface(
+    RealLiquidGlassSurface(
         modifier = modifier
             .heightIn(min = 56.dp)
             .pressScaleHaptic(haptics = haptics, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isDark) SurfaceElevated else LightSurface,
-        tonalElevation = 2.dp,
-        shadowElevation = if (isDark) 0.dp else 3.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        isDark = isDark,
+        shape = RoundedCornerShape(16.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -437,15 +429,12 @@ private fun HomeModularTile(
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberLiquidHaptics()
-    Surface(
+    RealLiquidGlassSurface(
         modifier = modifier
             .heightIn(min = 86.dp)
             .pressScaleHaptic(haptics = haptics, onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (isDark) SurfaceElevated else LightSurface,
-        tonalElevation = 3.dp,
-        shadowElevation = if (isDark) 0.dp else 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        isDark = isDark,
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -514,13 +503,13 @@ private fun ExecMiniMetric(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isDark) Color(0xFF0A1120) else LightSurfaceElevated)
+            .background(if (isDark) SurfaceHighlight else LightSurfaceElevated)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Text(
             text = label,
-            color = Color(0xFF94A3B8),
+            color = if (isDark) TextSecondary else LightTextSecondary,
             fontSize = 9.5.sp,
             maxLines = 1
         )

@@ -134,22 +134,19 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun v30HomeScreenStyleAndEdgeAuroraPersist() {
+    fun v30HomeScreenStylePersistsCleanly() {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val prefs = context.getSharedPreferences("rabbit_app_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
 
         val vm = com.example.ui.RabbitViewModel(context)
         assertEquals(com.example.ui.HomeScreenStyle.COMMAND_GRID, vm.homeScreenStyle.value)
-        assertTrue(vm.edgeLightingEnabled.value)
 
         vm.setHomeScreenStyle(com.example.ui.HomeScreenStyle.EXECUTIVE)
-        vm.setEdgeLighting(false)
 
         // Reload and verify SharedPreferences persistence
         val reloaded = com.example.ui.RabbitViewModel(context)
         assertEquals(com.example.ui.HomeScreenStyle.EXECUTIVE, reloaded.homeScreenStyle.value)
-        org.junit.Assert.assertFalse(reloaded.edgeLightingEnabled.value)
     }
 
     @Test
