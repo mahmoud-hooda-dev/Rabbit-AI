@@ -15,10 +15,11 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
-import com.rabbitmobility.rabbitai.R
+import com.rabbitmobility.rabbitai.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
@@ -53,9 +54,7 @@ object GoogleCredentialHelper {
         val activity = context.findActivity() ?: return GoogleSignInOutcome.Failure(
             if (isArabic) "تعذر فتح شاشة اختيار حساب Google." else "Unable to find Activity for Google Sign-In."
         )
-        val webClientId = runCatching {
-            context.getString(R.string.default_web_client_id)
-        }.getOrDefault("")
+        val webClientId = resolveDefaultWebClientId(context)
         if (webClientId.isBlank()) {
             return GoogleSignInOutcome.Failure(
                 if (isArabic) "إعداد Google OAuth غير مكتمل." else "Google OAuth client ID is missing."
@@ -196,6 +195,33 @@ object GoogleCredentialHelper {
                 picture = json.optString("picture", "").trim()
             )
         }.getOrDefault(JwtClaims())
+    }
+
+    private fun resolveDefaultWebClientId(context: Context): String {
+        val fromResources = runCatching {
+            val resId = context.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                context.packageName
+            )
+            if (resId != 0) context.getString(resId).trim() else ""
+        }.getOrDefault("")
+        if (fromResources.isNotBlank() && fromResources != "YOUR_WEB_CLIENT_ID") {
+            return fromResources
+        }
+
+        val fromBuildConfig = runCatching {
+            BuildConfig::class.java.getField("DEFAULT_WEB_CLIENT_ID")
+                .get(null)?.toString()?.trim().orEmpty()
+        }.getOrDefault("")
+        if (fromBuildConfig.isNotBlank() && fromBuildConfig != "YOUR_WEB_CLIENT_ID") {
+            return fromBuildConfig
+        }
+
+        val firebaseAppId = runCatching {
+            FirebaseApp.getInstance().options.applicationId.trim()
+        }.getOrDefault("")
+        return if (firebaseAppId.endsWith(".apps.googleusercontent.com")) firebaseAppId else ""
     }
 
     private suspend fun signInFirebaseCredentialAwait(
