@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LightSurfaceElevated
 import com.example.ui.theme.LightTextMuted
@@ -101,9 +106,9 @@ fun AppUpdateDialog(
     val textPrimary = if (isDark) TextPrimary else LightTextPrimary
     val textSecondary = if (isDark) TextSecondary else LightTextSecondary
     val textMuted = if (isDark) TextMuted else LightTextMuted
-    val scrimColor = if (isDark) Color(0xB8000000) else Color(0x99ECEEF2)
-    val insetCardColor = if (isDark) Color(0xCC131314) else LightSurfaceElevated.copy(alpha = 0.92f)
-    val subtleStroke = if (isDark) Color(0x18FFFFFF) else Color(0x18131314)
+    val scrimColor = if (isDark) Color(0x88000000) else Color(0x70ECEEF2)
+    val insetCardColor = if (isDark) Color(0xD1131314) else Color(0xD9E4E7EC)
+    val subtleStroke = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
 
     Dialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
@@ -113,6 +118,15 @@ fun AppUpdateDialog(
             dismissOnClickOutside = !isDownloading
         )
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            if (dialogWindow != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                dialogWindow.attributes = dialogWindow.attributes.apply {
+                    blurBehindRadius = 48
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -132,7 +146,7 @@ fun AppUpdateDialog(
                 isDark = isDark,
                 shape = RoundedCornerShape(28.dp),
                 isHighlighted = true,
-                blurRadiusPx = 96f,
+                blurRadiusPx = 44f,
                 shadowElevation = if (isDark) 18.dp else 20.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -146,21 +160,7 @@ fun AppUpdateDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = if (isDark) {
-                                    listOf(
-                                        Color(0xE0131314),
-                                        Color(0xE80A0A0C)
-                                    )
-                                } else {
-                                    listOf(
-                                        Color(0xE8ECEEF2),
-                                        Color(0xE8E4E7EC)
-                                    )
-                                }
-                            )
-                        )
+                        .background(if (isDark) Color(0xD1131314) else Color(0xD9E4E7EC))
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {

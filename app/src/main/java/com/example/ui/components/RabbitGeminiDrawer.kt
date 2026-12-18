@@ -174,7 +174,7 @@ fun RabbitGeminiDrawer(
         }
     }
 
-    val drawerHairline = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+    val drawerHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
 
     Column(
         modifier = (if (isSplitClusterMode) {
@@ -209,7 +209,7 @@ fun RabbitGeminiDrawer(
             )
             .clip(RoundedCornerShape(28.dp))
             .background(drawerBg)
-            .border(0.6.dp, drawerHairline, RoundedCornerShape(28.dp))
+            .border(1.dp, drawerHairline, RoundedCornerShape(28.dp))
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag("gemini_right_drawer")
     ) {
@@ -1114,7 +1114,7 @@ private fun DrawerThemeModeSelector(
     textSecondary: Color,
     onSelectMode: (AppThemeMode) -> Unit
 ) {
-    val cardHairline = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+    val cardHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1125,7 +1125,7 @@ private fun DrawerThemeModeSelector(
             )
             .clip(RoundedCornerShape(16.dp))
             .background(cardBg)
-            .border(0.6.dp, cardHairline, RoundedCornerShape(16.dp))
+            .border(1.dp, cardHairline, RoundedCornerShape(16.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("drawer_theme_mode_selector"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1226,10 +1226,10 @@ private fun CleanDrawerMenuItem(
     onClick: () -> Unit
 ) {
     val activeAccent = LocalAccentColor.current
-    val itemHairline = if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF)
+    val itemHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
     val selectedTint by animateColorAsState(
         targetValue = if (isSelected) {
-            if (isDark) Color(0xCC1E1F20) else Color(0xE6FFFFFF)
+            if (isDark) Color(0xDD1E1F20) else Color(0xE8ECEEF2)
         } else {
             cardBg
         },
@@ -1247,7 +1247,7 @@ private fun CleanDrawerMenuItem(
             )
             .clip(RoundedCornerShape(16.dp))
             .background(selectedTint)
-            .border(0.6.dp, if (isSelected) activeAccent.copy(alpha = 0.35f) else itemHairline, RoundedCornerShape(16.dp))
+            .border(1.dp, if (isSelected) activeAccent.copy(alpha = 0.42f) else itemHairline, RoundedCornerShape(16.dp))
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag(testTag)

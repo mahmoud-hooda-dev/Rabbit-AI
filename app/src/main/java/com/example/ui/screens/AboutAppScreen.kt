@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -129,8 +130,8 @@ fun AboutAppScreen(
     val canvasBg = if (isDark) Color(0xFF000000) else LightBackground
     val textPrimary = if (isDark) Color(0xFFF1F3F4) else LightTextPrimary
     val textSecondary = if (isDark) Color(0xFF9AA0A6) else LightTextSecondary
-    val cardBorderColor = if (isDark) Color(0x14FFFFFF) else Color(0x18131314)
-    val cardBgColor = if (isDark) Color(0xBF131314) else Color(0xBFFFFFFF)
+    val cardBorderColor = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
+    val cardBgColor = if (isDark) Color(0xD1131314) else Color(0xD9E4E7EC)
     val mintAccent = if (isDark) RabbitMint else Color(0xFF0D9458)
 
     val propertySpecs = remember(isArabic, isDark) {
@@ -235,7 +236,7 @@ fun AboutAppScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
                             .background(cardBgColor)
-                            .border(0.75.dp, cardBorderColor, RoundedCornerShape(22.dp))
+                            .border(1.dp, cardBorderColor, RoundedCornerShape(22.dp))
                             .padding(horizontal = 16.dp, vertical = 16.dp)
                             .testTag("about_hero_banner_card"),
                         contentAlignment = Alignment.Center
@@ -661,6 +662,64 @@ fun AboutAppScreen(
                                 ),
                                 modifier = Modifier.testTag("about_early_access_toggle")
                             )
+                        }
+                    }
+
+                    // Replay Launch Intro Card
+                    RealLiquidGlassSurface(
+                        isDark = isDark,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptics.click()
+                                viewModel.setTab(RabbitNavTab.ADVISOR)
+                                viewModel.replaySplashScreen()
+                            }
+                            .testTag("about_replay_intro_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF00E5FF).copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = "Replay Intro",
+                                        tint = Color(0xFF00E5FF),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = if (isArabic) "إعادة تشغيل المقدمة" else "Replay Intro",
+                                        color = textPrimary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isArabic) "معاينة حركة إطلاق شعار Rabbit AI" else "Preview the Rabbit AI launch logo animation",
+                                        color = textSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
                         }
                     }
 

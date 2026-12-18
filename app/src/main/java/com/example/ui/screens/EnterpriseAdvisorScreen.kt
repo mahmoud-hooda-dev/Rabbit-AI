@@ -141,6 +141,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -150,6 +151,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -232,7 +235,9 @@ fun EnterpriseAdvisorScreen(
     snackbarHostState: SnackbarHostState,
     onOpenRightDrawer: () -> Unit,
     sharedVoiceRecognizer: VoiceRecognizerManager? = null,
-    onAudioPermissionGranted: () -> Unit = {}
+    onAudioPermissionGranted: () -> Unit = {},
+    heroLogoAlpha: Float = 1f,
+    onHeroLogoPositioned: (centerInRoot: Offset, sizePx: Float) -> Unit = { _, _ -> }
 ) {
     val isLoading by viewModel.isLoading.collectAsState()
     val chatMessages by viewModel.chatMessages.collectAsState()
@@ -588,12 +593,31 @@ fun EnterpriseAdvisorScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        // 1. Hero Homepage Prismatic AI Stars Emblem
-                        FluidStaggeredEntrance(delayMillis = 0) {
-                            HomepageAiStarsLogo(
-                                size = 94.dp
-                            )
+                        // 1. Hero Homepage Rabbit AI Brand Logo (exact existing vector asset)
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                onHeroLogoPositioned(Offset.Zero, 0f)
+                            }
                         }
+                        RabbitBrandLogo(
+                            size = 92.dp,
+                            framed = false,
+                            animateGlow = false,
+                            modifier = Modifier
+                                .graphicsLayer { alpha = heroLogoAlpha }
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInRoot()
+                                    val w = coords.size.width.toFloat()
+                                    val h = coords.size.height.toFloat()
+                                    if (w > 0f && h > 0f) {
+                                        onHeroLogoPositioned(
+                                            Offset(pos.x + w / 2f, pos.y + h / 2f),
+                                            minOf(w, h)
+                                        )
+                                    }
+                                }
+                                .testTag("home_hero_rabbit_logo")
+                        )
 
                         Spacer(modifier = Modifier.height(8.dp))
 

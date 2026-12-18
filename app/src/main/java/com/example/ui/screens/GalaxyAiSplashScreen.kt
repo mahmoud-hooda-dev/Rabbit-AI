@@ -3,430 +3,281 @@ package com.example.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.ui.RabbitViewModel
-import com.example.ui.components.ByMahmoudHeroSpotlight
 import com.example.ui.components.RabbitBrandLogo
-import com.example.ui.components.RabbitLineDrawingLogo
-import com.example.ui.theme.ColorOs17LiquidWaveBackground
-import com.example.ui.theme.OrbitronFontFamily
-import com.example.ui.theme.SpaceGroteskFontFamily
-import com.example.util.rememberLiquidHaptics
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+/**
+ * Minimalist seamless launch intro:
+ * - Solid OLED black (#000000) in Dark Mode or #ECEEF2 in Light Mode, zero fog or halo.
+ * - Traces a sleek cyan-to-purple stepped-angle geometric line across center while scaling up
+ *   the exact existing RabbitBrandLogo.
+ * - Retracts the line, then smoothly minimizes and glides the logo into the exact position and
+ *   size of the home screen hero logo while simultaneously revealing and sharpening the home UI.
+ */
 @Composable
 fun GalaxyAiSplashScreen(
     viewModel: RabbitViewModel,
     isDarkTheme: Boolean,
+    targetLogoCenterInRoot: Offset? = null,
+    targetLogoSizePx: Float = 0f,
+    onRevealProgressChange: (Float) -> Unit = {},
     onFinish: () -> Unit
 ) {
-    val haptics = rememberLiquidHaptics()
-    val isArabic by viewModel.isArabic.collectAsState()
-    val isOnline by viewModel.isOnline.collectAsState()
-    val googleAccount by viewModel.googleAccount.collectAsState()
-
-    val userDisplayName = remember(googleAccount) {
-        if (googleAccount.isSignedIn && googleAccount.displayName.isNotBlank() && !googleAccount.displayName.equals("Guest", ignoreCase = true)) {
-            googleAccount.displayName.trim()
-        } else {
-            "" // Guest / Signed-Out State: force ONLY the clean text "Welcome"
-        }
-    }
-
-    // Target welcome string: greets the user dynamically according to their name; "Welcome" only when no user
-    val fullTargetText = remember(userDisplayName, isArabic) {
-        if (userDisplayName.isNotBlank()) {
-            if (isArabic) "أهلاً $userDisplayName" else "Welcome $userDisplayName"
-        } else {
-            if (isArabic) "أهلاً بك" else "Welcome"
-        }
-    }
-
-    val latestIsOnline by rememberUpdatedState(isOnline)
-    val latestTargetText by rememberUpdatedState(fullTargetText)
+    val latestOnReveal by rememberUpdatedState(onRevealProgressChange)
     val latestOnFinish by rememberUpdatedState(onFinish)
 
-    // App Logo Animation State (Before AI Stars)
-    val rabbitLogoAlpha = remember { Animatable(1f) }
-    val rabbitLineProgress = remember { Animatable(0f) }
+    val lineHead = remember { Animatable(0f) }
+    val lineTail = remember { Animatable(0f) }
+    val logoScale = remember { Animatable(0f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val glideProgress = remember { Animatable(0f) }
 
-    // AI Stars Animation State
-    val aiStarsAlpha = remember { Animatable(0f) }
-    val aiStarsScale = remember { Animatable(0.85f) }
+    var splashOriginInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    // Typewriter character counter
-    var typedCharCount by remember { mutableStateOf(0) }
-    var isTypingComplete by remember { mutableStateOf(false) }
+    val lineMeasure = remember { PathMeasure() }
+    val steppedPath = remember { Path() }
+    val lineSegment = remember { Path() }
 
-    // ColorOS 17 / iOS Unlock Animatable (0f = locked intro, 1f = fully unlocked into main screen)
-    val unlockProgress = remember { Animatable(0f) }
-
-    // Blinking cursor transition while typing
-    val cursorTransition = rememberInfiniteTransition(label = "TypewriterCursor")
-    val cursorAlpha by cursorTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 480, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "CursorBlink"
-    )
-
-    // Master startup sequence: keyed on Unit so connectivity flaps never cancel/skip the Rabbit Line or Welcome animation
     LaunchedEffect(Unit) {
-        // Brief window-handoff settle so stroke 0%..100% is clearly visible after cold start
-        delay(160)
+        latestOnReveal(0f)
 
-        // --- PHASE 1: Neon Rabbit Line Drawing Animation (Before AI stars) ---
-        haptics.lightTick()
-        rabbitLineProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 1500, easing = FastOutSlowInEasing)
-        )
-        delay(520)
-
-        // --- PHASE 2: Seamless transition from Rabbit Line Logo into AI Stars Logo ---
-        haptics.successRipple()
-        launch {
-            rabbitLogoAlpha.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
-            )
-        }
-        launch {
-            aiStarsScale.animateTo(
+        // Phase 1: Trace stepped-angle line & scale up exact existing Rabbit AI logo
+        val lineJob = launch {
+            lineHead.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 440, easing = LinearOutSlowInEasing)
+                animationSpec = tween(
+                    durationMillis = 880,
+                    easing = CubicBezierEasing(0.22f, 0.90f, 0.25f, 1f)
+                )
             )
         }
-        aiStarsAlpha.animateTo(
+        val logoFadeJob = launch {
+            delay(160L)
+            logoAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            )
+        }
+        val logoScaleJob = launch {
+            delay(160L)
+            logoScale.animateTo(
+                targetValue = 1.06f,
+                animationSpec = tween(
+                    durationMillis = 520,
+                    easing = CubicBezierEasing(0.18f, 0.95f, 0.28f, 1f)
+                )
+            )
+            logoScale.animateTo(
+                targetValue = 1.0f,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            )
+        }
+        lineJob.join()
+        logoFadeJob.join()
+        logoScaleJob.join()
+
+        // Smoothly retract the stepped-angle line so only the pure centered logo remains
+        lineTail.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 400, easing = LinearOutSlowInEasing)
+            animationSpec = tween(
+                durationMillis = 320,
+                easing = CubicBezierEasing(0.40f, 0f, 0.20f, 1f)
+            )
         )
 
-        // --- PHASE 3: Network Gate ---
-        // Wait smoothly in the AI Stars view if offline, without restarting Phase 1
-        if (!latestIsOnline) {
-            snapshotFlow { latestIsOnline }.first { it }
-        }
+        delay(120L)
 
-        // --- PHASE 4: Typewriter Greeting under AI Stars ---
-        delay(140)
-        val greeting = latestTargetText
-        typedCharCount = 0
-        isTypingComplete = false
-        for (i in 1..greeting.length) {
-            typedCharCount = i
-            if (i % 4 == 0) {
-                haptics.lightTick()
-            }
-            delay(40)
-        }
-        isTypingComplete = true
-        haptics.messageDelivered()
-
-        // --- PHASE 5: Elegant pause then ColorOS 17 / iOS unlock ---
-        delay(680)
-        haptics.successRipple()
-        unlockProgress.animateTo(
+        // Phase 2: Minimize & glide the logo into the exact home screen hero logo slot
+        glideProgress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
                 durationMillis = 780,
-                easing = CubicBezierEasing(0.18f, 0.9f, 0.2f, 1.0f)
+                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
             )
-        )
+        ) {
+            latestOnReveal(value)
+        }
 
-        // Dismiss splash and reveal main workspace seamlessly
+        latestOnReveal(1f)
         latestOnFinish()
     }
 
-    // 100% Opaque theme-matched background for both the Rabbit Line animation and the Welcome section.
-    val opaqueBackdropBrush = if (isDarkTheme) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF000000),
-                Color(0xFF0A0A0B),
-                Color(0xFF131314)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFECEEF2),
-                Color(0xFFE4E7EC),
-                Color(0xFFDCE0E6)
-            )
-        )
-    }
-
-    val primaryTextColor = if (isDarkTheme) Color(0xFFF1F3F4) else Color(0xFF1F1F1F)
+    val solidBgColor = if (isDarkTheme) Color(0xFF000000) else Color(0xFFECEEF2)
+    val startLogoDp = 190.dp
+    val density = LocalDensity.current
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Transparent)
-            .testTag("galaxy_ai_splash_screen")
+            .onGloballyPositioned { coords ->
+                splashOriginInRoot = coords.positionInRoot()
+            }
+            .testTag("galaxy_ai_splash_screen"),
+        contentAlignment = Alignment.Center
     ) {
-        val screenHeightPx = constraints.maxHeight.toFloat()
-        val currentProgress = unlockProgress.value
+        val screenW = with(density) { maxWidth.toPx() }
+        val screenH = with(density) { maxHeight.toPx() }
+        val startSizePx = with(density) { startLogoDp.toPx() }
+        val fallbackSizePx = with(density) { 92.dp.toPx() }
 
-        val slideOffsetY = -currentProgress * (screenHeightPx * 0.85f)
-        val unlockScale = 1.0f + (0.07f * currentProgress)
-        val unlockAlpha = (1f - (currentProgress * 1.35f)).coerceIn(0f, 1f)
+        val p = glideProgress.value
+        val solidBackdropAlpha = (1f - p * 1.15f).coerceIn(0f, 1f)
 
+        // Pure solid backdrop layer (zero fog, zero halo)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, slideOffsetY.toInt()) }
-                .scale(unlockScale)
-                .alpha(unlockAlpha)
-                .background(opaqueBackdropBrush),
-            contentAlignment = Alignment.Center
-        ) {
-            // Neutral Liquid-Glass Wave Backdrop
-            ColorOs17LiquidWaveBackground(
-                isDark = isDarkTheme,
-                intensity = 1.05f,
-                modifier = Modifier.fillMaxSize()
-            )
-            // Consume background touches so they never pass through to the workspace behind splash
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
-                        }
-                    }
-            )
-            // 1. ENTERING APP LOGO ANIMATION (Shown BEFORE AI Stars on Opaque Background)
-            if (rabbitLogoAlpha.value > 0.01f) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .alpha(rabbitLogoAlpha.value)
-                        .padding(horizontal = 24.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(220.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        RabbitLineDrawingLogo(
-                            drawProgress = rabbitLineProgress.value,
-                            size = 212.dp,
-                            strokeWidth = 6.6.dp,
-                            lineColor = if (isDarkTheme) Color.White else Color(0xFF1F1F1F),
-                            showGlowSpark = true
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = "Rabbit AI",
-                        color = primaryTextColor,
-                        fontFamily = OrbitronFontFamily,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.4.sp,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    ByMahmoudHeroSpotlight(
-                        revealProgress = rabbitLineProgress.value.coerceIn(0.3f, 1f),
-                        underlineProgress = rabbitLineProgress.value,
-                        isDark = isDarkTheme,
-                        fontSize = 14.sp,
-                        compactMode = true,
-                        badgeText = "By Mahmoud"
-                    )
-                }
-            }
-
-            // 2. AI STARS LOGO & SMOOTH TYPEWRITER TEXT / OFFLINE NOTICE (Opaque background)
-            if (aiStarsAlpha.value > 0.01f) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .alpha(aiStarsAlpha.value)
-                        .scale(aiStarsScale.value)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .widthIn(max = 460.dp)
-                        .background(Color.Transparent)
-                        .padding(horizontal = 24.dp)
-                ) {
-                    RabbitBrandLogo(
-                        size = 132.dp,
-                        framed = true,
-                        animateGlow = true
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    if (!isOnline) {
-                        // When user isn't connected to the internet, display No Internet Connection right under AI Stars
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.WifiOff,
-                                    contentDescription = "No Internet",
-                                    tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (isArabic) "لا يوجد اتصال بالإنترنت" else "No Internet Connection",
-                                    color = primaryTextColor,
-                                    fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = if (isArabic) "يُرجى الاتصال بالإنترنت للوصول إلى Rabbit AI" else "Please connect to the internet to access Rabbit AI",
-                                color = if (isDarkTheme) Color(0xFF9AA0A6) else Color(0xFF5F6368),
-                                fontFamily = SpaceGroteskFontFamily,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(20.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Color(0xFF2563EB))
-                                    .clickable {
-                                        haptics.click()
-                                        viewModel.retryConnection()
-                                    }
-                                    .padding(horizontal = 24.dp, vertical = 10.dp)
-                                    .testTag("splash_retry_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Retry",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isArabic) "إعادة المحاولة 🔄" else "Retry Connection 🔄",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                .graphicsLayer { alpha = solidBackdropAlpha }
+                .background(solidBgColor)
+                .then(
+                    if (solidBackdropAlpha > 0.15f) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent()
                                 }
                             }
                         }
                     } else {
-                        // Connected: Typewriter welcome greeting (Charcoal in Light Mode, White in Dark Mode)
-                        val currentlyTypedText = fullTargetText.take(typedCharCount)
-                        val welcomeTextColor = if (isDarkTheme) Color(0xFFF1F3F4) else Color(0xFF1F1F1F)
+                        Modifier
+                    }
+                )
+        )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = currentlyTypedText,
-                                color = welcomeTextColor,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.4.sp,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 32.sp
-                            )
+        // Stepped-angle cyan-to-purple line across the center
+        val head = lineHead.value
+        val tail = lineTail.value
+        if (tail < 0.999f && head > 0.001f) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = (1f - p * 2.5f).coerceIn(0f, 1f) }
+            ) {
+                val w = size.width
+                val h = size.height
+                val stepAmp = (h * 0.055f).coerceIn(28f, 68f)
 
-                            if (!isTypingComplete) {
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "|",
-                                    color = welcomeTextColor,
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.alpha(cursorAlpha)
-                                )
-                            }
-                        }
+                steppedPath.reset()
+                steppedPath.moveTo(-w * 0.06f, h * 0.5f + stepAmp)
+                steppedPath.lineTo(w * 0.22f, h * 0.5f + stepAmp)
+                steppedPath.lineTo(w * 0.34f, h * 0.5f)
+                steppedPath.lineTo(w * 0.66f, h * 0.5f)
+                steppedPath.lineTo(w * 0.78f, h * 0.5f - stepAmp)
+                steppedPath.lineTo(w * 1.06f, h * 0.5f - stepAmp)
+
+                lineMeasure.setPath(steppedPath, false)
+                val totalLen = lineMeasure.length
+                val startDist = (totalLen * tail).coerceIn(0f, totalLen)
+                val endDist = (totalLen * head).coerceIn(startDist, totalLen)
+
+                if (endDist > startDist) {
+                    lineSegment.reset()
+                    lineMeasure.getSegment(startDist, endDist, lineSegment, true)
+
+                    val gradient = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFF2CEAA3),
+                            0.30f to Color(0xFF00E5FF),
+                            0.62f to Color(0xFF3B82F6),
+                            1.00f to Color(0xFFA855F7)
+                        ),
+                        startX = 0f,
+                        endX = w
+                    )
+
+                    drawPath(
+                        path = lineSegment,
+                        brush = gradient,
+                        style = Stroke(
+                            width = 3.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+
+                    // Crisp small leading dot only while actively tracing
+                    if (head in 0.01f..0.99f && tail < 0.05f) {
+                        val tip = lineMeasure.getPosition(endDist)
+                        drawCircle(
+                            color = if (isDarkTheme) Color.White else Color(0xFF00C2E0),
+                            radius = 3.2.dp.toPx(),
+                            center = tip
+                        )
                     }
                 }
             }
         }
+
+        // Exact existing Rabbit AI logo — scales up centered, then minimizes & glides into home slot
+        val hasTarget = targetLogoCenterInRoot != null && targetLogoSizePx > 0f
+        val startCenterX = screenW / 2f
+        val startCenterY = screenH / 2f
+
+        val targetLocalCenter = if (hasTarget) {
+            Offset(
+                x = targetLogoCenterInRoot!!.x - splashOriginInRoot.x,
+                y = targetLogoCenterInRoot.y - splashOriginInRoot.y
+            )
+        } else {
+            Offset(screenW * 0.5f, screenH * 0.28f)
+        }
+        val effectiveTargetSizePx = if (hasTarget) targetLogoSizePx else fallbackSizePx
+        val endScale = if (startSizePx > 0f) (effectiveTargetSizePx / startSizePx) else 0.48f
+
+        val currentTranslateX = (targetLocalCenter.x - startCenterX) * p
+        val currentTranslateY = (targetLocalCenter.y - startCenterY) * p
+        val currentScale = logoScale.value * (1f + (endScale - 1f) * p)
+        val currentLogoAlpha = if (hasTarget) {
+            logoAlpha.value
+        } else {
+            logoAlpha.value * (1f - ((p - 0.65f) / 0.35f).coerceIn(0f, 1f))
+        }
+
+        RabbitBrandLogo(
+            size = startLogoDp,
+            framed = false,
+            animateGlow = false,
+            modifier = Modifier
+                .graphicsLayer {
+                    translationX = currentTranslateX
+                    translationY = currentTranslateY
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    alpha = currentLogoAlpha
+                }
+                .testTag("splash_flying_rabbit_logo")
+        )
     }
 }

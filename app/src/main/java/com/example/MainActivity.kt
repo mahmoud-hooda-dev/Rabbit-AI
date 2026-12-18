@@ -3,6 +3,8 @@ package com.example
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -81,6 +83,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,9 +91,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -420,8 +425,21 @@ fun RabbitAiApp(
         }
     }
 
+    var heroLogoCenterInRoot by remember { mutableStateOf<Offset?>(null) }
+    var heroLogoSizePx by remember { mutableFloatStateOf(0f) }
+    var splashHomeRevealProgress by remember { mutableFloatStateOf(if (showSplashScreen) 0f else 1f) }
+
+    LaunchedEffect(showSplashScreen) {
+        splashHomeRevealProgress = if (showSplashScreen) 0f else 1f
+    }
+
     val isDrawerTargetOpen = drawerState.targetValue == DrawerValue.Open || drawerState.isOpen
-    val isBackdropBlurred = isDrawerTargetOpen || showUserStudioWindow || showOwnerStudioWindow || showOwnerPinStudioModal
+    val isBackdropBlurred = isDrawerTargetOpen ||
+        showUserStudioWindow ||
+        showOwnerStudioWindow ||
+        showOwnerPinStudioModal ||
+        showDefaultAssistantDialog ||
+        showUpdateDialog
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isSplitClusterLayout = isSplitClusterLayoutSize(
@@ -473,6 +491,19 @@ fun RabbitAiApp(
             animationSpec = tween(durationMillis = 180),
             label = "LegacyBackdropScrimAlpha"
         )
+        val overlayBackdropBlurPx by animateFloatAsState(
+            targetValue = if (isBackdropBlurred) 24f else 0f,
+            animationSpec = tween(durationMillis = 220),
+            label = "OverlayBackdropBlurPx"
+        )
+        val splashBackdropBlurPx = if (splashHomeRevealProgress < 0.995f) {
+            (1f - splashHomeRevealProgress) * 30f
+        } else {
+            0f
+        }
+        val effectiveBackdropBlurPx = maxOf(overlayBackdropBlurPx, splashBackdropBlurPx)
+        val effectiveHomeAlpha = splashHomeRevealProgress.coerceIn(0f, 1f)
+        val heroLogoAlpha = if (showSplashScreen && heroLogoCenterInRoot != null) 0f else 1f
 
         val animBgColor1 by animateColorAsState(
             targetValue = if (isDarkTheme) Color(0xFF000000) else LightBackground,
@@ -547,6 +578,18 @@ fun RabbitAiApp(
                         backdropScale = 1f,
                         backdropShiftPx = 0f,
                         legacyScrimAlpha = 0f,
+                        backdropBlurPx = effectiveBackdropBlurPx,
+                        homeRevealAlpha = effectiveHomeAlpha,
+                        heroLogoAlpha = heroLogoAlpha,
+                        onHeroLogoPositioned = { center, sizePx ->
+                            if (sizePx > 0f) {
+                                heroLogoCenterInRoot = center
+                                heroLogoSizePx = sizePx
+                            } else {
+                                heroLogoCenterInRoot = null
+                                heroLogoSizePx = 0f
+                            }
+                        },
                         bgColor1 = animBgColor1,
                         bgColor2 = animBgColor2,
                         bgColor3 = animBgColor3,
@@ -611,6 +654,18 @@ fun RabbitAiApp(
                             backdropScale = backdropScale,
                             backdropShiftPx = backdropShiftPx,
                             legacyScrimAlpha = legacyScrimAlpha,
+                            backdropBlurPx = effectiveBackdropBlurPx,
+                            homeRevealAlpha = effectiveHomeAlpha,
+                            heroLogoAlpha = heroLogoAlpha,
+                            onHeroLogoPositioned = { center, sizePx ->
+                                if (sizePx > 0f) {
+                                    heroLogoCenterInRoot = center
+                                    heroLogoSizePx = sizePx
+                                } else {
+                                    heroLogoCenterInRoot = null
+                                    heroLogoSizePx = 0f
+                                }
+                            },
                             bgColor1 = animBgColor1,
                             bgColor2 = animBgColor2,
                             bgColor3 = animBgColor3,
@@ -685,11 +740,19 @@ fun RabbitAiApp(
                 }
             )
         } else if (showSplashScreen) {
-            // App Starting Animation (Animated Logo Line Drawing -> AI Stars -> Dynamic Welcome Typewriter -> Smooth Unlock)
+            // App Starting Animation: Solid canvas -> stepped-angle line + logo scale-up -> glide into home hero logo
             com.example.ui.screens.GalaxyAiSplashScreen(
                 viewModel = viewModel,
                 isDarkTheme = isDarkTheme,
-                onFinish = { viewModel.dismissSplashScreen() }
+                targetLogoCenterInRoot = heroLogoCenterInRoot,
+                targetLogoSizePx = heroLogoSizePx,
+                onRevealProgressChange = { progress ->
+                    splashHomeRevealProgress = progress
+                },
+                onFinish = {
+                    splashHomeRevealProgress = 1f
+                    viewModel.dismissSplashScreen()
+                }
             )
         }
 
@@ -779,6 +842,10 @@ private fun MainViewportScaffold(
     backdropScale: Float,
     backdropShiftPx: Float,
     legacyScrimAlpha: Float,
+    backdropBlurPx: Float = 0f,
+    homeRevealAlpha: Float = 1f,
+    heroLogoAlpha: Float = 1f,
+    onHeroLogoPositioned: (centerInRoot: Offset, sizePx: Float) -> Unit = { _, _ -> },
     bgColor1: Color,
     bgColor2: Color,
     bgColor3: Color,
@@ -794,6 +861,16 @@ private fun MainViewportScaffold(
                 scaleX = backdropScale
                 scaleY = backdropScale
                 translationX = backdropShiftPx
+                alpha = homeRevealAlpha
+                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlurPx > 0.5f) {
+                    AndroidRenderEffect.createBlurEffect(
+                        backdropBlurPx,
+                        backdropBlurPx,
+                        Shader.TileMode.CLAMP
+                    ).asComposeRenderEffect()
+                } else {
+                    null
+                }
             },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -982,7 +1059,9 @@ private fun MainViewportScaffold(
                                 snackbarHostState = snackbarHostState,
                                 onOpenRightDrawer = onOpenRightDrawer,
                                 sharedVoiceRecognizer = voiceRecognizer,
-                                onAudioPermissionGranted = onAudioPermissionGranted
+                                onAudioPermissionGranted = onAudioPermissionGranted,
+                                heroLogoAlpha = heroLogoAlpha,
+                                onHeroLogoPositioned = onHeroLogoPositioned
                             )
                             RabbitNavTab.SUGGESTIONS -> SuggestionsScreen(viewModel = viewModel)
                             RabbitNavTab.TELEMATICS -> TelematicsTerminalScreen(viewModel = viewModel)
