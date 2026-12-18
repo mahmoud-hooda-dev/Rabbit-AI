@@ -178,4 +178,22 @@ class RabbitUiLogicUnitTest {
         assertTrue(ScooterRideMode.STANDARD.labelEn.contains("Pro"))
         assertTrue(ScooterRideMode.SPORT.labelEn.contains("Ultra"))
     }
+
+    @Test
+    fun gitHubAutoUpdater_normalizesAndComparesSemanticVersionsAccurately() {
+        assertEquals("mahmoud-hooda-dev/Rabbit-AI", com.example.util.OneOsGitHubUpdater.GITHUB_REPO)
+        assertEquals("Rabbit-AI-update.apk", com.example.util.OneOsGitHubUpdater.UPDATE_APK_FILE_NAME)
+
+        assertEquals("2.2.0", com.example.util.OneOsGitHubUpdater.normalizeVersion("v2.2.0"))
+        assertEquals("3.1.0", com.example.util.OneOsGitHubUpdater.normalizeVersion(" V3.1.0 "))
+        assertEquals("3.0", com.example.util.OneOsGitHubUpdater.normalizeVersion("3.0"))
+
+        assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("v3.0.1", "3.0"))
+        assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.1.0", "3.0"))
+        assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("10.0.0", "9.9.9"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v3.0.0", "3.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v2.2.0", "3.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.0.0", "3.0.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("", "3.0"))
+    }
 }

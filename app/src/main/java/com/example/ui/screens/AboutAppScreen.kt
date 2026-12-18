@@ -121,6 +121,7 @@ fun AboutAppScreen(
     val gitHubDownloadedMb by viewModel.gitHubDownloadedMb.collectAsState()
     val gitHubTotalMb by viewModel.gitHubTotalMb.collectAsState()
     val gitHubStatusMsg by viewModel.gitHubUpdateStatusMessage.collectAsState()
+    val downloadedUpdateVersion by viewModel.downloadedUpdateVersion.collectAsState()
 
     val haptics = rememberLiquidHaptics()
     var ownerTapCount by remember { mutableIntStateOf(0) }
@@ -367,7 +368,7 @@ fun AboutAppScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "v${OneOsGitHubUpdater.CURRENT_VERSION} · $effectiveRepo",
+                                        text = "v${OneOsGitHubUpdater.installedVersionName()} · $effectiveRepo",
                                         color = textSecondary,
                                         fontSize = 10.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
@@ -412,11 +413,22 @@ fun AboutAppScreen(
 
                             val newerRelease = gitHubRelease?.takeIf { it.isNewer }
                             if (newerRelease != null) {
+                                val isAlreadyDownloaded = remember(newerRelease.normalizedVersion, downloadedUpdateVersion) {
+                                    downloadedUpdateVersion == newerRelease.normalizedVersion ||
+                                        OneOsGitHubUpdater.getDownloadedApkForVersion(
+                                            context,
+                                            newerRelease.normalizedVersion
+                                        ) != null
+                                }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(RabbitMint.copy(alpha = 0.14f))
+                                        .clickable {
+                                            haptics.click()
+                                            viewModel.openUpdateDialog()
+                                        }
                                         .padding(11.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -443,7 +455,9 @@ fun AboutAppScreen(
                                         text = newerRelease.changelog,
                                         color = textSecondary,
                                         fontSize = 10.5.sp,
-                                        lineHeight = 14.sp
+                                        lineHeight = 14.sp,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
                                     )
 
                                     if (gitHubProgress != null) {
@@ -458,7 +472,7 @@ fun AboutAppScreen(
                                                 trackColor = textSecondary.copy(alpha = 0.25f)
                                             )
                                             Text(
-                                                text = "Downloading: ${String.format("%.1f", gitHubDownloadedMb)} MB / ${String.format("%.1f", gitHubTotalMb)} MB (${(gitHubProgress!! * 100).toInt()}%)",
+                                                text = "Downloading: ${String.format(java.util.Locale.US, "%.1f", gitHubDownloadedMb)} MB / ${String.format(java.util.Locale.US, "%.1f", gitHubTotalMb)} MB (${(gitHubProgress!! * 100).toInt()}%)",
                                                 color = textSecondary,
                                                 fontSize = 10.sp
                                             )
@@ -486,7 +500,10 @@ fun AboutAppScreen(
                                             Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = if (isArabic) "تحميل وتثبيت التحديث (APK)" else "Download & Install Update",
+                                                text = when {
+                                                    isAlreadyDownloaded -> if (isArabic) "تثبيت التحديث" else "Install Update"
+                                                    else -> if (isArabic) "تحديث الآن (APK)" else "Update Now"
+                                                },
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Black
                                             )
@@ -498,7 +515,7 @@ fun AboutAppScreen(
                             Button(
                                 onClick = {
                                     haptics.click()
-                                    viewModel.checkForGitHubUpdates(context)
+                                    viewModel.checkForGitHubUpdates(context, silent = false)
                                 },
                                 enabled = !isCheckingGitHub,
                                 modifier = Modifier

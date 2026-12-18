@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Rabbit AI</string>
     <string name="widget_hub_status_label">Rabbit Hub Status</string>
-    <string name="widget_hub_status_desc">Live Cairo &amp; Giza hub scooters, battery %, and 1-tap map access.</string>
+    <string name="widget_hub_status_desc" formatted="false">Live Cairo &amp; Giza hub scooters, battery %, and 1-tap map access.</string>
     <string name="widget_recent_chats_label">Rabbit Recent Chats</string>
     <string name="widget_recent_chats_desc">One-tap access to your latest Rabbit AI chats and New Chat.</string>
 </resources>

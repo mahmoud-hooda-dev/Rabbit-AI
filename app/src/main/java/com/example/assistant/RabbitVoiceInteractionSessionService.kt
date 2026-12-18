@@ -2,6 +2,7 @@ package com.example.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
@@ -29,7 +30,11 @@ private class RabbitVoiceInteractionSession(context: Context) : VoiceInteraction
             putExtra(AssistantWakeActivity.EXTRA_FROM_SIDE_BUTTON, true)
         }
         try {
-            startAssistantActivity(wakeIntent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startAssistantActivity(wakeIntent)
+            } else {
+                context.startActivity(wakeIntent)
+            }
         } catch (_: Exception) {
             try {
                 context.startActivity(wakeIntent)

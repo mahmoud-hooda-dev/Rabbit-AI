@@ -220,8 +220,8 @@ class ZynxOs3OverhaulRobolectricTest {
         assertTrue(vm.earlyAccessBetaEnabled.value)
 
         // Verify OneOS GitHub Updater constants
-        assertEquals("3.0.0", com.example.util.OneOsGitHubUpdater.CURRENT_VERSION)
-        assertEquals("YOUR_GITHUB_USERNAME/YOUR_REPO_NAME", com.example.util.OneOsGitHubUpdater.GITHUB_REPO)
+        assertEquals(com.rabbitmobility.rabbitai.BuildConfig.VERSION_NAME, com.example.util.OneOsGitHubUpdater.CURRENT_VERSION)
+        assertEquals("mahmoud-hooda-dev/Rabbit-AI", com.example.util.OneOsGitHubUpdater.GITHUB_REPO)
 
         // Verify News & Community Likes and Comments
         val post = vm.remoteFeed.value.newsPosts.first()
@@ -308,6 +308,34 @@ class ZynxOs3OverhaulRobolectricTest {
         assertNotNull(simRelease)
         assertTrue(simRelease.isNewer)
         assertEquals("v3.1.0", simRelease.tagName)
+
+        // Verify JSON release parsing selects first .apk asset and skips non-APK files
+        val sampleJson = """
+            {
+              "tag_name": "v3.2.0",
+              "name": "Rabbit AI 3.2.0",
+              "body": "- Faster AI responses\n- Live auto-updater",
+              "published_at": "2026-12-18T12:00:00Z",
+              "assets": [
+                {
+                  "name": "SHA256SUMS.txt",
+                  "size": 128,
+                  "browser_download_url": "https://github.com/mahmoud-hooda-dev/Rabbit-AI/releases/download/v3.2.0/SHA256SUMS.txt"
+                },
+                {
+                  "name": "Rabbit-AI-v3.2.0.apk",
+                  "size": 25165824,
+                  "browser_download_url": "https://github.com/mahmoud-hooda-dev/Rabbit-AI/releases/download/v3.2.0/Rabbit-AI-v3.2.0.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = com.example.util.OneOsGitHubUpdater.parseReleaseJson(sampleJson, currentVersion = "3.0")
+        assertEquals("3.2.0", parsed.normalizedVersion)
+        assertTrue(parsed.isNewer)
+        assertEquals("Rabbit-AI-v3.2.0.apk", parsed.apkFileName)
+        assertTrue(parsed.apkDownloadUrl!!.endsWith(".apk"))
+        assertEquals("- Faster AI responses\n- Live auto-updater", parsed.changelog)
 
         // Safe install test with stub apk file
         val cacheDir = app.cacheDir

@@ -381,7 +381,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     fun buildCurrentGistJson(): String =
         com.example.data.remote.ZynxRemoteFeedService.buildFullGistJson(_remoteFeed.value)
 
-    // --- OneOS GitHub Real OTA APK Updater State ---
+    // --- GitHub Releases Live Auto-Updater State (`mahmoud-hooda-dev/Rabbit-AI`) ---
     private val _gitHubRelease = MutableStateFlow<com.example.util.GitHubReleaseInfo?>(null)
     val gitHubRelease: StateFlow<com.example.util.GitHubReleaseInfo?> = _gitHubRelease.asStateFlow()
 
@@ -400,47 +400,130 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _gitHubUpdateStatusMessage = MutableStateFlow<String?>(null)
     val gitHubUpdateStatusMessage: StateFlow<String?> = _gitHubUpdateStatusMessage.asStateFlow()
 
-    fun checkForGitHubUpdates(context: Context, customRepo: String? = null) {
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
+    private val _downloadedUpdateVersion = MutableStateFlow<String?>(null)
+    val downloadedUpdateVersion: StateFlow<String?> = _downloadedUpdateVersion.asStateFlow()
+
+    private val _awaitingInstallPermission = MutableStateFlow(false)
+    val awaitingInstallPermission: StateFlow<Boolean> = _awaitingInstallPermission.asStateFlow()
+
+    private val _updateDialogError = MutableStateFlow<String?>(null)
+    val updateDialogError: StateFlow<String?> = _updateDialogError.asStateFlow()
+
+    private var hasRunStartupUpdateCheck = false
+    private var dismissedUpdateVersion: String? = null
+    private var pendingInstallApkFile: java.io.File? = null
+
+    fun runStartupUpdateCheck(context: Context) {
+        if (hasRunStartupUpdateCheck) return
+        hasRunStartupUpdateCheck = true
+        checkForGitHubUpdates(context = context.applicationContext, silent = true)
+    }
+
+    fun openUpdateDialog() {
+        _updateDialogError.value = null
+        if (_gitHubRelease.value?.isNewer == true) {
+            _showUpdateDialog.value = true
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        dismissedUpdateVersion = _gitHubRelease.value?.normalizedVersion
+        _showUpdateDialog.value = false
+        _updateDialogError.value = null
+    }
+
+    fun isReleaseAlreadyDownloaded(context: Context, release: com.example.util.GitHubReleaseInfo?): Boolean {
+        val target = release ?: return false
+        val version = target.normalizedVersion
+        if (version.isBlank()) return false
+        if (_downloadedUpdateVersion.value == version) {
+            return com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(context, version) != null
+        }
+        val existing = com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(context, version)
+        if (existing != null) {
+            _downloadedUpdateVersion.value = version
+            return true
+        }
+        return false
+    }
+
+    fun checkForGitHubUpdates(
+        context: Context,
+        customRepo: String? = null,
+        silent: Boolean = false
+    ) {
         if (_isCheckingGitHub.value) return
         val effectiveRepo = customRepo ?: com.example.util.OneOsGitHubUpdater.getEffectiveRepo(context)
+        val installedVer = com.example.util.OneOsGitHubUpdater.installedVersionName()
         viewModelScope.launch {
             _isCheckingGitHub.value = true
-            _gitHubUpdateStatusMessage.value = if (_isArabic.value) "جارٍ فحص تحديثات GitHub ($effectiveRepo)..." else "Checking GitHub releases ($effectiveRepo)..."
+            if (!silent) {
+                _updateDialogError.value = null
+                _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                    "جارٍ فحص التحديثات ($effectiveRepo)..."
+                } else {
+                    "Checking for updates ($effectiveRepo)..."
+                }
+            }
             try {
-                val result = com.example.util.OneOsGitHubUpdater.checkLatestRelease(effectiveRepo)
+                val result = com.example.util.OneOsGitHubUpdater.checkLatestRelease(
+                    repo = effectiveRepo,
+                    currentVersion = installedVer
+                )
                 val release = result.getOrNull()
-                _gitHubRelease.value = release
-                if (release != null && release.isNewer) {
-                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                        "يتوفر تحديث جديد: ${release.title} (${release.tagName})"
-                    } else {
-                        "New release available: ${release.title} (${release.tagName})"
+                if (release != null) {
+                    _gitHubRelease.value = release
+                    val cachedApk = com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(
+                        context,
+                        release.normalizedVersion
+                    )
+                    _downloadedUpdateVersion.value = if (cachedApk != null) release.normalizedVersion else null
+                    if (release.apkSizeMb > 0f) {
+                        _gitHubTotalMb.value = release.apkSizeMb
                     }
-                } else if (release != null) {
-                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                        "أنت على أحدث إصدار v${com.example.util.OneOsGitHubUpdater.CURRENT_VERSION} ✓"
-                    } else {
-                        "App is up to date (v${com.example.util.OneOsGitHubUpdater.CURRENT_VERSION}) ✓"
+
+                    if (release.isNewer) {
+                        if (!silent) {
+                            _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                                "يتوفر تحديث جديد: v${release.normalizedVersion}"
+                            } else {
+                                "Update available: v${release.normalizedVersion}"
+                            }
+                            _showUpdateDialog.value = true
+                        } else if (dismissedUpdateVersion != release.normalizedVersion && !release.apkDownloadUrl.isNullOrBlank()) {
+                            _showUpdateDialog.value = true
+                        }
+                    } else if (!silent) {
+                        _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                            "أنت على أحدث إصدار (v$installedVer)"
+                        } else {
+                            "You're on the latest version (v$installedVer)"
+                        }
                     }
                 } else {
-                    val exMsg = result.exceptionOrNull()?.localizedMessage
-                    if (exMsg != null && exMsg.contains("404")) {
-                        _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                            "المستودع '$effectiveRepo' غير متاح أو لا توجد به إصدارات حالياً. التطبيق على v3.0.0 ✓"
+                    // Fail silently during automatic startup checks; show subtle error only for manual checks
+                    if (!silent) {
+                        val exMsg = result.exceptionOrNull()?.localizedMessage
+                        _gitHubUpdateStatusMessage.value = if (!exMsg.isNullOrBlank()) {
+                            exMsg
+                        } else if (_isArabic.value) {
+                            "تعذر التحقق من التحديثات. تحقق من الاتصال بالإنترنت."
                         } else {
-                            "Repo '$effectiveRepo' has no releases yet. App is on v3.0.0 ✓"
-                        }
-                    } else {
-                        refreshRemoteFeedAndCheckUpdates(promptIfUpToDate = true)
-                        _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                            "ZynxOS 3.0.0 محدث بالكامل ✓"
-                        } else {
-                            "ZynxOS 3.0.0 is up to date ✓"
+                            "Unable to check for updates. Please check your connection."
                         }
                     }
                 }
             } catch (e: Exception) {
-                _gitHubUpdateStatusMessage.value = e.localizedMessage ?: "Check completed"
+                if (!silent) {
+                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                        "تعذر التحقق من التحديثات: ${e.localizedMessage ?: "خطأ في الشبكة"}"
+                    } else {
+                        "Unable to check for updates: ${e.localizedMessage ?: "Network error"}"
+                    }
+                }
             } finally {
                 _isCheckingGitHub.value = false
             }
@@ -450,11 +533,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     fun simulateGitHubUpdate(tagName: String = "v3.1.0") {
         val sim = com.example.util.OneOsGitHubUpdater.createSimulatedRelease(tagName)
         _gitHubRelease.value = sim
+        _updateDialogError.value = null
+        _downloadedUpdateVersion.value = null
         _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
             "يتوفر تحديث تجريبي: ${sim.title} (${sim.tagName})"
         } else {
             "New release available: ${sim.title} (${sim.tagName})"
         }
+        _showUpdateDialog.value = true
     }
 
     fun setCustomGitHubRepo(context: Context, repo: String?) {
@@ -462,38 +548,105 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun downloadAndInstallGitHubApk(context: Context, downloadUrl: String? = null) {
-        val targetUrl = downloadUrl ?: _gitHubRelease.value?.apkDownloadUrl ?: return
+        val release = _gitHubRelease.value
+        val targetVersion = release?.normalizedVersion.orEmpty()
+        val targetUrl = downloadUrl ?: release?.apkDownloadUrl ?: return
+
+        // If already downloaded for this version, trigger install immediately
+        if (targetVersion.isNotBlank()) {
+            val existingApk = com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(context, targetVersion)
+            if (existingApk != null) {
+                _downloadedUpdateVersion.value = targetVersion
+                _updateDialogError.value = null
+                launchApkInstallWithPermissionCheck(context, existingApk)
+                return
+            }
+        }
+
+        if (_gitHubDownloadProgress.value != null) return
+
         viewModelScope.launch {
-            _gitHubDownloadProgress.value = 0.05f
+            _updateDialogError.value = null
+            _awaitingInstallPermission.value = false
+            _gitHubDownloadProgress.value = 0f
+            _gitHubDownloadedMb.value = 0f
+            if (release != null && release.apkSizeMb > 0f) {
+                _gitHubTotalMb.value = release.apkSizeMb
+            }
             try {
-                val apkFile = if (targetUrl.contains("releases/download/v3.1.0/RabbitAI-v3.1.0-release.apk")) {
-                    // For simulated test releases, create a valid stub file in cache
-                    val cacheDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
-                    if (!cacheDir.exists()) cacheDir.mkdirs()
-                    val stubFile = java.io.File(cacheDir, "rabbit_ai_v3.1.0_simulated.apk")
-                    if (!stubFile.exists()) {
-                        stubFile.writeBytes("PK\u0003\u0004SimulatedApkPackageArchiveStub".toByteArray())
-                    }
-                    stubFile.setReadable(true, false)
-                    _gitHubDownloadProgress.value = 1f
-                    _gitHubDownloadedMb.value = 48.5f
-                    stubFile
-                } else {
-                    com.example.util.OneOsGitHubUpdater.downloadApk(
-                        context = context,
-                        downloadUrl = targetUrl
-                    ) { progress, downloaded, total ->
-                        _gitHubDownloadProgress.value = progress
-                        _gitHubDownloadedMb.value = downloaded
-                        _gitHubTotalMb.value = total
-                    }
+                val apkFile = com.example.util.OneOsGitHubUpdater.downloadApk(
+                    context = context,
+                    downloadUrl = targetUrl,
+                    targetFileName = com.example.util.OneOsGitHubUpdater.UPDATE_APK_FILE_NAME,
+                    releaseVersion = targetVersion.ifBlank { null }
+                ) { progress, downloaded, total ->
+                    _gitHubDownloadProgress.value = progress
+                    _gitHubDownloadedMb.value = downloaded
+                    _gitHubTotalMb.value = total
                 }
-                _gitHubDownloadProgress.value = 1f
-                com.example.util.OneOsGitHubUpdater.installApk(context, apkFile)
+                _downloadedUpdateVersion.value = targetVersion.ifBlank { null }
+                _gitHubDownloadProgress.value = null
+                launchApkInstallWithPermissionCheck(context, apkFile)
             } catch (e: Exception) {
-                _gitHubUpdateStatusMessage.value = "Download error: ${e.localizedMessage ?: "Failed"}"
+                val errText = if (_isArabic.value) {
+                    "فشل التنزيل: ${e.localizedMessage ?: "خطأ غير متوقع"}"
+                } else {
+                    "Download failed: ${e.localizedMessage ?: "Please try again"}"
+                }
+                _updateDialogError.value = errText
+                _gitHubUpdateStatusMessage.value = errText
                 _gitHubDownloadProgress.value = null
             }
+        }
+    }
+
+    private fun launchApkInstallWithPermissionCheck(context: Context, apkFile: java.io.File) {
+        val result = com.example.util.OneOsGitHubUpdater.installApk(context, apkFile)
+        when (result) {
+            com.example.util.InstallLaunchResult.NEEDS_PERMISSION -> {
+                pendingInstallApkFile = apkFile
+                _awaitingInstallPermission.value = true
+                _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                    "يرجى السماح بتثبيت التطبيقات غير المعروفة للمتابعة."
+                } else {
+                    "Please allow \"Install unknown apps\" to continue."
+                }
+            }
+            com.example.util.InstallLaunchResult.LAUNCHED -> {
+                pendingInstallApkFile = null
+                _awaitingInstallPermission.value = false
+                _updateDialogError.value = null
+            }
+            com.example.util.InstallLaunchResult.FAILED -> {
+                pendingInstallApkFile = null
+                _awaitingInstallPermission.value = false
+                val msg = if (_isArabic.value) {
+                    "تعذر تشغيل مثبت النظام لهذا الملف."
+                } else {
+                    "Unable to launch the Android package installer."
+                }
+                _updateDialogError.value = msg
+                _gitHubUpdateStatusMessage.value = msg
+            }
+        }
+    }
+
+    /**
+     * Automatically resumes APK installation when the user returns from Settings after granting
+     * `REQUEST_INSTALL_PACKAGES` ("Install unknown apps") permission.
+     */
+    fun onResumeCheckPendingUpdateInstall(context: Context) {
+        if (!_awaitingInstallPermission.value) return
+        if (!com.example.util.OneOsGitHubUpdater.canInstallPackages(context)) return
+
+        val apkToInstall = pendingInstallApkFile?.takeIf { it.exists() && it.length() > 0L }
+            ?: _gitHubRelease.value?.normalizedVersion?.let { ver ->
+                com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(context, ver)
+            }
+        _awaitingInstallPermission.value = false
+        pendingInstallApkFile = null
+        if (apkToInstall != null) {
+            launchApkInstallWithPermissionCheck(context, apkToInstall)
         }
     }
 

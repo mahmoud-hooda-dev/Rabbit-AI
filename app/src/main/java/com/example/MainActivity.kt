@@ -288,6 +288,14 @@ fun RabbitAiApp(
     val isOfflineServiceOpen by viewModel.isOfflineServiceOpen.collectAsState()
     val showConnectivityRestoredBanner by viewModel.showConnectivityRestoredBanner.collectAsState()
     val reopenHomeNonce by viewModel.reopenHomeNonce.collectAsState()
+    val gitHubRelease by viewModel.gitHubRelease.collectAsState()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
+    val gitHubDownloadProgress by viewModel.gitHubDownloadProgress.collectAsState()
+    val gitHubDownloadedMb by viewModel.gitHubDownloadedMb.collectAsState()
+    val gitHubTotalMb by viewModel.gitHubTotalMb.collectAsState()
+    val downloadedUpdateVersion by viewModel.downloadedUpdateVersion.collectAsState()
+    val awaitingInstallPermission by viewModel.awaitingInstallPermission.collectAsState()
+    val updateDialogError by viewModel.updateDialogError.collectAsState()
 
     // Shared VoiceRecognizerManager for bottom Search Bar voice dictation
     val context = LocalContext.current
@@ -357,12 +365,18 @@ fun RabbitAiApp(
                     showDefaultAssistantDialog = false
                 }
                 isDefaultAssistantHeld = heldNow
+                viewModel.onResumeCheckPendingUpdateInstall(context)
             }
         }
         lifecycleOwner?.lifecycle?.addObserver(observer)
         onDispose {
             lifecycleOwner?.lifecycle?.removeObserver(observer)
         }
+    }
+
+    // Non-blocking background startup check for latest GitHub release
+    LaunchedEffect(Unit) {
+        viewModel.runStartupUpdateCheck(context)
     }
 
     LaunchedEffect(initialExternalQuery, initialRestoreSessionId, initialOpenTab) {
@@ -712,6 +726,37 @@ fun RabbitAiApp(
                 onDismiss = {
                     AssistantRoleHelper.markAssistantPromptHandled(context)
                     showDefaultAssistantDialog = false
+                }
+            )
+        }
+
+        val activeNewerRelease = gitHubRelease?.takeIf { it.isNewer }
+        if (showUpdateDialog && activeNewerRelease != null && !showVersion21Intro && !showSplashScreen) {
+            val isAlreadyDownloaded = remember(activeNewerRelease.normalizedVersion, downloadedUpdateVersion) {
+                downloadedUpdateVersion == activeNewerRelease.normalizedVersion ||
+                    com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(
+                        context,
+                        activeNewerRelease.normalizedVersion
+                    ) != null
+            }
+            com.example.ui.components.AppUpdateDialog(
+                release = activeNewerRelease,
+                isDark = isDarkTheme,
+                isArabic = isArabic,
+                downloadProgress = gitHubDownloadProgress,
+                downloadedMb = gitHubDownloadedMb,
+                totalMb = gitHubTotalMb,
+                isAlreadyDownloaded = isAlreadyDownloaded,
+                awaitingInstallPermission = awaitingInstallPermission,
+                errorMessage = updateDialogError,
+                onUpdateOrInstallClick = {
+                    viewModel.downloadAndInstallGitHubApk(
+                        context = context,
+                        downloadUrl = activeNewerRelease.apkDownloadUrl
+                    )
+                },
+                onDismiss = {
+                    viewModel.dismissUpdateDialog()
                 }
             )
         }

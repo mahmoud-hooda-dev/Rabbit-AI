@@ -68,12 +68,21 @@ object ImageUtils {
             } ?: return@withContext null
 
             val orientation = try {
-                context.contentResolver.openInputStream(uri)?.use { exifStream ->
-                    ExifInterface(exifStream).getAttributeInt(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    context.contentResolver.openInputStream(uri)?.use { exifStream ->
+                        ExifInterface(exifStream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                } else if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                    ExifInterface(uri.path!!).getAttributeInt(
                         ExifInterface.TAG_ORIENTATION,
                         ExifInterface.ORIENTATION_NORMAL
                     )
-                } ?: ExifInterface.ORIENTATION_NORMAL
+                } else {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
             } catch (_: Exception) {
                 ExifInterface.ORIENTATION_NORMAL
             }

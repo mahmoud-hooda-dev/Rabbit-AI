@@ -29,21 +29,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
+import android.widget.Toast
+import androidx.core.net.toUri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Shield
@@ -102,6 +107,7 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ZynxCyanGlow
 import com.example.ui.theme.ZynxElectricBlue
 import com.example.ui.theme.ZynxVioletGlow
+import com.example.util.AppBackgroundResetGuard
 import com.example.util.rememberLiquidHaptics
 
 /**
@@ -621,7 +627,7 @@ fun RabbitGeminiDrawer(
             CleanDrawerMenuItem(
                 title = if (isArabic) "الدعم الفني والأسئلة الشائعة" else "Customer Support & FAQs",
                 subtitle = if (isArabic) "حل مشكلات الرحلات والرمز 2514" else "Instant FAQ search & safety reporting",
-                icon = Icons.Default.HelpOutline,
+                icon = Icons.AutoMirrored.Filled.HelpOutline,
                 iconTint = Color(0xFFFB7185),
                 isSelected = currentTab == RabbitNavTab.SUPPORT,
                 isDark = isDark,
@@ -653,6 +659,78 @@ fun RabbitGeminiDrawer(
                 onClick = {
                     haptics.click()
                     viewModel.setTab(RabbitNavTab.ABOUT_APP)
+                    onCloseDrawer()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // ==========================================
+            // Section 3A: WEB PLATFORMS
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "منصات الويب" else "WEB PLATFORMS",
+                accentColor = Color(0xFF38BDF8)
+            )
+
+            CleanDrawerMenuItem(
+                title = "ZynxOS",
+                subtitle = if (isArabic) "فتح موقع ZynxOS الرسمي" else "zynx-os-web.vercel.app",
+                icon = Icons.Default.Language,
+                iconTint = Color(0xFF38BDF8),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_zynxos_web_button",
+                onClick = {
+                    haptics.click()
+                    AppBackgroundResetGuard.suppressNextReset()
+                    runCatching {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            "https://zynx-os-web.vercel.app/".toUri()
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        drawerContext.startActivity(intent)
+                    }.onFailure {
+                        Toast.makeText(
+                            drawerContext,
+                            if (isArabic) "تعذر فتح المتصفح لـ ZynxOS" else "Unable to open browser for ZynxOS",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    onCloseDrawer()
+                }
+            )
+
+            CleanDrawerMenuItem(
+                title = "Rabbit AI Web",
+                subtitle = if (isArabic) "فتح منصة Rabbit AI على الويب" else "rabbit-ai-web.vercel.app",
+                icon = Icons.Default.OpenInBrowser,
+                iconTint = Color(0xFF10D876),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_rabbit_ai_web_button",
+                onClick = {
+                    haptics.click()
+                    AppBackgroundResetGuard.suppressNextReset()
+                    runCatching {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            "https://rabbit-ai-web.vercel.app/".toUri()
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        drawerContext.startActivity(intent)
+                    }.onFailure {
+                        Toast.makeText(
+                            drawerContext,
+                            if (isArabic) "تعذر فتح المتصفح لـ Rabbit AI Web" else "Unable to open browser for Rabbit AI Web",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                     onCloseDrawer()
                 }
             )
