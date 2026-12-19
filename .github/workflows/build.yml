@@ -26,15 +26,48 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Generate Upload Key & Build Signed Release APK
+      - name: Configure Consistent Signing & Build Signed Release APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
-          keytool -genkey -v -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias upload -storepass android -keypass android -dname "CN=RabbitAI, OU=Dev, O=Rabbit, L=Alexandria, S=Alexandria, C=EG"
+
+          SIGNING_STORE="$GITHUB_WORKSPACE/rabbit-signing.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Using persistent signing keystore from GitHub Secrets."
+            echo "$KEYSTORE_BASE64" | base64 -d > "$SIGNING_STORE"
+            SIGNING_STORE_PASS="$KEYSTORE_PASSWORD"
+            SIGNING_KEY_ALIAS="$KEY_ALIAS"
+            SIGNING_KEY_PASS="$KEY_PASSWORD"
+          elif [ -f "$GITHUB_WORKSPACE/debug.keystore.base64" ]; then
+            echo "KEYSTORE_BASE64 secret not set; using repository keystore (debug.keystore.base64) for consistent OTA signing."
+            base64 -d "$GITHUB_WORKSPACE/debug.keystore.base64" > "$SIGNING_STORE"
+            SIGNING_STORE_PASS="android"
+            SIGNING_KEY_ALIAS="androiddebugkey"
+            SIGNING_KEY_PASS="android"
+          else
+            echo "::error::No persistent signing keystore found. Configure KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD secrets."
+            exit 1
+          fi
+
+          VERSION_CODE="${{ github.run_number }}"
+          VERSION_NAME="1.0.${{ github.run_number }}"
+          echo "Building Rabbit AI versionCode=$VERSION_CODE versionName=$VERSION_NAME"
+
           gradle assembleRelease \
-            -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/my-upload-key.jks" \
-            -Pandroid.injected.signing.store.password=android \
-            -Pandroid.injected.signing.key.alias=upload \
-            -Pandroid.injected.signing.key.password=android
+            -PversionCode="$VERSION_CODE" \
+            -PversionName="$VERSION_NAME" \
+            -Pandroid.injected.signing.store.file="$SIGNING_STORE" \
+            -Pandroid.injected.signing.store.password="$SIGNING_STORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$SIGNING_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$SIGNING_KEY_PASS"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/rabbit-signing.jks"
 
       - name: Upload Ready APK
         uses: actions/upload-artifact@v4
@@ -46,6 +79,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Rabbit AI Updates v1.0.${{ github.run_number }}
-          files: app/build/outputs/apk/release/*.apk
+          name: Rabbit AI v1.0.${{ github.run_number }}
+          draft: false
+          prerelease: false
           make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: app/build/outputs/apk/release/*.apk

@@ -16,8 +16,17 @@ android {
     applicationId = "com.rabbitmobility.rabbitai"
     minSdk = 23
     targetSdk = 36
-    versionCode = 30
-    versionName = "3.0"
+    val propVersionCode = (project.findProperty("versionCode") as String?)
+      ?.trim()
+      ?.toIntOrNull()
+      ?: 1
+    val propVersionName = (project.findProperty("versionName") as String?)
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+      ?: "1.0.0"
+
+    versionCode = propVersionCode
+    versionName = propVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

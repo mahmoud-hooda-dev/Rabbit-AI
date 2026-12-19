@@ -58,7 +58,7 @@ object OneOsGitHubUpdater {
     private const val LEGACY_PLACEHOLDER_REPO = "YOUR_GITHUB_USERNAME/YOUR_REPO_NAME"
 
     fun installedVersionName(): String {
-        return BuildConfig.VERSION_NAME.trim().ifBlank { "3.0" }
+        return BuildConfig.VERSION_NAME.trim().ifBlank { "1.0.0" }
     }
 
     /**
@@ -168,6 +168,7 @@ object OneOsGitHubUpdater {
             try {
                 conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    useCaches = false
                     connectTimeout = 8_000
                     readTimeout = 10_000
                     setRequestProperty("Accept", "application/vnd.github+json")
