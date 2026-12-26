@@ -227,4 +227,32 @@ class RabbitUiLogicUnitTest {
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.0.0", "3.0.0"))
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("", "3.0"))
     }
+
+    @Test
+    fun localAccountAuth_enforcesRulesOwnerDigestAndBanCheck() {
+        val mgr = com.example.util.LocalAccountAuthManager.Companion
+        assertEquals("hooda", mgr.normalizeUsername("  @HOODA "))
+        assertTrue(mgr.isReservedOwnerUsername("@Hooda"))
+        assertFalse(mgr.isReservedOwnerUsername("alex"))
+
+        assertTrue(mgr.isBannedUsername("1234"))
+        assertTrue(mgr.isBannedUsername("@1234"))
+        assertFalse(mgr.isBannedUsername("12345"))
+
+        assertTrue(mgr.verifyOwnerPassword("2882011Mm"))
+        assertFalse(mgr.verifyOwnerPassword("2882011mm"))
+        assertFalse(mgr.verifyOwnerPassword("wrong"))
+
+        assertTrue(mgr.isValidUsernameFormat("alex_01.dev"))
+        assertFalse(mgr.isValidUsernameFormat("ab"))
+        assertFalse(mgr.isValidUsernameFormat("bad user"))
+
+        val saltA = ByteArray(16) { it.toByte() }
+        val saltB = ByteArray(16) { (it + 1).toByte() }
+        val hashA1 = mgr.hashPasswordPbkdf2("Secret123", saltA)
+        val hashA2 = mgr.hashPasswordPbkdf2("Secret123", saltA)
+        val hashB = mgr.hashPasswordPbkdf2("Secret123", saltB)
+        assertEquals(hashA1, hashA2)
+        assertFalse(hashA1 == hashB)
+    }
 }

@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -301,9 +302,113 @@ fun RabbitGeminiDrawer(
             }
         }
 
+        val activeLocalAccount by viewModel.activeLocalAccount.collectAsState()
         val googleAccount by viewModel.googleAccount.collectAsState()
         var showGoogleDialog by remember { mutableStateOf(false) }
         val isGoogleChooserBusy by viewModel.isGoogleAuthBusy.collectAsState()
+
+        // Rabbit @username Profile Card (with glowing cyan-to-purple Verified Owner badge for @hooda) & Switch Account
+        if (activeLocalAccount != null) {
+            val localAcct = activeLocalAccount!!
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawerDockWave(1)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardBg)
+                    .border(
+                        width = if (localAcct.isVerifiedOwner) 1.dp else 0.6.dp,
+                        brush = if (localAcct.isVerifiedOwner) {
+                            Brush.horizontalGradient(listOf(ZynxCyanGlow, ZynxVioletGlow))
+                        } else {
+                            Brush.horizontalGradient(
+                                listOf(
+                                    if (isDark) Color(0x18FFFFFF) else Color(0x52FFFFFF),
+                                    if (isDark) Color(0x18FFFFFF) else Color(0x52FFFFFF)
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .clickable {
+                        haptics.click()
+                        viewModel.openSwitchAccountOverlay()
+                        onCloseDrawer()
+                    }
+                    .padding(11.dp)
+                    .testTag("drawer_local_account_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (localAcct.isVerifiedOwner) {
+                                    Brush.linearGradient(listOf(ZynxCyanGlow, ZynxVioletGlow))
+                                } else {
+                                    Brush.linearGradient(listOf(Color(0xFF27272A), Color(0xFF3F3F46)))
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = localAcct.username.take(1).uppercase(),
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = localAcct.handle,
+                                color = textPrimaryColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (localAcct.isVerifiedOwner) {
+                                VerifiedOwnerBadge(compact = true)
+                            }
+                        }
+                        Text(
+                            text = if (isArabic) "اضغط لتبديل الحساب" else "Tap to switch account",
+                            color = textSecondaryColor,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ZynxCyanGlow.copy(alpha = 0.16f))
+                            .clickable {
+                                haptics.click()
+                                viewModel.openSwitchAccountOverlay()
+                                onCloseDrawer()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .testTag("drawer_switch_account_button")
+                    ) {
+                        Text(
+                            text = if (isArabic) "تبديل" else "Switch",
+                            color = ZynxCyanGlow,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+        }
 
         Box(
             modifier = Modifier
@@ -659,7 +764,7 @@ fun RabbitGeminiDrawer(
                 subtitle = if (hasAvailableUpdate) {
                     if (isArabic) "تحديث جديد متاح · اضغط للتثبيت" else "Update ready · Tap to install"
                 } else {
-                    if (isArabic) "ZynxOS 3 وفحص التحديثات عبر GitHub" else "ZynxOS 3 & GitHub OTA updater"
+                    if (isArabic) "ZynxOS 3.1 وفحص التحديثات عبر GitHub" else "ZynxOS 3.1 & GitHub OTA updater"
                 },
                 icon = Icons.Default.Info,
                 iconTint = if (hasAvailableUpdate) Color(0xFF10D876) else Color(0xFFA855F7),

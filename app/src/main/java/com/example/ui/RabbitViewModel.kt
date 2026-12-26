@@ -180,6 +180,92 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("rabbit_app_prefs", android.content.Context.MODE_PRIVATE)
     private val installGatePrefs = application.getSharedPreferences("rabbit_install_gate", android.content.Context.MODE_PRIVATE)
 
+    // --- LOCAL @USERNAME AUTH, PERSISTENT AUTO-LOGIN & INSTAGRAM-STYLE SAVED LOGINS ---
+    private val localAuthManager = com.example.util.LocalAccountAuthManager(application)
+
+    private val _activeLocalAccount = MutableStateFlow(localAuthManager.getActiveSession())
+    val activeLocalAccount: StateFlow<com.example.util.LocalUserAccount?> = _activeLocalAccount.asStateFlow()
+
+    private val _savedLocalLogins = MutableStateFlow(localAuthManager.getSavedLogins())
+    val savedLocalLogins: StateFlow<List<com.example.util.SavedLoginEntry>> = _savedLocalLogins.asStateFlow()
+
+    private val _showLocalAuthSwitcher = MutableStateFlow(false)
+    val showLocalAuthSwitcher: StateFlow<Boolean> = _showLocalAuthSwitcher.asStateFlow()
+
+    private val _pendingSaveLoginAccount = MutableStateFlow<com.example.util.LocalUserAccount?>(null)
+    val pendingSaveLoginAccount: StateFlow<com.example.util.LocalUserAccount?> = _pendingSaveLoginAccount.asStateFlow()
+
+    fun openSwitchAccountOverlay() {
+        _savedLocalLogins.value = localAuthManager.getSavedLogins()
+        _showLocalAuthSwitcher.value = true
+    }
+
+    fun closeSwitchAccountOverlay() {
+        _showLocalAuthSwitcher.value = false
+    }
+
+    fun createLocalAccount(username: String, password: String): com.example.util.LocalAuthResult {
+        val result = localAuthManager.createAccount(username, password)
+        if (result is com.example.util.LocalAuthResult.Success) {
+            _activeLocalAccount.value = result.account
+            _savedLocalLogins.value = localAuthManager.getSavedLogins()
+            _showLocalAuthSwitcher.value = false
+            _pendingSaveLoginAccount.value = if (result.shouldPromptSave) result.account else null
+        }
+        return result
+    }
+
+    fun loginLocalAccount(username: String, password: String): com.example.util.LocalAuthResult {
+        val result = localAuthManager.login(username, password)
+        if (result is com.example.util.LocalAuthResult.Success) {
+            _activeLocalAccount.value = result.account
+            _savedLocalLogins.value = localAuthManager.getSavedLogins()
+            _showLocalAuthSwitcher.value = false
+            _pendingSaveLoginAccount.value = if (result.shouldPromptSave) result.account else null
+        }
+        return result
+    }
+
+    fun loginWithSavedLocalAccount(username: String): com.example.util.LocalAuthResult {
+        val result = localAuthManager.loginWithSavedAccount(username)
+        if (result is com.example.util.LocalAuthResult.Success) {
+            _activeLocalAccount.value = result.account
+            _savedLocalLogins.value = localAuthManager.getSavedLogins()
+            _showLocalAuthSwitcher.value = false
+            _pendingSaveLoginAccount.value = null
+        }
+        return result
+    }
+
+    fun confirmSavePendingLogin() {
+        val target = _pendingSaveLoginAccount.value ?: return
+        localAuthManager.saveLoginFor(target)
+        _activeLocalAccount.value = target.copy(isSaved = true)
+        _savedLocalLogins.value = localAuthManager.getSavedLogins()
+        _pendingSaveLoginAccount.value = null
+    }
+
+    fun dismissSavePendingLogin() {
+        _pendingSaveLoginAccount.value = null
+    }
+
+    fun removeSavedLocalLogin(username: String) {
+        localAuthManager.removeSavedLogin(username)
+        _savedLocalLogins.value = localAuthManager.getSavedLogins()
+        val current = _activeLocalAccount.value
+        if (current != null && current.username == com.example.util.LocalAccountAuthManager.normalizeUsername(username)) {
+            _activeLocalAccount.value = current.copy(isSaved = false)
+        }
+    }
+
+    fun signOutLocalAccount() {
+        localAuthManager.clearActiveSession()
+        _activeLocalAccount.value = null
+        _pendingSaveLoginAccount.value = null
+        _savedLocalLogins.value = localAuthManager.getSavedLogins()
+        _showLocalAuthSwitcher.value = true
+    }
+
     // --- RABBIT MOBILITY AI PRO BILLING BRIDGE (Zero fake free unlock) ---
     val billingBridge = com.example.billing.AndroidBillingBridge(application)
     val billingState: StateFlow<com.example.billing.BillingEntitlementState> = billingBridge.state

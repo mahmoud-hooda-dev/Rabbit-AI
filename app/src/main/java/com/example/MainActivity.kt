@@ -314,6 +314,10 @@ fun RabbitAiApp(
     val downloadedUpdateVersion by viewModel.downloadedUpdateVersion.collectAsState()
     val awaitingInstallPermission by viewModel.awaitingInstallPermission.collectAsState()
     val updateDialogError by viewModel.updateDialogError.collectAsState()
+    val activeLocalAccount by viewModel.activeLocalAccount.collectAsState()
+    val savedLocalLogins by viewModel.savedLocalLogins.collectAsState()
+    val showLocalAuthSwitcher by viewModel.showLocalAuthSwitcher.collectAsState()
+    val pendingSaveLoginAccount by viewModel.pendingSaveLoginAccount.collectAsState()
 
     // Shared VoiceRecognizerManager for bottom Search Bar voice dictation
     val context = LocalContext.current
@@ -534,12 +538,12 @@ fun RabbitAiApp(
             label = "animBgColor1"
         )
         val animBgColor2 by animateColorAsState(
-            targetValue = if (isDarkTheme) Color(0xFF080809) else Color(0xFFE8EBF0),
+            targetValue = if (isDarkTheme) Color(0xFF000000) else Color(0xFFE8EBF0),
             animationSpec = tween(durationMillis = 360),
             label = "animBgColor2"
         )
         val animBgColor3 by animateColorAsState(
-            targetValue = if (isDarkTheme) Color(0xFF131314) else LightSurfaceElevated,
+            targetValue = if (isDarkTheme) Color(0xFF000000) else LightSurfaceElevated,
             animationSpec = tween(durationMillis = 360),
             label = "animBgColor3"
         )
@@ -844,6 +848,35 @@ fun RabbitAiApp(
                 onDismiss = {
                     viewModel.dismissUpdateDialog()
                 }
+            )
+        }
+
+        // One-Time Install Auth & Switch Account Overlay (skips completely once logged in & persisted!)
+        val showAuthGate = !showVersion21Intro && !showSplashScreen &&
+            (activeLocalAccount == null || showLocalAuthSwitcher)
+        if (showAuthGate) {
+            com.example.ui.components.RabbitLocalAuthOverlay(
+                isDark = isDarkTheme,
+                isArabic = isArabic,
+                savedLogins = savedLocalLogins,
+                showCloseButton = activeLocalAccount != null,
+                onCreateAccount = { user, pass -> viewModel.createLocalAccount(user, pass) },
+                onLogin = { user, pass -> viewModel.loginLocalAccount(user, pass) },
+                onLoginWithSaved = { user -> viewModel.loginWithSavedLocalAccount(user) },
+                onRemoveSaved = { user -> viewModel.removeSavedLocalLogin(user) },
+                onClose = { viewModel.closeSwitchAccountOverlay() }
+            )
+        }
+
+        // Instagram-style "Save login info?" prompt right after login or create account
+        val pendingSave = pendingSaveLoginAccount
+        if (pendingSave != null && !showAuthGate && !showVersion21Intro && !showSplashScreen) {
+            com.example.ui.components.SaveLoginPromptDialog(
+                account = pendingSave,
+                isDark = isDarkTheme,
+                isArabic = isArabic,
+                onSave = { viewModel.confirmSavePendingLogin() },
+                onNotNow = { viewModel.dismissSavePendingLogin() }
             )
         }
     }

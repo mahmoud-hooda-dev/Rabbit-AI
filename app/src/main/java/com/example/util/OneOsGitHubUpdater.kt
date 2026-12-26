@@ -62,7 +62,7 @@ object OneOsGitHubUpdater {
     private const val LEGACY_PLACEHOLDER_REPO = "YOUR_GITHUB_USERNAME/YOUR_REPO_NAME"
 
     fun installedVersionName(): String {
-        return BuildConfig.VERSION_NAME.trim().ifBlank { "3.0.0" }
+        return BuildConfig.VERSION_NAME.trim().ifBlank { "3.1.0" }
     }
 
     fun hasNotifiedVersion(context: Context, normalizedVersion: String): Boolean {

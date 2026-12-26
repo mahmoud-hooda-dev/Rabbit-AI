@@ -594,29 +594,11 @@ fun EnterpriseAdvisorScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         // 1. Hero Homepage Rabbit AI Brand Logo (exact existing vector asset)
-                        DisposableEffect(Unit) {
-                            onDispose {
-                                onHeroLogoPositioned(Offset.Zero, 0f)
-                            }
-                        }
                         RabbitBrandLogo(
                             size = 92.dp,
                             framed = false,
                             animateGlow = false,
-                            modifier = Modifier
-                                .graphicsLayer { alpha = heroLogoAlpha }
-                                .onGloballyPositioned { coords ->
-                                    val pos = coords.positionInRoot()
-                                    val w = coords.size.width.toFloat()
-                                    val h = coords.size.height.toFloat()
-                                    if (w > 0f && h > 0f) {
-                                        onHeroLogoPositioned(
-                                            Offset(pos.x + w / 2f, pos.y + h / 2f),
-                                            minOf(w, h)
-                                        )
-                                    }
-                                }
-                                .testTag("home_hero_rabbit_logo")
+                            modifier = Modifier.testTag("home_hero_rabbit_logo")
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1153,10 +1135,29 @@ fun EnterpriseAdvisorScreen(
                                 .background(Color.Transparent)
                                 .animateContentSize()
                         ) {
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    onHeroLogoPositioned(Offset.Zero, 0f)
+                                }
+                            }
                             RabbitBrandLogo(
                                 size = 24.dp,
                                 framed = false,
-                                animateGlow = false
+                                animateGlow = false,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = heroLogoAlpha }
+                                    .onGloballyPositioned { coords ->
+                                        val pos = coords.positionInRoot()
+                                        val w = coords.size.width.toFloat()
+                                        val h = coords.size.height.toFloat()
+                                        if (w > 0f && h > 0f) {
+                                            onHeroLogoPositioned(
+                                                Offset(pos.x + w / 2f, pos.y + h / 2f),
+                                                minOf(w, h)
+                                            )
+                                        }
+                                    }
+                                    .testTag("header_rabbit_logo")
                             )
 
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1413,6 +1414,12 @@ fun EnterpriseAdvisorScreen(
                     )
                 }
             }
+
+            // Overlapping dark frosted-glass organic corner waves while a reply streams
+            com.example.ui.components.CornerStreamingWavesOverlay(
+                isActive = isLoading || chatMessages.any { it.isStreaming },
+                modifier = Modifier.fillMaxSize()
+            )
 
             // App-Native Water Wave Send Animation emanating smoothly above the Ask Bar
             WaterWaveSendAnimation(

@@ -14,7 +14,7 @@ android {
 
   defaultConfig {
     applicationId = "com.rabbitmobility.rabbitai"
-    minSdk = 23
+    minSdk = 31
     targetSdk = 36
     val propVersionCode = (project.findProperty("versionCode") as String?)
       ?.trim()

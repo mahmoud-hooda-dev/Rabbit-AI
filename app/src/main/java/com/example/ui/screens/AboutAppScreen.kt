@@ -171,7 +171,7 @@ fun AboutAppScreen(
             ),
             AboutPropertySpec(
                 propertyLabel = "SYSTEM CORE",
-                title = "ZynxOS 3",
+                title = "ZynxOS 3.1",
                 subtitle = if (isArabic) "معمارية الزجاج السائل" else "Liquid Glass Architecture",
                 icon = Icons.Default.Layers,
                 accent = Color(0xFF38BDF8),
@@ -195,7 +195,7 @@ fun AboutAppScreen(
             ),
             AboutPropertySpec(
                 propertyLabel = "ANDROID APP",
-                title = "Android 6.0 – 17",
+                title = "Android 12 – 17",
                 subtitle = if (isArabic) "الخرائط وحاسبة المسار" else "Native Maps & Smart Route",
                 icon = Icons.Default.PhoneAndroid,
                 accent = Color(0xFF10B981),
@@ -286,7 +286,7 @@ fun AboutAppScreen(
                                     .padding(horizontal = 12.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = "Rabbit AI App · V3.0",
+                                    text = "Rabbit AI App · V3.1.0",
                                     color = mintAccent,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
@@ -297,7 +297,7 @@ fun AboutAppScreen(
                             Text(
                                 text = buildAnnotatedString {
                                     withStyle(SpanStyle(color = textPrimary, fontWeight = FontWeight.Bold)) {
-                                        append("powered by ZynxOS 3 | ")
+                                        append("powered by ZynxOS 3.1 | ")
                                     }
                                     withStyle(SpanStyle(color = mintAccent, fontWeight = FontWeight.ExtraBold)) {
                                         append("By Mahmoud")
