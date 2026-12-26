@@ -105,43 +105,43 @@ data class GeminiModelOption(
 
 val USER_STUDIO_MODELS = listOf(
     GeminiModelOption(
-        id = "gemini-4-carbon",
-        name = "Gemini 4 Carbon",
-        subtitleEn = "Pro Flagship reasoning, full architecture synthesis & zero throttle",
-        subtitleAr = "احترافي • أقصى قوة تحليل وهندسة برمجية بلا حدود",
-        tag = "PRO • Carbon",
-        requiresPro = true
-    ),
-    GeminiModelOption(
-        id = "gemini-4-hydrogen",
-        name = "Gemini 4 Hydrogen",
-        subtitleEn = "Pro Next-gen flagship speed, multimodal vision & ultra-smart reasoning",
-        subtitleAr = "احترافي • سرعة الجيل الرابع مع تحليل الصور والكاميرا",
-        tag = "PRO • Hydrogen",
-        requiresPro = true
-    ),
-    GeminiModelOption(
-        id = "gemini-4-oxygen",
-        name = "Gemini 4 Oxygen",
-        subtitleEn = "Pro Real-time conversational clarity, multilingual & voice synthesis",
-        subtitleAr = "احترافي • ذكاء محادثة فائق ودقة صوتية ولغوية عالية",
-        tag = "PRO • Oxygen",
-        requiresPro = true
-    ),
-    GeminiModelOption(
-        id = "gemini-3.8-flash",
-        name = "Gemini 3.8 Flash",
-        subtitleEn = "Free Recommended frontier performance & lightning response",
-        subtitleAr = "مجاني وموصى به • أداء رائد واستجابة فورية سريعة",
-        tag = "Free • Recommended ⚡",
+        id = "rabbit-pro-max",
+        name = "Rabbit Pro Max",
+        subtitleEn = "Includes all of these past models in 1 model free for a limited time",
+        subtitleAr = "يجمع جميع النماذج السابقة في نموذج واحد مجاناً لفترة محدودة",
+        tag = "Free • All-in-1 🔥",
         requiresPro = false
     ),
     GeminiModelOption(
-        id = "gemini-3.5-flash-lite",
-        name = "Gemini 3.5 Flash Lite",
-        subtitleEn = "Free Ultra-lightweight instant responses & high efficiency",
-        subtitleAr = "مجاني • خفيف للغاية لاستجابات لحظية سريعة",
-        tag = "Free • Ultra Fast 🚀",
+        id = "rabbit-4-helium",
+        name = "Rabbit 4 Helium",
+        subtitleEn = "Answers Instantly",
+        subtitleAr = "يجيب فوراً وبسرعة لحظية",
+        tag = "Free • Instant ⚡",
+        requiresPro = false
+    ),
+    GeminiModelOption(
+        id = "rabbit-4-carbon",
+        name = "Rabbit 4 Carbon",
+        subtitleEn = "Gets Complex questions",
+        subtitleAr = "يفهم ويجيب عن الأسئلة المعقدة بدقة",
+        tag = "Free • Deep Logic 🧠",
+        requiresPro = false
+    ),
+    GeminiModelOption(
+        id = "rabbit-4-hydrogen",
+        name = "Rabbit 4 Hydrogen",
+        subtitleEn = "Free for a limited time",
+        subtitleAr = "متاح مجاناً لفترة محدودة",
+        tag = "Free • Limited Time",
+        requiresPro = false
+    ),
+    GeminiModelOption(
+        id = "rabbit-3.5-flash",
+        name = "Rabbit 3.5 Flash",
+        subtitleEn = "Fast everyday balanced responses",
+        subtitleAr = "استجابة يومية سريعة ومتوازنة",
+        tag = "Free • Fast",
         requiresPro = false
     )
 )
@@ -683,11 +683,11 @@ fun UserStudioWindow(
                         }
                     }
 
-                    // 1. CHOOSE GEMINI MODEL
+                    // 1. CHOOSE RABBIT AI MODEL
                     UserStudioSectionCard(
                         icon = Icons.Default.Psychology,
-                        title = if (isArabic) "1. اختيار نموذج Gemini" else "1. Choose Gemini Model",
-                        subtitle = if (isArabic) "اختر محرك الذكاء الاصطناعي المفضل" else "Select your reasoning & vision engine",
+                        title = if (isArabic) "1. اختيار نموذج Rabbit AI" else "1. Choose Rabbit AI Model",
+                        subtitle = if (isArabic) "اختر محرك الذكاء الاصطناعي المفضل (جميعها مجانية لفترة محدودة)" else "Select your reasoning & vision model (all free for a limited time)",
                         accentColor = stagedAccentColor
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1031,11 +1031,11 @@ fun UserStudioWindow(
                         }
                     }
 
-                    // 6. AI HUMAN VOICE PROFILE (GEMINI NEURAL)
+                    // 6. AI HUMAN VOICE PROFILE (RABBIT NEURAL)
                     UserStudioSectionCard(
                         icon = Icons.Default.RecordVoiceOver,
-                        title = if (isArabic) "6. صوت الذكاء الاصطناعي (Gemini)" else "6. Gemini Neural Voice",
-                        subtitle = if (isArabic) "اختر نبرة الصوت العصبي لقراءة الإجابات" else "Select your live Gemini neural voice timbre",
+                        title = if (isArabic) "6. صوت Rabbit العصبي" else "6. Rabbit Neural Voice",
+                        subtitle = if (isArabic) "اختر نبرة الصوت العصبي لقراءة الإجابات" else "Select your live Rabbit neural voice timbre",
                         accentColor = stagedAccentColor
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {

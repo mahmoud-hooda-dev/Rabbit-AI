@@ -516,7 +516,7 @@ fun OwnerStudioContent(
                                 )
                                 Text(
                                     text = if (isArabic) {
-                                        "تجربة Gemini 4 والزجاج السائل وموجات الماء وإخفاء الإعلانات"
+                                        "تجربة Rabbit Pro Max والزجاج السائل وموجات الماء وإخفاء الإعلانات"
                                     } else {
                                         "Test all 4 Rabbit Mobility AI Pro perks as Owner"
                                     },
@@ -578,9 +578,9 @@ fun OwnerStudioContent(
                                 haptics.click()
                                 latestVersionInput = "4.0.0"
                                 changelogInput = if (isArabic) {
-                                    "تحديث ZynxOS 4 Liquid Glass + Gemini 4 Carbon & Oxygen Turbo."
+                                    "تحديث ZynxOS 4 Liquid Glass + Rabbit 4 Helium, Carbon, Hydrogen & Rabbit Pro Max."
                                 } else {
-                                    "ZynxOS 4 Next-Gen Liquid Glass + Gemini 4 Carbon & Oxygen Turbo."
+                                    "ZynxOS 4 Next-Gen Liquid Glass + Rabbit 4 Helium, Carbon, Hydrogen & Rabbit Pro Max."
                                 }
                                 viewModel.updateOwnerBannerAndVersion(
                                     bannerImageUrl = bannerImageUrlInput,

@@ -70,7 +70,7 @@ class ZynxOs3OverhaulRobolectricTest {
     }
 
     @Test
-    fun `billing bridge never fake-unlocks on click and gates Gemini 4 Carbon Hydrogen Oxygen`() {
+    fun `billing bridge never fake-unlocks on click and all 5 Rabbit AI models are free`() {
         val vm = RabbitViewModel(app)
         assertFalse(vm.billingState.value.isProEffective)
 
@@ -81,25 +81,20 @@ class ZynxOs3OverhaulRobolectricTest {
         assertTrue(result.messageEn.contains("Samsung Galaxy Store IAP"))
         assertFalse(vm.billingState.value.isProEffective)
 
-        // Pro models remain locked for free users
-        assertFalse(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_CARBON_40))
-        assertFalse(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40))
-        assertFalse(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_OXYGEN_40))
+        // All 5 Rabbit AI models are unlocked free for a limited time
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HELIUM))
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_CARBON))
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN))
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_35_FLASH))
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX))
 
-        // Standard Flash models remain unlocked for free users
-        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_FLASH_38))
-        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_FLASH_LITE_35))
-
-        // Invalid token must not unlock
+        // Invalid token must not unlock Pro perks
         assertFalse(vm.onPurchaseSuccess("bad"))
         assertFalse(vm.billingState.value.isProEffective)
 
-        // Valid Google Play purchase token unlocks Pro and all 3 Gemini 4 tiers
+        // Valid Google Play purchase token unlocks Pro perks
         assertTrue(vm.onPurchaseSuccess("play_tok_valid_zynxos3_9988"))
         assertTrue(vm.billingState.value.isProEffective)
-        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_CARBON_40))
-        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40))
-        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_OXYGEN_40))
     }
 
     @Test
@@ -113,15 +108,15 @@ class ZynxOs3OverhaulRobolectricTest {
         assertTrue(vm.verifyOwnerStudioPin("2514"))
         assertTrue(vm.isOwnerPinUnlocked.value)
 
-        // Preview Pro Mode temporarily unlocks Gemini 4 tiers for Owner testing
+        // Preview Pro Mode temporarily unlocks Pro perks for Owner testing
         vm.setOwnerPreviewProMode(true)
         assertTrue(vm.billingState.value.isProEffective)
-        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40))
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN))
 
         // Disabling Preview Pro Mode re-locks Pro when there is no Play Store token
         vm.setOwnerPreviewProMode(false)
         assertFalse(vm.billingState.value.isProEffective)
-        assertFalse(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_CARBON_40))
+        assertTrue(vm.selectAiModel(RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX))
     }
 
     @Test

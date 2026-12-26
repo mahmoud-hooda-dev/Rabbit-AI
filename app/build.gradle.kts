@@ -20,10 +20,20 @@ android {
       ?.trim()
       ?.toIntOrNull()
       ?: 1
+    val releaseMetaFile = file("${rootDir}/release_metadata.json")
+    val metadataVersionName = if (releaseMetaFile.exists()) {
+      Regex("\"versionName\"\\s*:\\s*\"([^\"]+)\"")
+        .find(releaseMetaFile.readText())
+        ?.groupValues?.getOrNull(1)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    } else null
+
     val propVersionName = (project.findProperty("versionName") as String?)
       ?.trim()
       ?.takeIf { it.isNotEmpty() }
-      ?: "1.0.0"
+      ?: metadataVersionName
+      ?: "3.0.0"
 
     versionCode = propVersionCode
     versionName = propVersionName

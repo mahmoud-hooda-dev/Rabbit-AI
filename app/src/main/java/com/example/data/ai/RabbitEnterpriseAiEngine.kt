@@ -45,12 +45,21 @@ class RabbitEnterpriseAiEngine {
 
     companion object {
         private const val TAG = "RabbitEnterpriseAi"
-        const val MODEL_CARBON_40 = "gemini-4-carbon"
-        const val MODEL_HYDROGEN_40 = "gemini-4-hydrogen"
-        const val MODEL_OXYGEN_40 = "gemini-4-oxygen"
-        const val MODEL_FLASH_38 = "gemini-3.8-flash"
-        const val MODEL_ARGON_40 = "gemini-4-argon"
-        const val MODEL_FLASH_LITE_35 = "gemini-3.5-flash-lite"
+
+        // Public user-facing Rabbit AI model IDs (all 5 active & free for a limited time)
+        const val MODEL_RABBIT_4_HELIUM = "rabbit-4-helium"
+        const val MODEL_RABBIT_4_CARBON = "rabbit-4-carbon"
+        const val MODEL_RABBIT_4_HYDROGEN = "rabbit-4-hydrogen"
+        const val MODEL_RABBIT_35_FLASH = "rabbit-3.5-flash"
+        const val MODEL_RABBIT_PRO_MAX = "rabbit-pro-max"
+
+        // Verified real Firebase AI Logic backend model IDs
+        // - gemini-3.5-flash-lite supports MINIMAL, LOW, MEDIUM, HIGH
+        // - gemini-4-hydrogen and gemini-3.8-flash support LOW, MEDIUM, HIGH (NEVER MINIMAL)
+        private const val BACKEND_LITE = "gemini-3.5-flash-lite"
+        private const val BACKEND_HYDROGEN = "gemini-4-hydrogen"
+        private const val BACKEND_FLASH = "gemini-3.8-flash"
+
         const val MODEL_IMAGE_NANO_BANANA = "gemini-nano-banana-2.1"
         const val MODEL_IMAGE_PRO = "gemini-3-pro-image"
         const val MODEL_IMAGE_FLUX_SCHNELL = "flux-1-schnell-hd"
@@ -58,27 +67,23 @@ class RabbitEnterpriseAiEngine {
         const val IMAGE_ERROR_REPORT_MESSAGE =
             "Error 404: Head to the Instagram Rabbit AI account and report.. Use code: 2514."
 
-        val PRO_LOCKED_MODELS: Set<String> = setOf(
-            MODEL_CARBON_40,
-            MODEL_HYDROGEN_40,
-            MODEL_OXYGEN_40
-        )
+        // All 5 Rabbit AI models are currently free for a limited time
+        val PRO_LOCKED_MODELS: Set<String> = emptySet()
 
         fun isProModel(modelId: String?): Boolean =
             modelId?.trim()?.lowercase() in PRO_LOCKED_MODELS
 
-        fun displayNameFor(modelId: String): String = when (modelId) {
-            MODEL_CARBON_40 -> "Gemini 4 Carbon"
-            MODEL_HYDROGEN_40 -> "Gemini 4.0 Hydrogen"
-            MODEL_OXYGEN_40 -> "Gemini 4 Oxygen"
-            MODEL_FLASH_38 -> "Gemini 3.8 Flash"
-            MODEL_ARGON_40 -> "Gemini 4.0 Argon"
-            MODEL_FLASH_LITE_35 -> "Gemini 3.5 Flash Lite"
+        fun displayNameFor(modelId: String): String = when (modelId.trim().lowercase()) {
+            MODEL_RABBIT_4_HELIUM, BACKEND_LITE -> "Rabbit 4 Helium"
+            MODEL_RABBIT_4_CARBON, "gemini-4-carbon" -> "Rabbit 4 Carbon"
+            MODEL_RABBIT_4_HYDROGEN, BACKEND_HYDROGEN, "gemini-4-oxygen", "gemini-4-argon" -> "Rabbit 4 Hydrogen"
+            MODEL_RABBIT_35_FLASH, BACKEND_FLASH -> "Rabbit 3.5 Flash"
+            MODEL_RABBIT_PRO_MAX -> "Rabbit Pro Max"
             MODEL_IMAGE_NANO_BANANA -> "Nano Banana 2.1 Image"
             MODEL_IMAGE_PRO -> "Nano Banana Pro 4K"
             MODEL_IMAGE_FLUX_SCHNELL -> "FLUX.1 HD Studio"
             MODEL_IMAGE_FREE_CLOUD -> "Rabbit AI Studio HD"
-            else -> modelId
+            else -> "Rabbit Pro Max"
         }
 
         fun isQuotaOrBillingError(error: Throwable): Boolean {
@@ -98,7 +103,7 @@ class RabbitEnterpriseAiEngine {
     // Lazily cached GenerativeModel instances (never evaluated eagerly at construction time)
     private val defaultModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = MODEL_FLASH_LITE_35,
+            modelName = BACKEND_LITE,
             generationConfig = generationConfig {
                 maxOutputTokens = 8192
                 thinkingConfig = thinkingConfig {
@@ -139,28 +144,81 @@ class RabbitEnterpriseAiEngine {
         fastResponseCache.clear()
     }
 
-    // Supported Gemini models cascade (primary + verified stable fallbacks on transient errors/timeouts)
-    private val fallbackCascade = listOf(
-        MODEL_HYDROGEN_40,
-        MODEL_FLASH_LITE_35,
-        MODEL_FLASH_38
-    )
+    // Verified backend model routing: maps every user-facing Rabbit AI model to real working
+    // Firebase AI Logic backend models and valid ThinkingLevel settings (never MINIMAL on 4-hydrogen/3.8-flash).
+    private fun buildBackendAttempts(
+        normalizedUserModel: String,
+        query: String,
+        hasImages: Boolean,
+        isVoiceWakeMode: Boolean
+    ): List<Pair<String, ThinkingLevel>> {
+        val isDeep = isDeepReasoningQuery(query, hasImages)
+        val isQuick = !hasImages && (isVoiceWakeMode || query.length < 90)
+        return when (normalizedUserModel) {
+            MODEL_RABBIT_4_HELIUM -> listOf(
+                BACKEND_LITE to ThinkingLevel.MINIMAL,
+                BACKEND_HYDROGEN to ThinkingLevel.LOW
+            )
+            MODEL_RABBIT_4_CARBON -> listOf(
+                BACKEND_HYDROGEN to ThinkingLevel.MEDIUM,
+                BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                BACKEND_FLASH to ThinkingLevel.LOW,
+                BACKEND_LITE to ThinkingLevel.MINIMAL
+            )
+            MODEL_RABBIT_4_HYDROGEN -> listOf(
+                BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                BACKEND_FLASH to ThinkingLevel.LOW,
+                BACKEND_LITE to ThinkingLevel.MINIMAL
+            )
+            MODEL_RABBIT_35_FLASH -> listOf(
+                BACKEND_FLASH to ThinkingLevel.LOW,
+                BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                BACKEND_LITE to ThinkingLevel.MINIMAL
+            )
+            MODEL_RABBIT_PRO_MAX -> when {
+                isDeep -> listOf(
+                    BACKEND_HYDROGEN to ThinkingLevel.MEDIUM,
+                    BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                    BACKEND_FLASH to ThinkingLevel.LOW,
+                    BACKEND_LITE to ThinkingLevel.MINIMAL
+                )
+                isQuick -> listOf(
+                    BACKEND_LITE to ThinkingLevel.MINIMAL,
+                    BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                    BACKEND_FLASH to ThinkingLevel.LOW
+                )
+                else -> listOf(
+                    BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                    BACKEND_FLASH to ThinkingLevel.LOW,
+                    BACKEND_LITE to ThinkingLevel.MINIMAL
+                )
+            }
+            else -> listOf(
+                BACKEND_HYDROGEN to ThinkingLevel.LOW,
+                BACKEND_FLASH to ThinkingLevel.LOW,
+                BACKEND_LITE to ThinkingLevel.MINIMAL
+            )
+        }
+    }
 
     private fun isTransientFailoverError(error: Exception): Boolean {
         if (error is RequestTimeoutException || error is QuotaExceededException || error is TimeoutCancellationException) {
             return true
         }
         val msg = error.message.orEmpty().lowercase()
-        if (msg.contains("app check") || Regex("\\b(?:400|401|403)\\b").containsMatchIn(msg)) {
+        if (msg.contains("app check") || Regex("\\b(?:401|403)\\b").containsMatchIn(msg)) {
             return false
         }
         if (error is ServerException) {
-            return Regex("\\b(?:429|503|504)\\b").containsMatchIn(msg) ||
-                listOf("unavailable", "overloaded", "high demand", "resource exhausted", "resource_exhausted", "quota", "rate limit", "too many requests", "deadline exceeded")
-                    .any { it in msg }
+            return true
         }
-        return listOf("timeout", "timed out", "temporarily", "network", "unable to resolve host", "failed to connect", "503", "429", "504")
-            .any { it in msg }
+        return listOf(
+            "timeout", "timed out", "temporarily", "network", "unable to resolve host",
+            "failed to connect", "503", "429", "504", "404", "not found",
+            "unsupported", "overloaded", "unavailable", "quota", "resource exhausted",
+            "resource_exhausted", "high demand", "rate limit", "too many requests",
+            "deadline exceeded"
+        ).any { it in msg }
     }
 
     internal fun detectEffectiveArabic(isArabicFlag: Boolean, userQuery: String): Boolean {
@@ -170,10 +228,12 @@ class RabbitEnterpriseAiEngine {
     private fun isDeepReasoningQuery(query: String, hasImages: Boolean): Boolean {
         if (hasImages) return true
         val lower = query.lowercase()
-        return lower.length > 320 ||
+        return lower.length > 260 ||
             lower.contains("architecture") ||
             lower.contains("unit economics") ||
             lower.contains("algorithm") ||
+            lower.contains("explain why") ||
+            lower.contains("compare") ||
             lower.contains("kotlin") ||
             lower.contains("python") ||
             lower.contains("javascript") ||
@@ -186,31 +246,28 @@ class RabbitEnterpriseAiEngine {
     }
 
     private fun resolveModelInstance(
-        modelId: String,
+        backendModelId: String,
+        thinkingLevel: ThinkingLevel,
         systemInstructionText: String,
         temperature: Float,
-        applyMinimalThinking: Boolean = true
+        applyThinkingConfig: Boolean = true
     ): GenerativeModel {
-        val cleanId = modelId.ifBlank { MODEL_FLASH_38 }
-        val cacheKey = "${cleanId}|${temperature}|${applyMinimalThinking}|${systemInstructionText.hashCode()}"
+        val cleanId = backendModelId.ifBlank { BACKEND_HYDROGEN }
+        val safeLevel = if (cleanId != BACKEND_LITE && thinkingLevel == ThinkingLevel.MINIMAL) {
+            ThinkingLevel.LOW
+        } else {
+            thinkingLevel
+        }
+        val cacheKey = "${cleanId}|${safeLevel}|${temperature}|${applyThinkingConfig}|${systemInstructionText.hashCode()}"
         return modelCache.getOrPut(cacheKey) {
             Firebase.ai.generativeModel(
                 modelName = cleanId,
                 generationConfig = generationConfig {
                     this.temperature = temperature.coerceIn(0.0f, 1.5f)
                     maxOutputTokens = 8192
-                    if (applyMinimalThinking) {
-                        when (cleanId) {
-                            MODEL_FLASH_LITE_35 -> {
-                                thinkingConfig = thinkingConfig {
-                                    thinkingLevel = ThinkingLevel.MINIMAL
-                                }
-                            }
-                            MODEL_FLASH_38, MODEL_ARGON_40, MODEL_HYDROGEN_40 -> {
-                                thinkingConfig = thinkingConfig {
-                                    thinkingLevel = ThinkingLevel.LOW
-                                }
-                            }
+                    if (applyThinkingConfig) {
+                        thinkingConfig = thinkingConfig {
+                            this.thinkingLevel = safeLevel
                         }
                     }
                 },
@@ -275,11 +332,7 @@ class RabbitEnterpriseAiEngine {
             cleanQuery
         }
 
-        val effectiveModelSelection = if (!isProUnlocked && isProModel(preferredModel)) {
-            MODEL_FLASH_38
-        } else {
-            preferredModel
-        }
+        val normalizedPreferred = normalizeSupportedModel(preferredModel)
 
         val systemInstructionText = buildSystemPrompt(
             isArabic = effectiveIsArabic,
@@ -288,32 +341,31 @@ class RabbitEnterpriseAiEngine {
             userQuery = effectivePrompt,
             history = history,
             isVoiceWakeMode = isVoiceWakeMode,
-            isProMode = isProUnlocked,
-            selectedModelId = effectiveModelSelection ?: MODEL_FLASH_38
+            isProMode = isProUnlocked || normalizedPreferred == MODEL_RABBIT_PRO_MAX || normalizedPreferred == MODEL_RABBIT_4_CARBON,
+            selectedModelId = normalizedPreferred
         )
 
-        val normalizedPreferred = normalizeSupportedModel(effectiveModelSelection)
-        val useLiteFirst = !isDeepReasoningQuery(effectivePrompt, attachedImages.isNotEmpty())
-        val modelsToTry = buildList {
-            if (useLiteFirst) add(MODEL_FLASH_LITE_35)
-            add(normalizedPreferred)
-            fallbackCascade.forEach { candidate ->
-                if (candidate !in this) add(candidate)
-            }
-        }
+        val attemptsToTry = buildBackendAttempts(
+            normalizedUserModel = normalizedPreferred,
+            query = effectivePrompt,
+            hasImages = attachedImages.isNotEmpty(),
+            isVoiceWakeMode = isVoiceWakeMode
+        )
 
         var lastException: Exception? = null
 
-        for ((attemptIndex, modelId) in modelsToTry.withIndex()) {
+        for ((attemptIndex, attempt) in attemptsToTry.withIndex()) {
+            val (backendModelId, targetLevel) = attempt
             currentCoroutineContext().ensureActive()
-            val attemptTimeoutMs = if (attemptIndex == 0) 18_000L else 28_000L
-            for (useMinimalThinking in listOf(true, false)) {
+            val attemptTimeoutMs = if (attemptIndex == 0) 20_000L else 28_000L
+            for (applyThinking in listOf(true, false)) {
                 try {
                     val model = resolveModelInstance(
-                        modelId = modelId,
+                        backendModelId = backendModelId,
+                        thinkingLevel = targetLevel,
                         systemInstructionText = systemInstructionText,
                         temperature = temperature,
-                        applyMinimalThinking = useMinimalThinking
+                        applyThinkingConfig = applyThinking
                     )
 
                     val baseContents = buildConversationContents(
@@ -354,26 +406,26 @@ class RabbitEnterpriseAiEngine {
                             query = cleanQuery.ifBlank { effectivePrompt },
                             rawText = fullText,
                             isArabic = isArabic,
-                            modelUsed = modelId
+                            modelUsed = normalizedPreferred
                         )
                     } else {
-                        lastException = IllegalStateException("Model $modelId returned an empty response.")
+                        lastException = IllegalStateException("Model $normalizedPreferred returned an empty response.")
                         break
                     }
                 } catch (e: TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
-                    Log.w(TAG, "Generation timed out for model $modelId after ${attemptTimeoutMs}ms", e)
+                    Log.w(TAG, "Generation timed out for $backendModelId ($targetLevel) after ${attemptTimeoutMs}ms", e)
                     lastException = e
                     break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     val msg = e.message.orEmpty().lowercase()
-                    if (useMinimalThinking && (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))) {
-                        Log.w(TAG, "Retrying $modelId without thinkingConfig")
+                    if (applyThinking && (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))) {
+                        Log.w(TAG, "Retrying $backendModelId without thinkingConfig")
                         continue
                     }
-                    Log.e(TAG, "Firebase AI generation failed on $modelId: ${e.message}", e)
+                    Log.e(TAG, "Firebase AI generation failed on $backendModelId: ${e.message}", e)
                     lastException = e
                     if (!isTransientFailoverError(e)) {
                         throw e
@@ -383,7 +435,7 @@ class RabbitEnterpriseAiEngine {
             }
         }
 
-        throw (lastException ?: IllegalStateException("Firebase AI Logic failed to generate a response."))
+        throw (lastException ?: IllegalStateException("Rabbit AI could not generate a response. Please try again."))
     }
 
     /**
@@ -417,13 +469,7 @@ class RabbitEnterpriseAiEngine {
             cleanQuery
         }
 
-        val effectiveModelSelection = if (!isProUnlocked && isProModel(preferredModel)) {
-            MODEL_FLASH_38
-        } else {
-            preferredModel
-        }
-
-        val normalizedPreferred = normalizeSupportedModel(effectiveModelSelection)
+        val normalizedPreferred = normalizeSupportedModel(preferredModel)
         val canUseFastCache = attachedImages.isEmpty() && history.size <= 1 && cleanQuery.length in 3..220
         val cacheKey = "${normalizedPreferred}|${isProUnlocked}|${effectiveIsArabic}|${isVoiceWakeMode}|${cleanQuery.lowercase()}"
         if (canUseFastCache) {
@@ -441,31 +487,31 @@ class RabbitEnterpriseAiEngine {
             userQuery = effectivePrompt,
             history = history,
             isVoiceWakeMode = isVoiceWakeMode,
-            isProMode = isProUnlocked,
-            selectedModelId = effectiveModelSelection ?: MODEL_FLASH_38
+            isProMode = isProUnlocked || normalizedPreferred == MODEL_RABBIT_PRO_MAX || normalizedPreferred == MODEL_RABBIT_4_CARBON,
+            selectedModelId = normalizedPreferred
         )
 
-        val useLiteFirst = !isDeepReasoningQuery(effectivePrompt, attachedImages.isNotEmpty())
-        val modelsToTry = buildList {
-            if (useLiteFirst) add(MODEL_FLASH_LITE_35)
-            add(normalizedPreferred)
-            fallbackCascade.forEach { candidate ->
-                if (candidate !in this) add(candidate)
-            }
-        }
+        val attemptsToTry = buildBackendAttempts(
+            normalizedUserModel = normalizedPreferred,
+            query = effectivePrompt,
+            hasImages = attachedImages.isNotEmpty(),
+            isVoiceWakeMode = isVoiceWakeMode
+        )
 
         var lastException: Exception? = null
 
-        for ((attemptIndex, modelId) in modelsToTry.withIndex()) {
+        for ((attemptIndex, attempt) in attemptsToTry.withIndex()) {
+            val (backendModelId, targetLevel) = attempt
             currentCoroutineContext().ensureActive()
-            val attemptTimeoutMs = if (attemptIndex == 0) 18_000L else 28_000L
-            for (useMinimalThinking in listOf(true, false)) {
+            val attemptTimeoutMs = if (attemptIndex == 0) 20_000L else 28_000L
+            for (applyThinking in listOf(true, false)) {
                 try {
                     val model = resolveModelInstance(
-                        modelId = modelId,
+                        backendModelId = backendModelId,
+                        thinkingLevel = targetLevel,
                         systemInstructionText = systemInstructionText,
                         temperature = temperature,
-                        applyMinimalThinking = useMinimalThinking
+                        applyThinkingConfig = applyThinking
                     )
 
                     val baseContents = buildConversationContents(
@@ -492,7 +538,7 @@ class RabbitEnterpriseAiEngine {
                         }
                     } catch (streamEx: TimeoutCancellationException) {
                         currentCoroutineContext().ensureActive()
-                        Log.w(TAG, "Stream timed out on $modelId after ${attemptTimeoutMs}ms", streamEx)
+                        Log.w(TAG, "Stream timed out on $backendModelId after ${attemptTimeoutMs}ms", streamEx)
                         streamInterrupted = true
                         if (accumulated.isBlank()) {
                             lastException = streamEx
@@ -501,14 +547,14 @@ class RabbitEnterpriseAiEngine {
                         throw streamEx
                     } catch (streamEx: Exception) {
                         val msg = streamEx.message.orEmpty().lowercase()
-                        if (accumulated.isEmpty() && useMinimalThinking &&
+                        if (accumulated.isEmpty() && applyThinking &&
                             (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))
                         ) {
                             streamConfigRejected = true
                         } else if (accumulated.isBlank() && !isTransientFailoverError(streamEx)) {
                             throw streamEx
                         } else {
-                            Log.w(TAG, "Stream failed on $modelId (${streamEx.message}), recovering cleanly")
+                            Log.w(TAG, "Stream failed on $backendModelId (${streamEx.message}), recovering cleanly")
                             streamInterrupted = accumulated.isNotBlank()
                             if (accumulated.isBlank()) {
                                 lastException = streamEx
@@ -517,7 +563,7 @@ class RabbitEnterpriseAiEngine {
                     }
 
                     if (streamConfigRejected) {
-                        Log.w(TAG, "Retrying $modelId stream without thinkingConfig")
+                        Log.w(TAG, "Retrying $backendModelId stream without thinkingConfig")
                         continue
                     }
 
@@ -584,7 +630,7 @@ class RabbitEnterpriseAiEngine {
                             query = cleanQuery.ifBlank { effectivePrompt },
                             rawText = responseText,
                             isArabic = isArabic,
-                            modelUsed = modelId
+                            modelUsed = normalizedPreferred
                         )
                         if (canUseFastCache) {
                             if (fastResponseCache.size > 40) fastResponseCache.clear()
@@ -593,23 +639,23 @@ class RabbitEnterpriseAiEngine {
                         return parsed
                     } else {
                         if (lastException == null) {
-                            lastException = IllegalStateException("Model $modelId returned an empty response.")
+                            lastException = IllegalStateException("Model $normalizedPreferred returned an empty response.")
                         }
                         break
                     }
                 } catch (e: TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
-                    Log.w(TAG, "Streaming timed out for model $modelId", e)
+                    Log.w(TAG, "Streaming timed out for $backendModelId ($targetLevel)", e)
                     lastException = e
                     break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     val msg = e.message.orEmpty().lowercase()
-                    if (useMinimalThinking && (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))) {
+                    if (applyThinking && (msg.contains("thinking") || msg.contains("invalid") || msg.contains("unsupported"))) {
                         continue
                     }
-                    Log.e(TAG, "Firebase AI stream+unary failed on $modelId: ${e.message}", e)
+                    Log.e(TAG, "Firebase AI stream+unary failed on $backendModelId: ${e.message}", e)
                     lastException = e
                     if (!isTransientFailoverError(e)) {
                         throw e
@@ -619,7 +665,7 @@ class RabbitEnterpriseAiEngine {
             }
         }
 
-        throw (lastException ?: IllegalStateException("Firebase AI Logic failed to generate a response."))
+        throw (lastException ?: IllegalStateException("Rabbit AI could not generate a response. Please try again."))
     }
 
     fun isImageGenerationIntent(prompt: String): Boolean {
@@ -654,7 +700,7 @@ class RabbitEnterpriseAiEngine {
             "Choose the most compelling lighting and artistic medium for the concept."
         }
         val promptInstruction = """
-            You are an elite AI Art Director. Upgrade this short image idea into one vivid, rich visual prompt (35-65 words) ready for FLUX / Gemini Image generation.
+            You are an elite AI Art Director. Upgrade this short image idea into one vivid, rich visual prompt (35-65 words) ready for FLUX / Rabbit Image generation.
             User idea: "$clean"
             $styleNote
             Keep every detail requested by the user intact (translate to crisp descriptive English if needed, preserve any quoted text verbatim), add cinematic lighting, rich materials, lens/composition framing, and color harmony.
@@ -821,7 +867,7 @@ class RabbitEnterpriseAiEngine {
     }
 
     /**
-     * Uses free Gemini 3.8 Flash as an Art Director to translate any Arabic/English input
+     * Uses Rabbit 4 Helium backend as an Art Director to translate any Arabic/English input
      * (or attached photo + edit instruction) into a rich, cohesive, studio-grade diffusion prompt
      * reflecting the chosen Art Style and Aspect Ratio framing.
      */
@@ -1249,13 +1295,14 @@ class RabbitEnterpriseAiEngine {
 
     internal fun normalizeSupportedModel(modelId: String?): String {
         return when (modelId?.trim()?.lowercase()) {
-            MODEL_ARGON_40 -> MODEL_ARGON_40
-            MODEL_FLASH_LITE_35 -> MODEL_FLASH_LITE_35
-            MODEL_FLASH_38 -> MODEL_FLASH_38
-            MODEL_HYDROGEN_40, MODEL_CARBON_40, MODEL_OXYGEN_40 -> MODEL_HYDROGEN_40
+            MODEL_RABBIT_4_HELIUM, BACKEND_LITE -> MODEL_RABBIT_4_HELIUM
+            MODEL_RABBIT_4_CARBON, "gemini-4-carbon" -> MODEL_RABBIT_4_CARBON
+            MODEL_RABBIT_4_HYDROGEN, BACKEND_HYDROGEN, "gemini-4-oxygen", "gemini-4-argon" -> MODEL_RABBIT_4_HYDROGEN
+            MODEL_RABBIT_35_FLASH, BACKEND_FLASH -> MODEL_RABBIT_35_FLASH
+            MODEL_RABBIT_PRO_MAX -> MODEL_RABBIT_PRO_MAX
             null, "", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
-            "gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash", "gemini-2.0-pro", "gemini-pro" -> MODEL_HYDROGEN_40
-            else -> modelId.trim()
+            "gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash", "gemini-2.0-pro", "gemini-pro" -> MODEL_RABBIT_PRO_MAX
+            else -> MODEL_RABBIT_PRO_MAX
         }
     }
 
@@ -1313,7 +1360,7 @@ class RabbitEnterpriseAiEngine {
         history: List<RabbitChatMessage> = emptyList(),
         isVoiceWakeMode: Boolean = false,
         isProMode: Boolean = false,
-        selectedModelId: String = MODEL_FLASH_38
+        selectedModelId: String = MODEL_RABBIT_PRO_MAX
     ): String {
         val cleanUserName = if (userName.isNotBlank() && !userName.equals("Guest", ignoreCase = true)) {
             userName.trim()

@@ -46,13 +46,23 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -126,6 +136,21 @@ fun AboutAppScreen(
 
     val haptics = rememberLiquidHaptics()
     var ownerTapCount by remember { mutableIntStateOf(0) }
+    val installedVersion = remember { OneOsGitHubUpdater.installedVersionName() }
+    var notificationsEnabled by remember(context) {
+        mutableStateOf(com.example.util.UpdateNotificationHelper.canPostNotifications(context))
+    }
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsEnabled = granted || com.example.util.UpdateNotificationHelper.canPostNotifications(context)
+    }
+
+    // Automatically refresh latest published GitHub release whenever About App is opened
+    LaunchedEffect(Unit) {
+        notificationsEnabled = com.example.util.UpdateNotificationHelper.canPostNotifications(context)
+        viewModel.maybeAutoCheckForUpdates(context, minIntervalMs = 30_000L)
+    }
 
     val canvasBg = if (isDark) Color(0xFF000000) else LightBackground
     val textPrimary = if (isDark) Color(0xFFF1F3F4) else LightTextPrimary
@@ -134,12 +159,12 @@ fun AboutAppScreen(
     val cardBgColor = if (isDark) Color(0xD1131314) else Color(0xD9E4E7EC)
     val mintAccent = if (isDark) RabbitMint else Color(0xFF0D9458)
 
-    val propertySpecs = remember(isArabic, isDark) {
+    val propertySpecs = remember(isArabic, isDark, installedVersion) {
         listOf(
             AboutPropertySpec(
                 propertyLabel = "VERSION",
-                title = "V3.0",
-                subtitle = if (isArabic) "إصدار أندرويد الرسمي" else "Official Android Release",
+                title = "v$installedVersion",
+                subtitle = if (isArabic) "إصدار أندرويد المثبت" else "Installed Android Build",
                 icon = Icons.Default.AutoAwesome,
                 accent = Color(0xFF10D876),
                 testTag = "about_card_version"
@@ -154,7 +179,7 @@ fun AboutAppScreen(
             ),
             AboutPropertySpec(
                 propertyLabel = "AI ENGINE",
-                title = "Gemini Multi-Model",
+                title = "Rabbit Multi-Model",
                 subtitle = if (isArabic) "الصوت العصبي والبحث" else "Neural Voice & Search",
                 icon = Icons.Default.Memory,
                 accent = Color(0xFFA855F7),
@@ -479,37 +504,95 @@ fun AboutAppScreen(
                                             )
                                         }
                                     } else {
-                                        Button(
-                                            onClick = {
-                                                haptics.successRipple()
-                                                viewModel.downloadAndInstallGitHubApk(
-                                                    context = context,
-                                                    downloadUrl = newerRelease.apkDownloadUrl
-                                                )
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .minimumInteractiveComponentSize()
-                                                .heightIn(min = 42.dp)
-                                                .testTag("about_download_install_apk_button"),
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = RabbitMint,
-                                                contentColor = Color(0xFF042F1A)
-                                            )
-                                        ) {
-                                            Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = when {
-                                                    isAlreadyDownloaded -> if (isArabic) "تثبيت التحديث" else "Install Update"
-                                                    else -> if (isArabic) "تحديث الآن (APK)" else "Update Now"
+                                        val hasApkUrl = !newerRelease.apkDownloadUrl.isNullOrBlank()
+                                        val hasHtmlUrl = !newerRelease.htmlUrl.isNullOrBlank()
+                                        if (hasApkUrl || hasHtmlUrl) {
+                                            Button(
+                                                onClick = {
+                                                    haptics.successRipple()
+                                                    if (hasApkUrl) {
+                                                        viewModel.downloadAndInstallGitHubApk(
+                                                            context = context,
+                                                            downloadUrl = newerRelease.apkDownloadUrl
+                                                        )
+                                                    } else if (hasHtmlUrl) {
+                                                        runCatching {
+                                                            context.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, newerRelease.htmlUrl!!.toUri())
+                                                            )
+                                                        }
+                                                    }
                                                 },
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Black
-                                            )
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .heightIn(min = 42.dp)
+                                                    .testTag("about_download_install_apk_button"),
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = RabbitMint,
+                                                    contentColor = Color(0xFF042F1A)
+                                                )
+                                            ) {
+                                                Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = when {
+                                                        !hasApkUrl -> if (isArabic) "فتح صفحة الإصدار على GitHub" else "Open Release on GitHub"
+                                                        isAlreadyDownloaded -> if (isArabic) "تثبيت التحديث" else "Install Update"
+                                                        else -> if (isArabic) "تحديث الآن (APK)" else "Update Now"
+                                                    },
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Black
+                                                )
+                                            }
                                         }
                                     }
+                                }
+                            }
+
+                            if (!notificationsEnabled) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isDark) Color(0x18F59E0B) else Color(0x16D97706))
+                                        .clickable {
+                                            haptics.click()
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                com.example.util.AppBackgroundResetGuard.suppressNextReset()
+                                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                runCatching {
+                                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                    }
+                                                    context.startActivity(intent)
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        .testTag("about_enable_update_notifications_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = "Enable update notifications",
+                                        tint = Color(0xFFFBBF24),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) {
+                                            "تفعيل إشعارات التحديثات التلقائية"
+                                        } else {
+                                            "Enable automatic update notifications"
+                                        },
+                                        color = if (isDark) Color(0xFFFDE68A) else Color(0xFF92400E),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
 

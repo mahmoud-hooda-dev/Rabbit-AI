@@ -62,9 +62,9 @@ enum class AiVoiceProfile(
     AOEDE(
         id = "aoede",
         displayName = "Aoede",
-        arabicName = "أويدي (Gemini Live)",
+        arabicName = "أويدي (Rabbit Live)",
         descriptionEn = "Warm, expressive, natural conversational voice",
-        descriptionAr = "صوت بشري دافئ ومعبّر وطبيعي مثل Gemini Live",
+        descriptionAr = "صوت بشري دافئ ومعبّر وطبيعي من Rabbit Live",
         pitch = 1.00f,
         speechRate = 1.08f,
         preferredGender = "female",
@@ -73,9 +73,9 @@ enum class AiVoiceProfile(
     ZEPHYR(
         id = "zephyr",
         displayName = "Zephyr",
-        arabicName = "زيفير (Gemini Neural)",
+        arabicName = "زيفير (Rabbit Neural)",
         descriptionEn = "Bright, clear, upbeat conversational voice",
-        descriptionAr = "صوت مشرق وواضح وحيوي من Gemini",
+        descriptionAr = "صوت مشرق وواضح وحيوي من Rabbit AI",
         pitch = 1.02f,
         speechRate = 1.10f,
         preferredGender = "female",
@@ -84,9 +84,9 @@ enum class AiVoiceProfile(
     PUCK(
         id = "puck",
         displayName = "Puck",
-        arabicName = "باك (Gemini Neural)",
-        descriptionEn = "Friendly, natural mid-range Gemini voice",
-        descriptionAr = "صوت ودود وطبيعي متوازن النبرة من Gemini",
+        arabicName = "باك (Rabbit Neural)",
+        descriptionEn = "Friendly, natural mid-range Rabbit voice",
+        descriptionAr = "صوت ودود وطبيعي متوازن النبرة من Rabbit AI",
         pitch = 0.98f,
         speechRate = 1.08f,
         preferredGender = "male",
@@ -95,9 +95,9 @@ enum class AiVoiceProfile(
     CHARON(
         id = "charon",
         displayName = "Charon",
-        arabicName = "شارون (Gemini Neural)",
-        descriptionEn = "Deep, calm, authoritative Gemini voice",
-        descriptionAr = "صوت عميق وهادئ وواثق من Gemini",
+        arabicName = "شارون (Rabbit Neural)",
+        descriptionEn = "Deep, calm, authoritative Rabbit voice",
+        descriptionAr = "صوت عميق وهادئ وواثق من Rabbit AI",
         pitch = 0.95f,
         speechRate = 1.05f,
         preferredGender = "male",
@@ -184,7 +184,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
     private val _isSpeakingState = MutableStateFlow(false)
     val isSpeakingState: StateFlow<Boolean> = _isSpeakingState.asStateFlow()
 
-    private val _activeVoiceName = MutableStateFlow("Aoede (Gemini Neural)")
+    private val _activeVoiceName = MutableStateFlow("Aoede (Rabbit Neural)")
     val activeVoiceName: StateFlow<String> = _activeVoiceName.asStateFlow()
 
     var currentProfile: AiVoiceProfile = AiVoiceProfile.AOEDE
@@ -364,7 +364,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         val restore = pendingRestoreProfile ?: return
         pendingRestoreProfile = null
         currentProfile = restore
-        _activeVoiceName.value = "${restore.displayName} (Gemini Neural)"
+        _activeVoiceName.value = "${restore.displayName} (Rabbit Neural)"
         if (isOfflineTtsInitialized) {
             setupBestOfflineFallbackVoice(isArabic = currentIsArabic)
         }
@@ -380,7 +380,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
     fun setVoiceProfile(profile: AiVoiceProfile) {
         pendingRestoreProfile = null
         currentProfile = profile
-        _activeVoiceName.value = "${profile.displayName} (Gemini Neural)"
+        _activeVoiceName.value = "${profile.displayName} (Rabbit Neural)"
         if (isOfflineTtsInitialized) {
             setupBestOfflineFallbackVoice(isArabic = currentIsArabic)
         }
@@ -498,7 +498,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
                     currentIsArabic = sentenceArabic
 
                     if (isInternetAvailable()) {
-                        _activeVoiceName.value = "${profileSnapshot.displayName} (Gemini Neural)"
+                        _activeVoiceName.value = "${profileSnapshot.displayName} (Rabbit Neural)"
                         _isSpeakingState.value = true
                         val model = getNeuralTtsModel(profileSnapshot.neuralVoiceName)
                         val timeout = if (sentenceIndex == 0) 12_000L else 15_000L
@@ -681,7 +681,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         }
 
         val profileSnapshot = currentProfile
-        _activeVoiceName.value = "${profileSnapshot.displayName} (Gemini Neural)"
+        _activeVoiceName.value = "${profileSnapshot.displayName} (Rabbit Neural)"
         requestSpeechAudioFocus()
         _isSpeakingState.value = true
 
@@ -928,7 +928,7 @@ class GamingTtsManager(context: Context) : TextToSpeech.OnInitListener {
         val originalProfile = pendingRestoreProfile ?: currentProfile
         pendingRestoreProfile = originalProfile
         currentProfile = profile
-        _activeVoiceName.value = "${profile.displayName} (Gemini Neural)"
+        _activeVoiceName.value = "${profile.displayName} (Rabbit Neural)"
         val isArabicText = sampleText.any { it in '\u0600'..'\u06FF' }
         if (isOfflineTtsInitialized) {
             setupBestOfflineFallbackVoice(isArabic = isArabicText)

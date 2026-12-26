@@ -84,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -147,25 +148,35 @@ class MainActivity : ComponentActivity() {
     private val deepLinkTabState = mutableStateOf<String?>(null)
     private val deepLinkQueryState = mutableStateOf<String?>(null)
     private val deepLinkSessionIdState = mutableStateOf<String?>(null)
+    private val deepLinkOpenUpdatesNonce = mutableIntStateOf(0)
     private var wasStoppedToBackground: Boolean = false
 
     private fun hasDeepLinkExtras(targetIntent: Intent?): Boolean {
         if (targetIntent == null) return false
         return !targetIntent.getStringExtra("extra_open_tab").isNullOrBlank() ||
             !targetIntent.getStringExtra("extra_initial_query").isNullOrBlank() ||
-            !targetIntent.getStringExtra("extra_restore_session_id").isNullOrBlank()
+            !targetIntent.getStringExtra("extra_restore_session_id").isNullOrBlank() ||
+            targetIntent.getBooleanExtra(com.example.util.UpdateNotificationHelper.EXTRA_OPEN_UPDATES, false)
     }
 
     private fun extractIntentExtras(targetIntent: Intent?) {
         val tabExtra = targetIntent?.getStringExtra("extra_open_tab")
         val queryExtra = targetIntent?.getStringExtra("extra_initial_query")
         val sessionExtra = targetIntent?.getStringExtra("extra_restore_session_id")
+        val openUpdatesExtra = targetIntent?.getBooleanExtra(
+            com.example.util.UpdateNotificationHelper.EXTRA_OPEN_UPDATES,
+            false
+        ) == true
         if (!tabExtra.isNullOrBlank()) deepLinkTabState.value = tabExtra
         if (!queryExtra.isNullOrBlank()) deepLinkQueryState.value = queryExtra
         if (!sessionExtra.isNullOrBlank()) deepLinkSessionIdState.value = sessionExtra
+        if (openUpdatesExtra) {
+            deepLinkOpenUpdatesNonce.intValue = deepLinkOpenUpdatesNonce.intValue + 1
+        }
         targetIntent?.removeExtra("extra_open_tab")
         targetIntent?.removeExtra("extra_initial_query")
         targetIntent?.removeExtra("extra_restore_session_id")
+        targetIntent?.removeExtra(com.example.util.UpdateNotificationHelper.EXTRA_OPEN_UPDATES)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -223,7 +234,8 @@ class MainActivity : ComponentActivity() {
                     isDarkTheme = isDarkTheme,
                     initialExternalQuery = deepLinkQueryState.value,
                     initialRestoreSessionId = deepLinkSessionIdState.value,
-                    initialOpenTab = deepLinkTabState.value
+                    initialOpenTab = deepLinkTabState.value,
+                    openUpdatesNonce = deepLinkOpenUpdatesNonce.intValue
                 )
             }
         }
@@ -274,7 +286,8 @@ fun RabbitAiApp(
     isDarkTheme: Boolean = true,
     initialExternalQuery: String? = null,
     initialRestoreSessionId: String? = null,
-    initialOpenTab: String? = null
+    initialOpenTab: String? = null,
+    openUpdatesNonce: Int = 0
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     val googleAccount by viewModel.googleAccount.collectAsState()
@@ -370,7 +383,9 @@ fun RabbitAiApp(
                     showDefaultAssistantDialog = false
                 }
                 isDefaultAssistantHeld = heldNow
+                hasNotificationPermission = com.example.util.UpdateNotificationHelper.canPostNotifications(context)
                 viewModel.onResumeCheckPendingUpdateInstall(context)
+                viewModel.maybeAutoCheckForUpdates(context, minIntervalMs = 2L * 60L * 1000L)
             }
         }
         lifecycleOwner?.lifecycle?.addObserver(observer)
@@ -379,9 +394,17 @@ fun RabbitAiApp(
         }
     }
 
-    // Non-blocking background startup check for latest GitHub release
+    // Non-blocking background startup check + periodic 15-min JobScheduler registration
     LaunchedEffect(Unit) {
         viewModel.runStartupUpdateCheck(context)
+    }
+
+    // Handle tapping an "Update Available" system notification -> open About App & update dialog
+    LaunchedEffect(openUpdatesNonce) {
+        if (openUpdatesNonce > 0) {
+            if (drawerState.isOpen) drawerState.close()
+            viewModel.handleOpenUpdatesFromNotification(context)
+        }
     }
 
     LaunchedEffect(initialExternalQuery, initialRestoreSessionId, initialOpenTab) {

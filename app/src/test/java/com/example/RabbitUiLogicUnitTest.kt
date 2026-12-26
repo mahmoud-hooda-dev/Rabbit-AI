@@ -67,33 +67,58 @@ class RabbitUiLogicUnitTest {
     @Test
     fun normalizeSupportedModel_mapsLegacyAndAliasIdsCleanly() {
         val engine = RabbitEnterpriseAiEngine()
+        assertTrue(RabbitEnterpriseAiEngine.PRO_LOCKED_MODELS.isEmpty())
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40,
-            engine.normalizeSupportedModel(RabbitEnterpriseAiEngine.MODEL_CARBON_40)
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_4_CARBON,
+            engine.normalizeSupportedModel("gemini-4-carbon")
         )
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40,
-            engine.normalizeSupportedModel(RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40)
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN,
+            engine.normalizeSupportedModel("gemini-4-hydrogen")
         )
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40,
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN,
+            engine.normalizeSupportedModel("gemini-4-oxygen")
+        )
+        assertEquals(
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN,
+            engine.normalizeSupportedModel("gemini-4-argon")
+        )
+        assertEquals(
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_35_FLASH,
+            engine.normalizeSupportedModel("gemini-3.8-flash")
+        )
+        assertEquals(
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HELIUM,
+            engine.normalizeSupportedModel("gemini-3.5-flash-lite")
+        )
+        assertEquals(
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX,
             engine.normalizeSupportedModel(null)
         )
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40,
+            RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX,
             engine.normalizeSupportedModel("gemini-1.5-flash")
         )
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_FLASH_LITE_35,
-            engine.normalizeSupportedModel(RabbitEnterpriseAiEngine.MODEL_FLASH_LITE_35)
+            "Rabbit 4 Helium",
+            RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HELIUM)
         )
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_FLASH_38,
-            engine.normalizeSupportedModel(RabbitEnterpriseAiEngine.MODEL_FLASH_38)
+            "Rabbit 4 Carbon",
+            RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_CARBON)
         )
         assertEquals(
-            RabbitEnterpriseAiEngine.MODEL_ARGON_40,
-            engine.normalizeSupportedModel(RabbitEnterpriseAiEngine.MODEL_ARGON_40)
+            "Rabbit 4 Hydrogen",
+            RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN)
+        )
+        assertEquals(
+            "Rabbit 3.5 Flash",
+            RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_35_FLASH)
+        )
+        assertEquals(
+            "Rabbit Pro Max",
+            RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX)
         )
     }
 
@@ -195,6 +220,8 @@ class RabbitUiLogicUnitTest {
         assertTrue(com.example.util.OneOsGitHubUpdater.isNewerVersion("v1.0.12", "1.0.2"))
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v1.0.1", "1.0.1"))
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v1.0.2", "1.0.12"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v1.2", "3.0.0"))
+        assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v1.0.12", "3.0.0"))
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v3.0.0", "3.0"))
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("v2.2.0", "3.0"))
         assertFalse(com.example.util.OneOsGitHubUpdater.isNewerVersion("3.0.0", "3.0.0"))

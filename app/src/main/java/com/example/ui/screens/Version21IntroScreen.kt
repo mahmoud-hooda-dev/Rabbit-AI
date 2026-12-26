@@ -710,7 +710,7 @@ fun Version21IntroScreen(
                                     IntroSummaryItem(
                                         icon = Icons.Default.AutoAwesome,
                                         accent = electricBlue,
-                                        title = if (isArabic) "محرك Gemini 4 وستوديو ZynxOS 3" else "Gemini AI Models & User Studio",
+                                        title = if (isArabic) "نماذج Rabbit 4 وستوديو ZynxOS 3" else "Rabbit AI Models & User Studio",
                                         summary = if (isArabic) {
                                             "تحليل ذكي ثنائي اللغة، دعم الصور والكاميرا، وتخصيص كامل للألوان والخطوط من ستوديو المستخدم."
                                         } else {

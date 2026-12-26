@@ -869,7 +869,7 @@ fun SmartRouteEstimatorDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             quickPlaces.take(6).forEach { spot ->
@@ -878,7 +878,7 @@ fun SmartRouteEstimatorDialog(
                                 val accent = if (mapTapTarget == MapPickTarget.FROM) RabbitMint else ZynxCyanGlow
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(
                                             if (isSelected) accent.copy(alpha = 0.22f)
                                             else if (isDark) Color(0x1EFFFFFF) else LightSurfaceElevated
@@ -898,12 +898,12 @@ fun SmartRouteEstimatorDialog(
                                             focusManager.clearFocus()
                                             fitRouteTriggerNonce++
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = 6.dp, vertical = 2.5.dp)
                                 ) {
                                     Text(
                                         text = spot.name,
                                         color = if (isSelected) accent else textSecondary,
-                                        fontSize = 9.5.sp,
+                                        fontSize = 8.5.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1
                                     )
@@ -1005,7 +1005,7 @@ fun SmartRouteEstimatorDialog(
                                                 focusManager.clearFocus()
                                                 fitRouteTriggerNonce++
                                             }
-                                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                                            .padding(horizontal = 7.dp, vertical = 4.dp)
                                             .testTag("maps_search_result_$idx"),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -1013,14 +1013,14 @@ fun SmartRouteEstimatorDialog(
                                             imageVector = if (place.isHub) Icons.Default.ElectricScooter else Icons.Default.Search,
                                             contentDescription = null,
                                             tint = if (place.isHub) RabbitMint else ZynxCyanGlow,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(12.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = place.name,
                                                 color = textPrimary,
-                                                fontSize = 11.5.sp,
+                                                fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1028,7 +1028,7 @@ fun SmartRouteEstimatorDialog(
                                             Text(
                                                 text = place.subtitle,
                                                 color = textSecondary,
-                                                fontSize = 9.5.sp,
+                                                fontSize = 8.5.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1036,7 +1036,7 @@ fun SmartRouteEstimatorDialog(
                                         Text(
                                             text = GoogleMapsRouteService.formatDistance((distFromCityKm * 1000f).roundToInt(), isArabic),
                                             color = ZynxCyanGlow,
-                                            fontSize = 9.5.sp,
+                                            fontSize = 8.5.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -1125,20 +1125,20 @@ fun SmartRouteEstimatorDialog(
             ) {
                 RealLiquidGlassSurface(
                     isDark = isDark,
-                    shape = RoundedCornerShape(24.dp),
-                    blurRadiusPx = 88f,
+                    shape = RoundedCornerShape(20.dp),
+                    blurRadiusPx = 72f,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 34.dp)
                         .testTag("map_modes_switcher_pill")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         EstimatorMapStyle.entries.forEach { style ->
                             val isSelected = selectedMapStyle == style
@@ -1154,21 +1154,20 @@ fun SmartRouteEstimatorDialog(
                             }
                             Box(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(chipBg)
                                     .clickable {
                                         haptics.lightTick()
                                         selectedMapStyle = style
                                     }
-                                    .padding(horizontal = 9.dp, vertical = 6.dp)
+                                    .padding(horizontal = 7.dp, vertical = 4.dp)
                                     .testTag("map_mode_${style.shortCode.lowercase()}"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (isArabic) style.labelAr else style.labelEn,
                                     color = chipTextColor,
-                                    fontSize = 10.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -1179,7 +1178,7 @@ fun SmartRouteEstimatorDialog(
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
-                                .height(16.dp)
+                                .height(14.dp)
                                 .background(if (isDark) Color(0x26FFFFFF) else Color(0x22131314))
                         )
 
@@ -1195,21 +1194,20 @@ fun SmartRouteEstimatorDialog(
                         }
                         Box(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(tiltBg)
                                 .clickable {
                                     haptics.lightTick()
                                     is3dTiltEnabled = !is3dTiltEnabled
                                 }
-                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                                .padding(horizontal = 7.dp, vertical = 4.dp)
                                 .testTag("map_mode_3d_tilt"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (isArabic) "ثلاثي 3D" else "3D Tilt",
+                                text = if (isArabic) "ثلاثي 3D" else "3D",
                                 color = tiltColor,
-                                fontSize = 10.sp,
+                                fontSize = 9.sp,
                                 fontWeight = if (is3dTiltEnabled) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
@@ -1220,9 +1218,9 @@ fun SmartRouteEstimatorDialog(
                 RealLiquidGlassSurface(
                     isDark = isDark,
                     shape = CircleShape,
-                    blurRadiusPx = 88f,
+                    blurRadiusPx = 72f,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(40.dp)
                         .clickable {
                             haptics.lightTick()
                             if (hasAnyLocationPermission(context)) {
@@ -1243,8 +1241,8 @@ fun SmartRouteEstimatorDialog(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (isLocatingUser) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 1.8.dp,
                                 color = if (isDark) Color(0xFFE5E7EB) else Color(0xFF1F1F1F)
                             )
                         } else {
@@ -1252,7 +1250,7 @@ fun SmartRouteEstimatorDialog(
                                 imageVector = Icons.Default.MyLocation,
                                 contentDescription = "My Location",
                                 tint = if (hasLocationPermission) RabbitMint else textPrimary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1436,7 +1434,7 @@ fun SmartRouteEstimatorDialog(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(if (active) Color(0x33C084FC) else panelElevated)
                                             .clickable {
                                                 haptics.lightTick()
@@ -1448,13 +1446,13 @@ fun SmartRouteEstimatorDialog(
                                                     else -> selectedMode
                                                 }
                                             }
-                                            .padding(vertical = 6.dp),
+                                            .padding(vertical = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = preset,
                                             color = if (active) (if (isDark) Color(0xFFE9D5FF) else Color(0xFF7E22CE)) else textPrimary,
-                                            fontSize = 10.5.sp,
+                                            fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1464,14 +1462,14 @@ fun SmartRouteEstimatorDialog(
                             // Compact Scooter Ride Mode Pills (Base 3 -> Pro 3.35 -> Ultra 3.95 EGP/min)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 ScooterRideMode.entries.forEach { mode ->
                                     val isSelected = selectedMode == mode
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(if (isSelected) Color(0x2800F0FF) else panelElevated)
                                             .clickable {
                                                 haptics.lightTick()
@@ -1482,13 +1480,13 @@ fun SmartRouteEstimatorDialog(
                                                     ScooterRideMode.SPORT -> "3.95"
                                                 }
                                             }
-                                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                                            .padding(vertical = 4.dp, horizontal = 3.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = if (isArabic) mode.labelAr else mode.labelEn,
                                             color = if (isSelected) (if (isDark) ZynxCyanGlow else Color(0xFF0284C7)) else textPrimary,
-                                            fontSize = 9.5.sp,
+                                            fontSize = 8.5.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1918,64 +1916,66 @@ internal fun buildMapLibreHtml(
               flex-direction: column;
               align-items: center;
               pointer-events: none;
+              will-change: transform;
             }
             .rabbit-pin-badge {
-              background: rgba(8, 16, 34, 0.92);
+              background: rgba(8, 16, 34, 0.90);
               color: #F8FAFC;
               font-family: sans-serif;
-              font-size: 10px;
+              font-size: 8.5px;
               font-weight: 700;
-              padding: 2px 7px;
-              border-radius: 8px;
-              border: 1.5px solid #00F0FF;
-              margin-bottom: 3px;
+              padding: 1.5px 5px;
+              border-radius: 6px;
+              border: 1px solid #00F0FF;
+              margin-bottom: 2px;
               white-space: nowrap;
-              max-width: 150px;
+              max-width: 104px;
               overflow: hidden;
               text-overflow: ellipsis;
-              box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+              box-shadow: 0 1px 4px rgba(0,0,0,0.3);
             }
             .rabbit-pin-badge.from {
               border-color: #10B981;
               color: #A7F3D0;
             }
             .rabbit-pin-dot {
-              width: 18px;
-              height: 18px;
+              width: 11px;
+              height: 11px;
               border-radius: 50%;
-              border: 3px solid #FFFFFF;
-              box-shadow: 0 2px 10px rgba(0,0,0,0.45);
+              border: 2px solid #FFFFFF;
+              box-shadow: 0 1px 5px rgba(0,0,0,0.38);
             }
             .rabbit-pin-dot.from { background: #10B981; }
             .rabbit-pin-dot.to { background: #00F0FF; }
             .rabbit-user-dot {
               position: relative;
-              width: 15px;
-              height: 15px;
+              width: 10px;
+              height: 10px;
               border-radius: 50%;
               background: #2563EB;
-              border: 3px solid #FFFFFF;
-              box-shadow: 0 0 0 4px rgba(37,99,235,0.28);
+              border: 2px solid #FFFFFF;
+              box-shadow: 0 0 0 3px rgba(37,99,235,0.25);
+              will-change: transform;
             }
             .rabbit-user-dot::after {
               content: '';
               position: absolute;
               left: 50%;
               top: 50%;
-              width: 16px;
-              height: 16px;
-              margin-left: -8px;
-              margin-top: -8px;
+              width: 10px;
+              height: 10px;
+              margin-left: -5px;
+              margin-top: -5px;
               border-radius: 50%;
-              border: 2px solid rgba(56, 189, 248, 0.85);
-              background: rgba(16, 216, 118, 0.22);
+              border: 1.5px solid rgba(56, 189, 248, 0.8);
+              background: rgba(16, 216, 118, 0.18);
               animation: rabbitRadarPulse 2.1s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
               pointer-events: none;
             }
             @keyframes rabbitRadarPulse {
-              0% { transform: scale(1); opacity: 0.9; }
-              70% { transform: scale(3.4); opacity: 0.14; }
-              100% { transform: scale(4.0); opacity: 0; }
+              0% { transform: scale(1); opacity: 0.85; }
+              70% { transform: scale(2.4); opacity: 0.14; }
+              100% { transform: scale(2.8); opacity: 0; }
             }
           </style>
         </head>
@@ -2271,14 +2271,14 @@ internal fun buildMapLibreHtml(
                       type: 'line',
                       source: 'rabbit-route',
                       layout: { 'line-cap': 'round', 'line-join': 'round' },
-                      paint: { 'line-color': '#FFFFFF', 'line-width': 8, 'line-opacity': 0.9 }
+                      paint: { 'line-color': '#FFFFFF', 'line-width': 5.5, 'line-opacity': 0.88 }
                     },
                     {
                       id: 'route-line-main',
                       type: 'line',
                       source: 'rabbit-route',
                       layout: { 'line-cap': 'round', 'line-join': 'round' },
-                      paint: { 'line-color': '#00B4D8', 'line-width': 5, 'line-opacity': 0.98 }
+                      paint: { 'line-color': '#00B4D8', 'line-width': 3.5, 'line-opacity': 0.98 }
                     }
                   ]
                 };
@@ -2290,7 +2290,8 @@ internal fun buildMapLibreHtml(
                   zoom: 14.2,
                   pitch: 0,
                   bearing: 0,
-                  maxPitch: 65,
+                  maxPitch: 55,
+                  renderWorldCopies: false,
                   interactive: true,
                   dragPan: true,
                   touchZoomRotate: true,
@@ -2301,8 +2302,8 @@ internal fun buildMapLibreHtml(
                   pitchWithRotate: true,
                   antialias: false,
                   preserveDrawingBuffer: false,
-                  maxTileCacheSize: 20,
-                  fadeDuration: 150,
+                  maxTileCacheSize: 14,
+                  fadeDuration: 80,
                   pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
                   attributionControl: true
                 });
@@ -2518,13 +2519,13 @@ internal fun buildMapLibreHtml(
               if (lfLine) lfMap.removeLayer(lfLine);
 
               if (data.userLat && data.userLng) {
-                lfUser = L.circleMarker([data.userLat, data.userLng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563EB', fillOpacity: 1 }).addTo(lfMap);
+                lfUser = L.circleMarker([data.userLat, data.userLng], { radius: 5, color: '#fff', weight: 2, fillColor: '#2563EB', fillOpacity: 1 }).addTo(lfMap);
               }
-              lfFrom = L.circleMarker([data.fromLat, data.fromLng], { radius: 9, color: '#fff', weight: 3, fillColor: '#10B981', fillOpacity: 1 }).bindTooltip('From: ' + data.fromName).addTo(lfMap);
-              lfTo = L.circleMarker([data.toLat, data.toLng], { radius: 9, color: '#fff', weight: 3, fillColor: '#00F0FF', fillOpacity: 1 }).bindTooltip('To: ' + data.toName).addTo(lfMap);
+              lfFrom = L.circleMarker([data.fromLat, data.fromLng], { radius: 6, color: '#fff', weight: 2, fillColor: '#10B981', fillOpacity: 1 }).bindTooltip('From: ' + data.fromName).addTo(lfMap);
+              lfTo = L.circleMarker([data.toLat, data.toLng], { radius: 6, color: '#fff', weight: 2, fillColor: '#00F0FF', fillOpacity: 1 }).bindTooltip('To: ' + data.toName).addTo(lfMap);
 
               var pts = (data.poly && data.poly.length >= 2) ? data.poly : [[data.fromLat, data.fromLng], [data.toLat, data.toLng]];
-              lfLine = L.polyline(pts, { color: '#00B4D8', weight: 5, opacity: 0.95 }).addTo(lfMap);
+              lfLine = L.polyline(pts, { color: '#00B4D8', weight: 3.5, opacity: 0.95 }).addTo(lfMap);
               if (fitAll) {
                 var lMapEl = document.getElementById('map');
                 var lMapH = (lMapEl && lMapEl.clientHeight) || window.innerHeight || 600;

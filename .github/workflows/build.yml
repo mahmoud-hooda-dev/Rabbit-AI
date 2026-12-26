@@ -26,12 +26,31 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Read Studio Release Metadata
+        id: meta
+        run: |
+          META_FILE="$GITHUB_WORKSPACE/release_metadata.json"
+          if [ ! -f "$META_FILE" ]; then
+            echo "::error::Missing release_metadata.json in repository root."
+            exit 1
+          fi
+          VERSION_NAME=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("versionName","3.0.0").strip().lstrip("vV"))' "$META_FILE")
+          RELEASE_TITLE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get("versionName","3.0.0").strip().lstrip("vV"); print(d.get("releaseTitle", f"Rabbit AI v{v}").strip())' "$META_FILE")
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); open(sys.argv[2],"w").write(d.get("releaseNotes","").strip())' "$META_FILE" "$GITHUB_WORKSPACE/.release_notes.md"
+          VERSION_CODE="${{ github.run_number }}"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "release_title=$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: tag=v$VERSION_NAME title='$RELEASE_TITLE' versionCode=$VERSION_CODE"
+
       - name: Configure Consistent Signing & Build Signed Release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
@@ -53,8 +72,6 @@ jobs:
             exit 1
           fi
 
-          VERSION_CODE="${{ github.run_number }}"
-          VERSION_NAME="1.0.${{ github.run_number }}"
           echo "Building Rabbit AI versionCode=$VERSION_CODE versionName=$VERSION_NAME"
 
           gradle assembleRelease \
@@ -78,11 +95,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Rabbit AI v1.0.${{ github.run_number }}
+          tag_name: v${{ steps.meta.outputs.version_name }}
+          name: ${{ steps.meta.outputs.release_title }}
+          body_path: .release_notes.md
           draft: false
           prerelease: false
           make_latest: true
-          generate_release_notes: true
           fail_on_unmatched_files: true
           files: app/build/outputs/apk/release/*.apk
+
+      - name: Clean up temporary release notes
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/.release_notes.md"

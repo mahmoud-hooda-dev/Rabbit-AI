@@ -556,7 +556,7 @@ fun ZynxOwnerPinStudioModal(
                                             text = if (isArabic) {
                                                 "تفعيل جميع مزايا Rabbit Mobility AI Pro لاختبار المالك"
                                             } else {
-                                                "Test Gemini 4 Carbon/Hydrogen/Oxygen, 5 Edge styles & ad-free UI"
+                                                "Test Rabbit 4 Helium/Carbon/Hydrogen, Rabbit Pro Max, 5 Edge styles & ad-free UI"
                                             },
                                             color = textSecondary,
                                             fontSize = 10.5.sp
@@ -614,9 +614,9 @@ fun ZynxOwnerPinStudioModal(
                                         haptics.click()
                                         latestVersionInput = "4.0.0"
                                         changelogInput = if (isArabic) {
-                                            "تحديث ZynxOS 4 Liquid Blurry + Gemini 4 Carbon & Oxygen Turbo وتأثيرات موجة الماء التفاعلية."
+                                            "تحديث ZynxOS 4 Liquid Blurry + Rabbit 4 Helium, Carbon, Hydrogen & Rabbit Pro Max وتأثيرات موجة الماء التفاعلية."
                                         } else {
-                                            "ZynxOS 4 Next-Gen Liquid Blurry + Gemini 4 Carbon & Oxygen Turbo."
+                                            "ZynxOS 4 Next-Gen Liquid Blurry + Rabbit 4 Helium, Carbon, Hydrogen & Rabbit Pro Max."
                                         }
                                         viewModel.updateOwnerBannerAndVersion(
                                             bannerImageUrl = bannerImageUrlInput,

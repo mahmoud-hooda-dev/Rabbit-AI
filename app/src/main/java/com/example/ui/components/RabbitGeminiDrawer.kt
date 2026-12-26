@@ -144,6 +144,16 @@ fun RabbitGeminiDrawer(
     val borderColor = if (isDark) BorderSubtle else LightBorder
     val billingState by viewModel.billingState.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val gitHubRelease by viewModel.gitHubRelease.collectAsState()
+    val hasAvailableUpdate = gitHubRelease?.let {
+        it.isNewer && !it.apkDownloadUrl.isNullOrBlank()
+    } == true
+    val updateBadgeLabel = if (hasAvailableUpdate) {
+        val ver = gitHubRelease?.normalizedVersion.orEmpty()
+        if (ver.isNotBlank()) "v$ver" else "NEW"
+    } else {
+        null
+    }
 
     val drawerContext = LocalContext.current
     val drawerDensity = LocalDensity.current.density
@@ -646,9 +656,15 @@ fun RabbitGeminiDrawer(
             // 10. About App (ColorOS 17 style + Real OneOS updater)
             CleanDrawerMenuItem(
                 title = if (isArabic) "حول التطبيق" else "About App",
-                subtitle = if (isArabic) "ZynxOS 3 وفحص التحديثات عبر GitHub" else "ZynxOS 3 & GitHub OTA updater",
+                subtitle = if (hasAvailableUpdate) {
+                    if (isArabic) "تحديث جديد متاح · اضغط للتثبيت" else "Update ready · Tap to install"
+                } else {
+                    if (isArabic) "ZynxOS 3 وفحص التحديثات عبر GitHub" else "ZynxOS 3 & GitHub OTA updater"
+                },
                 icon = Icons.Default.Info,
-                iconTint = Color(0xFFA855F7),
+                iconTint = if (hasAvailableUpdate) Color(0xFF10D876) else Color(0xFFA855F7),
+                badge = updateBadgeLabel,
+                badgeColor = Color(0xFF10D876),
                 isSelected = currentTab == RabbitNavTab.ABOUT_APP,
                 isDark = isDark,
                 cardBg = cardBg,
@@ -952,9 +968,9 @@ fun RabbitGeminiDrawer(
 
                     Text(
                         text = if (isArabic) {
-                            "Gemini 4 والزجاج السائل وتأثير موجات الماء وبدون إعلانات"
+                            "نماذج Rabbit 4 و Pro Max والزجاج السائل وتأثير موجات الماء وبدون إعلانات"
                         } else {
-                            "Gemini 4 Carbon/Hydrogen/Oxygen, Liquid Glass & Water Wave FX, and zero ads"
+                            "Rabbit 4 Helium/Carbon/Hydrogen, Rabbit 3.5 Flash, Rabbit Pro Max & zero ads"
                         },
                         color = if (isDark) Color(0xFFDADCE0) else LightTextSecondary,
                         fontSize = 10.5.sp,

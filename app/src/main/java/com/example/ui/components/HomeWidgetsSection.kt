@@ -306,7 +306,7 @@ fun HomeScreenModularWidgets(
                                     ExecMiniMetric(
                                         modifier = Modifier.weight(1f),
                                         label = if (isArabic) "المحرك" else "Engine",
-                                        value = "Gemini 3.8",
+                                        value = "Rabbit 4",
                                         tint = Color(0xFF10D876),
                                         isDark = isDark
                                     )

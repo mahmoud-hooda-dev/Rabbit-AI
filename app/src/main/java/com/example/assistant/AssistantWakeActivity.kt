@@ -161,8 +161,8 @@ fun AssistantWakeOverlayContent(
         mutableStateOf(prefs.getBoolean("rabbit_is_arabic_pref", false))
     }
     val preferredModel = remember(prefs) {
-        prefs.getString("custom_ai_model", RabbitEnterpriseAiEngine.MODEL_FLASH_38)
-            ?: RabbitEnterpriseAiEngine.MODEL_FLASH_38
+        prefs.getString("custom_ai_model", RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX)
+            ?: RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX
     }
     val userEmail = remember(prefs) { prefs.getString("google_email", "").orEmpty() }
     val userDisplayName = remember(prefs) {

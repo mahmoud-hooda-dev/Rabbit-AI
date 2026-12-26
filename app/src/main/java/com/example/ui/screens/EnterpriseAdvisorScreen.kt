@@ -2194,7 +2194,7 @@ fun CleanGeminiMessageCard(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 Text(
-                    text = result.modelUsed.ifBlank { if (result.isFromAi) "Gemini 3.8" else "Smart AI" },
+                    text = result.modelUsed.ifBlank { if (result.isFromAi) "Rabbit Pro Max" else "Rabbit AI" },
                     color = Color(0xFF38BDF8),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Medium,

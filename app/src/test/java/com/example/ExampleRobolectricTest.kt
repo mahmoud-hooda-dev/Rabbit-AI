@@ -35,11 +35,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun rabbitAiEngineExposesGemini4HydrogenAndDisplayNames() {
-        assertEquals("Gemini 4.0 Hydrogen", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_HYDROGEN_40))
-        assertEquals("Gemini 3.8 Flash", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_FLASH_38))
-        assertEquals("Gemini 4.0 Argon", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_ARGON_40))
-        assertEquals("Gemini 3.5 Flash Lite", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_FLASH_LITE_35))
+    fun rabbitAiEngineExposesAllFiveRabbitModelsAndDisplayNames() {
+        assertEquals("Rabbit 4 Helium", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HELIUM))
+        assertEquals("Rabbit 4 Carbon", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_CARBON))
+        assertEquals("Rabbit 4 Hydrogen", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN))
+        assertEquals("Rabbit 3.5 Flash", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_35_FLASH))
+        assertEquals("Rabbit Pro Max", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX))
         assertEquals("Nano Banana 2.1 Image", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_IMAGE_NANO_BANANA))
         assertEquals("FLUX.1 HD Studio", RabbitEnterpriseAiEngine.displayNameFor(RabbitEnterpriseAiEngine.MODEL_IMAGE_FLUX_SCHNELL))
     }
@@ -120,8 +121,8 @@ class ExampleRobolectricTest {
         assertTrue("New APK install/update must auto-launch V3.0 Changes once", updatedInstallVm.showVersion21Intro.value)
         org.junit.Assert.assertFalse(updatedInstallVm.showSplashScreen.value)
 
-        // Default model should be upgraded frontier model (not deprecated 1.5/2.x)
-        assertEquals(RabbitEnterpriseAiEngine.MODEL_FLASH_38, vm.appConfig.value.aiModel)
+        // Default model should be Rabbit Pro Max (all-in-one free limited time)
+        assertEquals(RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX, vm.appConfig.value.aiModel)
     }
 
     @Test

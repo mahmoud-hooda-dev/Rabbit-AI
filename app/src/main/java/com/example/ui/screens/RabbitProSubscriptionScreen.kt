@@ -201,9 +201,9 @@ fun RabbitProSubscriptionScreen(
 
                             Text(
                                 text = if (isArabic)
-                                    "ذكاء أقوى مع Gemini 4، تأثيرات الضبابية السائلة وموجة الماء الحية، بدون إعلانات Google Ads، ووصول مبكر لتحديثات ZynxOS."
+                                    "ذكاء أقوى مع نماذج Rabbit 4 و Rabbit Pro Max، تأثيرات الضبابية السائلة وموجة الماء الحية، بدون إعلانات Google Ads، ووصول مبكر لتحديثات ZynxOS."
                                 else
-                                    "Smarter Gemini 4 intelligence, live Liquid Blurry & Water Wave FX, zero Google Ads, and Early Access to ZynxOS updates.",
+                                    "Smarter Rabbit 4 & Rabbit Pro Max intelligence, live Liquid Blurry & Water Wave FX, zero Google Ads, and Early Access to ZynxOS updates.",
                                 color = Color(0xFFE2E8F0),
                                 fontFamily = SpaceGroteskFontFamily,
                                 fontSize = 13.sp,
@@ -292,8 +292,8 @@ fun RabbitProSubscriptionScreen(
 
                     listOf(
                         Triple(
-                            "Gemini 4 Carbon / Hydrogen / Oxygen",
-                            if (isArabic) "فتح جميع نماذج الجيل الرابع الاحترافية للبرمجة والرؤية والصوت" else "Instant unlock for all 3 flagship Gemini 4 frontier models",
+                            "Rabbit 4 Helium / Carbon / Hydrogen • Pro Max",
+                            if (isArabic) "تشمل جميع نماذج Rabbit 4 و Rabbit 3.5 Flash و Rabbit Pro Max (مجانية لفترة محدودة)" else "All 5 Rabbit AI models unlocked (free for a limited time)",
                             ZynxCyanGlow
                         ),
                         Triple(

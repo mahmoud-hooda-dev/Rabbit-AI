@@ -373,7 +373,7 @@ fun CustomerSupportScreen(
 
                         DiagnosticCheckRow(
                             icon = Icons.Default.Wifi,
-                            label = if (isArabic) "اتصال الإنترنت السحابي" else "Cloud & Gemini Connectivity",
+                            label = if (isArabic) "اتصال الإنترنت السحابي" else "Cloud & Rabbit AI Connectivity",
                             ok = isOnline,
                             okText = if (isArabic) "متصل" else "Online",
                             failText = if (isArabic) "غير متصل" else "Offline",

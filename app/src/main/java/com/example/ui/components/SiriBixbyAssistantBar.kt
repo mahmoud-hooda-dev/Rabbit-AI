@@ -403,7 +403,7 @@ fun SiriBixbyAssistantBar(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isArabic) "صوت Gemini العصبي" else "Gemini Neural Voice",
+                                text = if (isArabic) "صوت Rabbit العصبي" else "Rabbit Neural Voice",
                                 color = textPrimary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium

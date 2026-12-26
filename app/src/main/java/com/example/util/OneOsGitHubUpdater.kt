@@ -14,6 +14,7 @@ import androidx.core.net.toUri
 import com.rabbitmobility.rabbitai.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -29,7 +30,8 @@ data class GitHubReleaseInfo(
     val apkSizeMb: Float,
     val publishedAt: String,
     val isNewer: Boolean,
-    val normalizedVersion: String = OneOsGitHubUpdater.normalizeVersion(tagName)
+    val normalizedVersion: String = OneOsGitHubUpdater.normalizeVersion(tagName),
+    val htmlUrl: String? = null
 )
 
 enum class InstallLaunchResult {
@@ -55,10 +57,41 @@ object OneOsGitHubUpdater {
     private const val PREFS_NAME = "oneos_updater_prefs"
     private const val KEY_CUSTOM_REPO = "custom_github_repo"
     private const val KEY_DOWNLOADED_VERSION = "downloaded_update_version"
+    private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_update_version"
+    private const val KEY_LAST_CHECK_TIME_MS = "last_update_check_time_ms"
     private const val LEGACY_PLACEHOLDER_REPO = "YOUR_GITHUB_USERNAME/YOUR_REPO_NAME"
 
     fun installedVersionName(): String {
-        return BuildConfig.VERSION_NAME.trim().ifBlank { "1.0.0" }
+        return BuildConfig.VERSION_NAME.trim().ifBlank { "3.0.0" }
+    }
+
+    fun hasNotifiedVersion(context: Context, normalizedVersion: String): Boolean {
+        val clean = normalizeVersion(normalizedVersion)
+        if (clean.isBlank()) return false
+        val saved = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_NOTIFIED_VERSION, null)
+        return saved == clean
+    }
+
+    fun markNotifiedVersion(context: Context, normalizedVersion: String) {
+        val clean = normalizeVersion(normalizedVersion)
+        if (clean.isBlank()) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_NOTIFIED_VERSION, clean)
+            .apply()
+    }
+
+    fun getLastCheckTimeMs(context: Context): Long {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_CHECK_TIME_MS, 0L)
+    }
+
+    fun markCheckCompletedNow(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_CHECK_TIME_MS, System.currentTimeMillis())
+            .apply()
     }
 
     /**
@@ -103,14 +136,40 @@ object OneOsGitHubUpdater {
     }
 
     /**
-     * Pure parser for the GitHub `/releases/latest` JSON payload.
-     * Extracts `tag_name`, `body`, and the first asset ending with `.apk`.
+     * Pure parser for a single GitHub release JSON object.
+     * Extracts `tag_name`, `body`, `html_url`, and prefers a release `.apk` asset.
      */
     internal fun parseReleaseJson(
         jsonStr: String,
         currentVersion: String = installedVersionName()
     ): GitHubReleaseInfo {
-        val root = JSONObject(jsonStr)
+        return parseReleaseObject(JSONObject(jsonStr), currentVersion)
+    }
+
+    /**
+     * Pure parser for the GitHub `/releases` JSON array endpoint (fallback when `/releases/latest` is 404).
+     * Picks the first non-draft release that has an attached `.apk` asset, or the first non-draft release.
+     */
+    internal fun parseReleasesListJson(
+        jsonStr: String,
+        currentVersion: String = installedVersionName()
+    ): GitHubReleaseInfo? {
+        val array = JSONArray(jsonStr)
+        var firstNonDraft: GitHubReleaseInfo? = null
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) continue
+            val parsed = parseReleaseObject(obj, currentVersion)
+            if (firstNonDraft == null) firstNonDraft = parsed
+            if (!parsed.apkDownloadUrl.isNullOrBlank()) return parsed
+        }
+        return firstNonDraft
+    }
+
+    private fun parseReleaseObject(
+        root: JSONObject,
+        currentVersion: String
+    ): GitHubReleaseInfo {
         val tagName = root.optString("tag_name", "").trim()
         val normalized = normalizeVersion(tagName)
         val rawTitle = if (root.isNull("name")) "" else root.optString("name", "").trim()
@@ -118,10 +177,14 @@ object OneOsGitHubUpdater {
         val rawBody = if (root.isNull("body")) "" else root.optString("body", "").trim()
         val body = rawBody.ifBlank { "Performance improvements, bug fixes, and latest Rabbit AI upgrades." }
         val publishedAt = if (root.isNull("published_at")) "" else root.optString("published_at", "").trim()
+        val htmlUrl = if (root.isNull("html_url")) null else root.optString("html_url", "").trim().takeIf { it.isNotBlank() }
 
         var downloadUrl: String? = null
         var fileName: String? = null
         var sizeBytes = 0L
+        var fallbackUrl: String? = null
+        var fallbackName: String? = null
+        var fallbackSize = 0L
         val assets = root.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
@@ -130,13 +193,28 @@ object OneOsGitHubUpdater {
                 if (name.endsWith(".apk", ignoreCase = true)) {
                     val url = asset.optString("browser_download_url", "").trim()
                     if (url.isNotBlank()) {
-                        downloadUrl = url
-                        fileName = name
-                        sizeBytes = asset.optLong("size", 0L)
-                        break
+                        val size = asset.optLong("size", 0L)
+                        if (fallbackUrl == null) {
+                            fallbackUrl = url
+                            fallbackName = name
+                            fallbackSize = size
+                        }
+                        if (name.contains("release", ignoreCase = true) ||
+                            !name.contains("debug", ignoreCase = true)
+                        ) {
+                            downloadUrl = url
+                            fileName = name
+                            sizeBytes = size
+                            break
+                        }
                     }
                 }
             }
+        }
+        if (downloadUrl == null) {
+            downloadUrl = fallbackUrl
+            fileName = fallbackName
+            sizeBytes = fallbackSize
         }
 
         val isNewer = normalized.isNotBlank() && isNewerVersion(normalized, currentVersion)
@@ -150,12 +228,38 @@ object OneOsGitHubUpdater {
             apkSizeMb = if (sizeBytes > 0L) sizeBytes / (1024f * 1024f) else 0f,
             publishedAt = publishedAt,
             isNewer = isNewer,
-            normalizedVersion = normalized
+            normalizedVersion = normalized,
+            htmlUrl = htmlUrl
         )
     }
 
+    private fun httpGetString(endpoint: String, currentVersion: String): Pair<Int, String> {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                useCaches = false
+                connectTimeout = 8_000
+                readTimeout = 10_000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                setRequestProperty("User-Agent", "RabbitAI-Updater/$currentVersion")
+            }
+            val code = conn.responseCode
+            val body = if (code in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                ""
+            }
+            code to body
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     /**
-     * Fetches the latest release from GitHub Releases API and compares it against [currentVersion].
+     * Fetches the latest published release from the GitHub Releases API (with automatic fallback to
+     * `/releases` list if `/releases/latest` returns 404) and compares it against [currentVersion].
      */
     suspend fun checkLatestRelease(
         repo: String = GITHUB_REPO,
@@ -163,37 +267,33 @@ object OneOsGitHubUpdater {
     ): Result<GitHubReleaseInfo?> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanRepo = repo.trim().trim('/')
-            val endpoint = "https://api.github.com/repos/$cleanRepo/releases/latest?t=${System.currentTimeMillis()}"
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    useCaches = false
-                    connectTimeout = 8_000
-                    readTimeout = 10_000
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-                    setRequestProperty("User-Agent", "RabbitAI-Updater/$currentVersion")
+            val cacheBust = System.currentTimeMillis()
+            val (latestCode, latestBody) = httpGetString(
+                "https://api.github.com/repos/$cleanRepo/releases/latest?t=$cacheBust",
+                currentVersion
+            )
+            when {
+                latestCode in 200..299 && latestBody.isNotBlank() -> {
+                    parseReleaseJson(latestBody, currentVersion = currentVersion)
                 }
-
-                val responseCode = conn.responseCode
-                when {
-                    responseCode in 200..299 -> {
-                        val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
-                        parseReleaseJson(jsonStr, currentVersion = currentVersion)
-                    }
-                    responseCode == 404 -> {
+                latestCode == 404 -> {
+                    val (listCode, listBody) = httpGetString(
+                        "https://api.github.com/repos/$cleanRepo/releases?per_page=10&t=$cacheBust",
+                        currentVersion
+                    )
+                    if (listCode in 200..299 && listBody.isNotBlank()) {
+                        parseReleasesListJson(listBody, currentVersion = currentVersion)
+                            ?: throw IllegalStateException("No published APK releases found for '$cleanRepo'.")
+                    } else {
                         throw IllegalStateException("No published releases found for '$cleanRepo' (HTTP 404).")
                     }
-                    responseCode == 403 -> {
-                        throw IllegalStateException("GitHub API rate limit reached (HTTP 403). Try again later.")
-                    }
-                    else -> {
-                        throw IllegalStateException("Unable to check updates (HTTP $responseCode).")
-                    }
                 }
-            } finally {
-                conn?.disconnect()
+                latestCode == 403 -> {
+                    throw IllegalStateException("GitHub API rate limit reached (HTTP 403). Try again later.")
+                }
+                else -> {
+                    throw IllegalStateException("Unable to check updates (HTTP $latestCode).")
+                }
             }
         }
     }
@@ -462,7 +562,7 @@ object OneOsGitHubUpdater {
     fun createSimulatedRelease(
         tagName: String = "v3.1.0",
         title: String = "ZynxOS 3.1.0 Liquid Core",
-        changelog: String = "• Real GitHub Releases Auto-Updater\n• Enhanced Gemini Multimodal Assistant\n• Frosted Glass UI & Speed Improvements"
+        changelog: String = "• Real GitHub Releases Auto-Updater\n• Enhanced Rabbit AI Multimodal Assistant\n• Frosted Glass UI & Speed Improvements"
     ): GitHubReleaseInfo {
         val cleanTag = normalizeVersion(tagName)
         return GitHubReleaseInfo(

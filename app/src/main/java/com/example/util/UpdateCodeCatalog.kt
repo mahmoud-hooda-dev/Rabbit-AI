@@ -9,7 +9,7 @@ data class AppUpdateCode(
     val title: String,
     val description: String,
     val category: String, // AI, PERFORMANCE, THEME, FLEET, EXPANSION
-    val aiModel: String = "gemini-3.5-flash-lite",
+    val aiModel: String = "rabbit-4-helium",
     val accentHex: String = "#38BDF8",
     val featureBadge: String = "PRO"
 )
@@ -33,12 +33,12 @@ object UpdateCodeCatalog {
         // 1. Flagship AI & Intelligence Updates
         list.add(
             AppUpdateCode(
-                code = "RBT-GEMINI-38-TURBO",
+                code = "RBT-RABBIT-PRO-MAX",
                 version = "v2.1",
-                title = "Gemini 3.8 Flash Neural Engine",
-                description = "Ultra-fast Gemini 3.8 Flash copilot with sub-second response times and deep mobility diagnostics.",
+                title = "Rabbit Pro Max Neural Engine",
+                description = "All-in-one Rabbit Pro Max copilot combining Helium, Carbon, Hydrogen & 3.5 Flash.",
                 category = "AI",
-                aiModel = "gemini-3.8-flash",
+                aiModel = "rabbit-pro-max",
                 accentHex = "#38BDF8",
                 featureBadge = "AI TURBO"
             )
@@ -124,7 +124,7 @@ object UpdateCodeCatalog {
         // 2. Structured System Codes: RBT-UP-001 through RBT-UP-115
         val categories = listOf("AI", "PERFORMANCE", "THEME", "FLEET", "EXPANSION")
         val accentColors = listOf("#38BDF8", "#10B981", "#F59E0B", "#A855F7", "#EC4899", "#14B8A6", "#6366F1")
-        val models = listOf("gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash-lite", "gemini-4-argon")
+        val models = listOf("rabbit-pro-max", "rabbit-4-helium", "rabbit-4-carbon", "rabbit-4-hydrogen", "rabbit-3.5-flash")
 
         val descriptivePrefixes = listOf(
             "Quantum Kernel Boost" to "Optimized background sync and instant SQLite query caching.",
@@ -133,7 +133,7 @@ object UpdateCodeCatalog {
             "OLED Power Saver" to "Deep pure black dark mode preserving 35% more smartphone battery.",
             "Audio Copilot Plus" to "Real-time route navigation alerts and upcoming hub audio guidance.",
             "Dynamic Charging BMS" to "Smart thermal regulation during Cairo summer high-temp charging.",
-            "Predictive Traffic AI" to "Gemini predictive congestion avoidance for micro-mobility corridors.",
+            "Predictive Traffic AI" to "Rabbit AI predictive congestion avoidance for micro-mobility corridors.",
             "Emergency Brake v3" to "Microsecond deceleration sensor triggering for rider safety.",
             "AUC Campus Hub Grid" to "Dedicated high-density micro-parking hubs around AUC New Cairo.",
             "Zamalek Island Loop" to "Scenic riverfront green lane priority route integration.",
@@ -172,7 +172,7 @@ object UpdateCodeCatalog {
 
     fun getActiveAnnouncedCode(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_ACTIVE_CODE, "RBT-GEMINI-38-TURBO") ?: "RBT-GEMINI-38-TURBO"
+        return prefs.getString(KEY_ACTIVE_CODE, "RBT-RABBIT-PRO-MAX") ?: "RBT-RABBIT-PRO-MAX"
     }
 
     fun setAnnouncedCode(context: Context, code: String) {

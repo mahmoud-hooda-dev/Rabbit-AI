@@ -417,9 +417,38 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private var pendingInstallApkFile: java.io.File? = null
 
     fun runStartupUpdateCheck(context: Context) {
+        val appContext = context.applicationContext
+        com.example.util.UpdateNotificationHelper.createNotificationChannel(appContext)
+        com.example.util.UpdateCheckJobService.schedulePeriodicChecks(appContext)
         if (hasRunStartupUpdateCheck) return
         hasRunStartupUpdateCheck = true
-        checkForGitHubUpdates(context = context.applicationContext, silent = true)
+        checkForGitHubUpdates(context = appContext, silent = true)
+    }
+
+    /**
+     * Performs a silent GitHub Releases check if enough time has elapsed since the last check
+     * (used on foreground resume and when opening About App).
+     */
+    fun maybeAutoCheckForUpdates(
+        context: Context,
+        minIntervalMs: Long = 2L * 60L * 1000L
+    ) {
+        val appContext = context.applicationContext
+        val elapsed = System.currentTimeMillis() - com.example.util.OneOsGitHubUpdater.getLastCheckTimeMs(appContext)
+        if (elapsed >= minIntervalMs) {
+            checkForGitHubUpdates(context = appContext, silent = true)
+        }
+    }
+
+    fun handleOpenUpdatesFromNotification(context: Context) {
+        val appContext = context.applicationContext
+        setTab(RabbitNavTab.ABOUT_APP)
+        closeOfflineService()
+        _showUpdateDialog.value = false
+        val currentRelease = _gitHubRelease.value
+        if (currentRelease?.isNewer != true) {
+            checkForGitHubUpdates(context = appContext, silent = false)
+        }
     }
 
     fun openUpdateDialog() {
@@ -456,7 +485,8 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         silent: Boolean = false
     ) {
         if (_isCheckingGitHub.value) return
-        val effectiveRepo = customRepo ?: com.example.util.OneOsGitHubUpdater.getEffectiveRepo(context)
+        val appContext = context.applicationContext
+        val effectiveRepo = customRepo ?: com.example.util.OneOsGitHubUpdater.getEffectiveRepo(appContext)
         val installedVer = com.example.util.OneOsGitHubUpdater.installedVersionName()
         viewModelScope.launch {
             _isCheckingGitHub.value = true
@@ -473,11 +503,12 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     repo = effectiveRepo,
                     currentVersion = installedVer
                 )
+                com.example.util.OneOsGitHubUpdater.markCheckCompletedNow(appContext)
                 val release = result.getOrNull()
                 if (release != null) {
                     _gitHubRelease.value = release
                     val cachedApk = com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(
-                        context,
+                        appContext,
                         release.normalizedVersion
                     )
                     _downloadedUpdateVersion.value = if (cachedApk != null) release.normalizedVersion else null
@@ -486,15 +517,42 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     if (release.isNewer) {
-                        if (!silent) {
-                            _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                                "يتوفر تحديث جديد: v${release.normalizedVersion}"
-                            } else {
-                                "Update available: v${release.normalizedVersion}"
+                        // Send a real system notification once per newly published release version
+                        if (!release.apkDownloadUrl.isNullOrBlank() &&
+                            !com.example.util.OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.normalizedVersion)
+                        ) {
+                            val sent = com.example.util.UpdateNotificationHelper.showUpdateNotification(
+                                context = appContext,
+                                version = release.normalizedVersion,
+                                title = if (_isArabic.value) {
+                                    "تحديث جديد متاح لـ Rabbit AI"
+                                } else {
+                                    "Rabbit AI Update Available"
+                                },
+                                releaseNotes = release.changelog
+                            )
+                            if (sent) {
+                                com.example.util.OneOsGitHubUpdater.markNotifiedVersion(
+                                    appContext,
+                                    release.normalizedVersion
+                                )
                             }
-                            _showUpdateDialog.value = true
-                        } else if (dismissedUpdateVersion != release.normalizedVersion && !release.apkDownloadUrl.isNullOrBlank()) {
-                            _showUpdateDialog.value = true
+                        }
+
+                        if (!silent) {
+                            _gitHubUpdateStatusMessage.value = if (release.apkDownloadUrl.isNullOrBlank()) {
+                                if (_isArabic.value) {
+                                    "يتوفر الإصدار v${release.normalizedVersion} على GitHub (ملف APK قيد التجهيز)"
+                                } else {
+                                    "Release v${release.normalizedVersion} is published — APK asset is still uploading"
+                                }
+                            } else {
+                                if (_isArabic.value) {
+                                    "يتوفر تحديث جديد: v${release.normalizedVersion}"
+                                } else {
+                                    "Update available: v${release.normalizedVersion}"
+                                }
+                            }
                         }
                     } else if (!silent) {
                         _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
@@ -1032,16 +1090,27 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             releaseNotes = prefs.getString("release_notes", "Rabbit AI v3.0 Enterprise release") ?: "",
             publishedBy = "Mahmoud (Owner)",
             aiModel = run {
-                val stored = prefs.getString("custom_ai_model", "gemini-3.8-flash") ?: "gemini-3.8-flash"
-                if (stored in listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-flash", "gemini-2.0-flash", "gemini-1.5-pro")) {
-                    "gemini-3.8-flash"
-                } else {
-                    stored
+                val stored = prefs.getString("custom_ai_model", RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX)
+                    ?: RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX
+                when (stored.trim().lowercase()) {
+                    "gemini-4-carbon" -> RabbitEnterpriseAiEngine.MODEL_RABBIT_4_CARBON
+                    "gemini-4-hydrogen", "gemini-4-oxygen", "gemini-4-argon" -> RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN
+                    "gemini-3.8-flash" -> RabbitEnterpriseAiEngine.MODEL_RABBIT_35_FLASH
+                    "gemini-3.5-flash-lite" -> RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HELIUM
+                    "gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-flash",
+                    "gemini-2.0-flash", "gemini-1.5-pro", "gemini-2.5-flash-lite", "gemini-pro" -> RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX
+                    RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HELIUM,
+                    RabbitEnterpriseAiEngine.MODEL_RABBIT_4_CARBON,
+                    RabbitEnterpriseAiEngine.MODEL_RABBIT_4_HYDROGEN,
+                    RabbitEnterpriseAiEngine.MODEL_RABBIT_35_FLASH,
+                    RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX -> stored.trim().lowercase()
+                    else -> RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX
                 }
             },
             aiPersona = prefs.getString("custom_ai_persona", "Enterprise Mobility Copilot") ?: "Enterprise Mobility Copilot",
-            customSystemPrompt = prefs.getString("custom_system_prompt", "You are Rabbit AI - an ultra-fast, intelligent mobility copilot powered by Google Gemini.")
-                ?: "You are Rabbit AI - an ultra-fast, intelligent mobility copilot powered by Google Gemini.",
+            customSystemPrompt = prefs.getString("custom_system_prompt", "You are Rabbit AI - an ultra-fast, intelligent mobility copilot.")
+                ?.replace("powered by Google Gemini", "built by Mahmoud", ignoreCase = true)
+                ?: "You are Rabbit AI - an ultra-fast, intelligent mobility copilot.",
             aiTemperature = prefs.getFloat("custom_ai_temperature", 0.5f),
             themeAccentName = prefs.getString("custom_theme_accent", "Neon Cyan") ?: "Neon Cyan",
             themeAccentColorHex = prefs.getString("custom_theme_accent_hex", "#38BDF8") ?: "#38BDF8",
@@ -1288,7 +1357,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 Triple(0.48f, "1/5: Downloading OTA APK Package...", "Transferred 23.3 MB / 48.5 MB (5.1 MB/s)"),
                 Triple(0.68f, "1/5: Downloading OTA APK Package...", "Transferred 33.0 MB / 48.5 MB (Complete)"),
                 Triple(0.80f, "2/5: Verifying Cryptographic Signature...", "SHA-256 APK checksum OK • Google Play signing match"),
-                Triple(0.90f, "3/5: Hot-Patching DEX & Native Bytecode...", "Flashing Compose runtime & Gemini Flash 3.8 engine"),
+                Triple(0.90f, "3/5: Hot-Patching DEX & Native Bytecode...", "Flashing Compose runtime & Rabbit Pro Max engine"),
                 Triple(0.96f, "4/5: Migrating Room Database & Schemas...", "Syncing local SQLite entities & offline cache"),
                 Triple(1.00f, "5/5: Whole APK Update Finalized!", "Relaunching Rabbit AI $targetVer with zero downtime")
             )
@@ -1653,7 +1722,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         val isPro = billingState.value.isProEffective
         val safeModel = if (RabbitEnterpriseAiEngine.isProModel(model) && !isPro) {
             _appConfig.value.aiModel.takeUnless { RabbitEnterpriseAiEngine.isProModel(it) }
-                ?: RabbitEnterpriseAiEngine.MODEL_FLASH_38
+                ?: RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX
         } else {
             model
         }
@@ -2264,9 +2333,9 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 attachedBitmaps = imagesToSend
             )
             val offlineNotice = if (_isArabic.value) {
-                "⚠️ لا يوجد اتصال بالإنترنت. يتطلب رابيت AI اتصالاً نشطاً بالإنترنت للوصول إلى ذكاء Gemini الفوري. يُرجى التحقق من الشبكة وإعادة المحاولة."
+                "⚠️ لا يوجد اتصال بالإنترنت. يتطلب رابيت AI اتصالاً نشطاً بالإنترنت للوصول إلى ذكاء Rabbit AI الفوري. يُرجى التحقق من الشبكة وإعادة المحاولة."
             } else {
-                "⚠️ Internet connection required. Rabbit AI operates with live Gemini intelligence and requires an active internet connection. Please verify your network and tap Retry."
+                "⚠️ Internet connection required. Rabbit AI operates with live cloud intelligence and requires an active internet connection. Please verify your network and tap Retry."
             }
             _chatMessages.value = _chatMessages.value + userMessage + RabbitChatMessage(isUser = false, text = offlineNotice)
             _currentQuery.value = ""

@@ -47,7 +47,7 @@ data class ZynxAdBanner(
 data class ZynxRemoteFeed(
     val latestVersion: String = "3.0.0",
     val bannerImageUrl: String = "",
-    val changelog: String = "ZynxOS 3 introduces ColorOS 17 liquid-glass ribbons, solid navigation surfaces, and Rabbit Mobility AI Pro with Gemini 4 Carbon, Hydrogen & Oxygen.",
+    val changelog: String = "ZynxOS 3 introduces ColorOS 17 liquid-glass ribbons, solid navigation surfaces, and Rabbit 4 Helium, Carbon, Hydrogen, 3.5 Flash & Rabbit Pro Max.",
     val updateUrl: String = "https://play.google.com/store",
     val newsPosts: List<ZynxNewsPost> = defaultNewsPosts(),
     val adBanners: List<ZynxAdBanner> = defaultAdBanners(),
@@ -76,7 +76,7 @@ fun defaultCommentsFor(postId: String): List<ZynxComment> = when (postId) {
         ZynxComment(
             id = "c_3",
             author = "Nour (Engineering Lead)",
-            text = "Gemini 4 Carbon code architecture and multimodal image analysis are blazing fast.",
+            text = "Rabbit 4 Carbon code architecture and Rabbit Pro Max multimodal analysis are blazing fast.",
             timestampLabel = "3h ago",
             isOwner = false
         )
@@ -97,8 +97,8 @@ fun defaultNewsPosts(): List<ZynxNewsPost> = listOf(
     ),
     ZynxNewsPost(
         id = "news_pro_models",
-        title = "Gemini 4 Carbon, Hydrogen & Oxygen Arrive in Pro",
-        body = "Subscribers to Rabbit Mobility AI Pro unlock all three flagship Gemini 4 frontier tiers for coding architecture, deep Cairo mobility logistics, and live Liquid Blurry Water Wave FX.",
+        title = "Rabbit 4 Helium, Carbon, Hydrogen & Rabbit Pro Max Are Live",
+        body = "Switch between Rabbit 4 Helium (instant), Rabbit 4 Carbon (complex questions), Rabbit 4 Hydrogen, Rabbit 3.5 Flash, and Rabbit Pro Max — all free for a limited time.",
         author = "Mahmoud • Owner",
         category = "AI Engine",
         timestampLabel = "Updated Today",
@@ -111,7 +111,7 @@ fun defaultAdBanners(): List<ZynxAdBanner> = listOf(
     ZynxAdBanner(
         id = "ad_pro_launch",
         title = "Rabbit Mobility AI Pro — Best Value 300 EGP / 2 Years",
-        subtitle = "Save 58% (only 12.50 EGP/mo) and unlock Gemini 4 Carbon, Hydrogen & Oxygen across your workspace.",
+        subtitle = "Save 58% (only 12.50 EGP/mo) and enjoy Liquid Glass FX, early updates & an ad-free Rabbit AI workspace.",
         badge = "Promotions & Ads",
         imageUrl = "",
         ctaLabel = "Explore Pro Plans",

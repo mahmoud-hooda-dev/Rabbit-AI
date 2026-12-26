@@ -4,7 +4,7 @@ data class GlobalAppConfig(
     val version: String = "v3.0",
     val releaseNotes: String = "Rabbit AI v3.0 Enterprise release",
     val publishedBy: String = "Mahmoud (Owner)",
-    val aiModel: String = "gemini-3.8-flash",
+    val aiModel: String = "rabbit-pro-max",
     val aiPersona: String = "Rabbit AI Ultra",
     val customSystemPrompt: String = "",
     val aiTemperature: Float = 0.5f,
