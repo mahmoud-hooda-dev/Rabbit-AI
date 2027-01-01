@@ -39,6 +39,13 @@ data class GitHubReleaseInfo(
     val versionCode: Int = 0,
     val rolloutPercent: Int = 100
 ) {
+    /**
+     * Unique key per published build so repeated pushes sharing the locked `"ZynxOS 3.1.1"`
+     * versionName still notify and download separately when `versionCode` increases.
+     */
+    val updateKey: String
+        get() = if (versionCode > 0) "${normalizedVersion}_b$versionCode" else normalizedVersion
+
     fun isEligibleForBucket(userBucket: Int): Boolean {
         return rolloutPercent >= 100 || (rolloutPercent > 0 && userBucket in 1..rolloutPercent)
     }
@@ -76,11 +83,20 @@ object OneOsGitHubUpdater {
     private const val LEGACY_PLACEHOLDER_REPO = "YOUR_GITHUB_USERNAME/YOUR_REPO_NAME"
 
     fun installedVersionName(): String {
-        return BuildConfig.VERSION_NAME.trim().ifBlank { "3.1.0" }
+        return BuildConfig.VERSION_NAME.trim().ifBlank { "ZynxOS 3.1.1" }
     }
 
     fun installedVersionCode(): Int {
         return BuildConfig.VERSION_CODE
+    }
+
+    /**
+     * Formats a version label for UI display without prepending a stray `"v"` before named OS
+     * versions such as `"ZynxOS 3.1.1"`.
+     */
+    fun formatDisplayVersion(raw: String): String {
+        val clean = raw.trim().ifBlank { installedVersionName() }
+        return if (clean.firstOrNull()?.isDigit() == true) "v$clean" else clean
     }
 
     /**
@@ -166,15 +182,22 @@ object OneOsGitHubUpdater {
         }
     }
 
+    internal fun extractBuildCodeFromTag(tag: String): Int {
+        val match = Regex("""(?:^|[-+_])b(\d+)\b|\+(\d+)\b""", RegexOption.IGNORE_CASE).find(tag.trim())
+        val codeStr = match?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+        return codeStr?.toIntOrNull() ?: 0
+    }
+
     /**
      * Pure parser for a single GitHub release JSON object.
      * Extracts `tag_name`, `body`, `html_url`, and prefers a release `.apk` asset.
      */
     internal fun parseReleaseJson(
         jsonStr: String,
-        currentVersion: String = installedVersionName()
+        currentVersion: String = installedVersionName(),
+        currentVersionCode: Int = installedVersionCode()
     ): GitHubReleaseInfo {
-        return parseReleaseObject(JSONObject(jsonStr), currentVersion)
+        return parseReleaseObject(JSONObject(jsonStr), currentVersion, currentVersionCode)
     }
 
     /**
@@ -183,14 +206,15 @@ object OneOsGitHubUpdater {
      */
     internal fun parseReleasesListJson(
         jsonStr: String,
-        currentVersion: String = installedVersionName()
+        currentVersion: String = installedVersionName(),
+        currentVersionCode: Int = installedVersionCode()
     ): GitHubReleaseInfo? {
         val array = JSONArray(jsonStr)
         var firstNonDraft: GitHubReleaseInfo? = null
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) continue
-            val parsed = parseReleaseObject(obj, currentVersion)
+            val parsed = parseReleaseObject(obj, currentVersion, currentVersionCode)
             if (firstNonDraft == null) firstNonDraft = parsed
             if (!parsed.apkDownloadUrl.isNullOrBlank()) return parsed
         }
@@ -199,12 +223,13 @@ object OneOsGitHubUpdater {
 
     private fun parseReleaseObject(
         root: JSONObject,
-        currentVersion: String
+        currentVersion: String,
+        currentVersionCode: Int = installedVersionCode()
     ): GitHubReleaseInfo {
         val tagName = root.optString("tag_name", "").trim()
         val normalized = normalizeVersion(tagName)
         val rawTitle = if (root.isNull("name")) "" else root.optString("name", "").trim()
-        val title = rawTitle.ifBlank { if (normalized.isNotBlank()) "Rabbit AI v$normalized" else "New Update" }
+        val title = rawTitle.ifBlank { if (normalized.isNotBlank()) "Rabbit AI · ${formatDisplayVersion(normalized)}" else "New Update" }
         val rawBody = if (root.isNull("body")) "" else root.optString("body", "").trim()
         val body = rawBody.ifBlank { "Performance improvements, bug fixes, and latest Rabbit AI upgrades." }
         val publishedAt = if (root.isNull("published_at")) "" else root.optString("published_at", "").trim()
@@ -248,7 +273,16 @@ object OneOsGitHubUpdater {
             sizeBytes = fallbackSize
         }
 
-        val isNewer = normalized.isNotBlank() && isNewerVersion(normalized, currentVersion)
+        val remoteBuildCode = extractBuildCodeFromTag(tagName)
+        val isNewer = when {
+            remoteBuildCode > 0 && currentVersionCode > 0 -> remoteBuildCode > currentVersionCode
+            normalized.isNotBlank() && isNewerVersion(normalized, currentVersion) -> {
+                // Only treat a tag without an explicit build code as newer when its semver is strictly higher
+                // than the installed OS version (prevents legacy tags like v1.0.17 from beating ZynxOS 3.1.1 / build 101+).
+                true
+            }
+            else -> false
+        }
 
         return GitHubReleaseInfo(
             tagName = tagName,
@@ -260,7 +294,8 @@ object OneOsGitHubUpdater {
             publishedAt = publishedAt,
             isNewer = isNewer,
             normalizedVersion = normalized,
-            htmlUrl = htmlUrl
+            htmlUrl = htmlUrl,
+            versionCode = remoteBuildCode
         )
     }
 
@@ -276,17 +311,15 @@ object OneOsGitHubUpdater {
         val root = JSONObject(jsonStr)
         val latestCode = root.optInt("latestVersionCode", 0)
         val rawVersionName = root.optString("versionName", "").trim()
-        val normalized = normalizeVersion(rawVersionName).ifBlank {
-            if (latestCode > 0) "$currentVersionName+$latestCode" else currentVersionName
-        }
-        val tagName = if (rawVersionName.isNotBlank()) "v$normalized" else "v$currentVersionName"
+        val normalized = normalizeVersion(rawVersionName).ifBlank { currentVersionName }
+        val tagName = if (normalized.firstOrNull()?.isDigit() == true) "v$normalized" else normalized
         val rolloutPercent = root.optInt("rolloutPercent", 100).coerceIn(0, 100)
         val apkUrl = root.optString("apkUrl", "").trim().takeIf { it.isNotBlank() }
         val apkFileName = apkUrl?.substringAfterLast('/')?.substringBefore('?')?.takeIf { it.isNotBlank() }
         val releaseNotes = root.optString("releaseNotes", "").trim()
             .ifBlank { "Performance improvements, bug fixes, and latest Rabbit AI upgrades." }
         val title = root.optString("title", "").trim()
-            .ifBlank { "Rabbit AI v$normalized" }
+            .ifBlank { "Rabbit AI · ${formatDisplayVersion(normalized)}" }
         val apkSizeMb = root.optDouble("apkSizeMb", 0.0).toFloat().coerceAtLeast(0f)
 
         val isNewer = when {
@@ -321,9 +354,13 @@ object OneOsGitHubUpdater {
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 useCaches = false
+                defaultUseCaches = false
                 connectTimeout = 8_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", acceptHeader)
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
+                setRequestProperty("Expires", "0")
                 if (acceptHeader.contains("github")) {
                     setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
                 }
@@ -383,7 +420,11 @@ object OneOsGitHubUpdater {
             )
             when {
                 latestCode in 200..299 && latestBody.isNotBlank() -> {
-                    parseReleaseJson(latestBody, currentVersion = currentVersion)
+                    parseReleaseJson(
+                        jsonStr = latestBody,
+                        currentVersion = currentVersion,
+                        currentVersionCode = currentVersionCode
+                    )
                 }
                 latestCode == 404 -> {
                     val (listCode, listBody) = httpGetString(
@@ -391,8 +432,11 @@ object OneOsGitHubUpdater {
                         currentVersion
                     )
                     if (listCode in 200..299 && listBody.isNotBlank()) {
-                        parseReleasesListJson(listBody, currentVersion = currentVersion)
-                            ?: throw IllegalStateException("No published APK releases found for '$cleanRepo'.")
+                        parseReleasesListJson(
+                            jsonStr = listBody,
+                            currentVersion = currentVersion,
+                            currentVersionCode = currentVersionCode
+                        ) ?: throw IllegalStateException("No published APK releases found for '$cleanRepo'.")
                     } else {
                         throw IllegalStateException("No published releases found for '$cleanRepo' (HTTP 404).")
                     }
@@ -408,23 +452,22 @@ object OneOsGitHubUpdater {
     }
 
     /**
-     * Compares two numeric semantic version strings (e.g., `"v3.1.0"`, `"3.0.1"`, `"3.0"`).
-     * Returns `true` strictly when [remote] is newer than [current].
+     * Compares two numeric semantic version strings (including named OS labels such as
+     * `"ZynxOS 3.1.1"` vs `"v1.0.17"`). Returns `true` strictly when [remote] is newer than [current].
      */
     fun isNewerVersion(remote: String, current: String): Boolean {
         fun parseParts(v: String): List<Int> {
             val cleaned = normalizeVersion(v)
                 .substringBefore("-")
                 .substringBefore("+")
-            if (cleaned.isBlank()) return emptyList()
-            return cleaned.split(".").mapNotNull { it.trim().toIntOrNull() }
+            val match = Regex("""(\d+(?:\.\d+)*)""").find(cleaned) ?: return emptyList()
+            return match.value.split(".").mapNotNull { it.toIntOrNull() }
         }
 
         val rParts = parseParts(remote)
         val cParts = parseParts(current)
         if (rParts.isEmpty() || cParts.isEmpty()) {
-            return normalizeVersion(remote) != normalizeVersion(current) &&
-                normalizeVersion(remote).isNotBlank()
+            return false
         }
 
         val maxLen = maxOf(rParts.size, cParts.size)
@@ -756,8 +799,8 @@ object OneOsGitHubUpdater {
      * Helper to create a preview/simulated release for testing the OTA UI and installer without network calls.
      */
     fun createSimulatedRelease(
-        tagName: String = "v3.1.0",
-        title: String = "ZynxOS 3.1.0 Liquid Core",
+        tagName: String = "ZynxOS 3.1.1",
+        title: String = "Rabbit AI · ZynxOS 3.1.1",
         changelog: String = "• Real GitHub Releases Auto-Updater\n• Enhanced Rabbit AI Multimodal Assistant\n• Frosted Glass UI & Speed Improvements"
     ): GitHubReleaseInfo {
         val cleanTag = normalizeVersion(tagName)
@@ -765,10 +808,10 @@ object OneOsGitHubUpdater {
             tagName = tagName,
             title = title,
             changelog = changelog,
-            apkDownloadUrl = "https://github.com/$GITHUB_REPO/releases/download/$tagName/Rabbit-AI-v$cleanTag.apk",
-            apkFileName = "Rabbit-AI-v$cleanTag.apk",
+            apkDownloadUrl = "https://github.com/$GITHUB_REPO/releases/download/v3.1.1-b1/Rabbit-AI-release.apk",
+            apkFileName = "Rabbit-AI-release.apk",
             apkSizeMb = 48.5f,
-            publishedAt = "2026-12-18",
+            publishedAt = "2027-01-01",
             isNewer = isNewerVersion(cleanTag, installedVersionName()),
             normalizedVersion = cleanTag
         )

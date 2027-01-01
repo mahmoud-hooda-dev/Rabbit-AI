@@ -52,32 +52,26 @@ fun isLikelyEmulator(): Boolean {
 }
 
 /**
- * Clears any stale or rejected Firebase App Check debug secret so future launches
- * never attach an invalid X-Firebase-AppCheck header.
+ * Logs App Check rejection diagnostics without permanently poisoning subsequent launches
+ * or disabling token auto-refresh for the rest of the session.
  */
 fun clearInvalidAppCheckState(context: Context? = cachedAppContext) {
     val ctx = context?.applicationContext ?: return
     runCatching {
         val app = FirebaseApp.getApps(ctx).firstOrNull() ?: return
-        val persistenceKey = app.persistenceKey
         val appId = app.options.applicationId
-        ctx.getSharedPreferences("$DEBUG_STORE_PREFIX$persistenceKey", Context.MODE_PRIVATE)
-            .edit()
-            .remove(DEBUG_SECRET_KEY)
-            .apply()
         ctx.getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(META_HAS_EXPLICIT_TOKEN, false)
-            .putString(META_REJECTED_APP_ID, appId)
+            .remove(META_REJECTED_APP_ID)
             .apply()
-        FirebaseAppCheck.getInstance().setTokenAutoRefreshEnabled(false)
-        Log.w(TAG, "Cleared stale/rejected App Check debug token for appId=$appId.")
+        Log.w(TAG, "App Check token refresh reported an issue for appId=$appId; allowing automatic retry on next request.")
     }
 }
 
 /**
- * Safely configures Firebase App Check without ever attaching invalid/unregistered tokens
- * on emulators, debug launches lacking a harness token, or devices without Play Integrity.
+ * Configures Firebase App Check for both debug (AI Studio preview) and signed release APKs:
+ * - Debug: synchronously commits any launch Intent debug token and installs DebugAppCheckProviderFactory.
+ * - Release: installs RecaptchaAppCheckProviderFactory whenever a real recaptcha_site_key is configured.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
     cachedAppContext = context.applicationContext
@@ -94,47 +88,34 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         )
         val metaPrefs = context.getSharedPreferences(META_PREFS_NAME, Context.MODE_PRIVATE)
 
+        // Clear any legacy sticky rejection flag from earlier builds
+        if (metaPrefs.contains(META_REJECTED_APP_ID)) {
+            metaPrefs.edit().remove(META_REJECTED_APP_ID).commit()
+        }
+
         if (BuildConfig.DEBUG) {
             val intentToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.trim()
             if (!intentToken.isNullOrEmpty()) {
-                // Synchronous commit() ensures the debug token is written before DebugAppCheckProviderFactory reads it.
+                // CRITICAL: Synchronous commit() ensures the secret is written before DebugAppCheckProviderFactory reads it.
                 debugPrefs.edit()
                     .putString(DEBUG_SECRET_KEY, intentToken)
                     .commit()
                 metaPrefs.edit()
                     .putString(META_TOKEN_APP_ID, appId)
                     .putBoolean(META_HAS_EXPLICIT_TOKEN, true)
-                    .remove(META_REJECTED_APP_ID)
                     .commit()
-                if (!installedFactoryOnce) {
-                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                        DebugAppCheckProviderFactory.getInstance()
-                    )
-                    installedFactoryOnce = true
-                }
                 Log.d(TAG, "App Check debug secret configured from launch Intent.")
             } else {
-                val storedTokenAppId = metaPrefs.getString(META_TOKEN_APP_ID, "").orEmpty()
-                val hadExplicitToken = metaPrefs.getBoolean(META_HAS_EXPLICIT_TOKEN, false)
-                val wasRejected = metaPrefs.getString(META_REJECTED_APP_ID, "").orEmpty() == appId
-                val cachedSecret = debugPrefs.getString(DEBUG_SECRET_KEY, "").orEmpty()
+                Log.d(TAG, "No debug token in launch Intent; reusing stored secret if present.")
+            }
 
-                if (hadExplicitToken && !wasRejected && storedTokenAppId == appId && cachedSecret.isNotBlank()) {
-                    if (!installedFactoryOnce) {
-                        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                            DebugAppCheckProviderFactory.getInstance()
-                        )
-                        installedFactoryOnce = true
-                    }
-                    Log.d(TAG, "Reusing previously registered App Check debug token.")
-                } else {
-                    // Never install DebugAppCheckProviderFactory with an unregistered random secret —
-                    // doing so attaches an invalid X-Firebase-AppCheck header and causes HTTP 403.
-                    debugPrefs.edit().remove(DEBUG_SECRET_KEY).apply()
-                    metaPrefs.edit().putBoolean(META_HAS_EXPLICIT_TOKEN, false).apply()
-                    FirebaseAppCheck.getInstance().setTokenAutoRefreshEnabled(false)
-                    Log.w(TAG, "No valid App Check debug token for appId=$appId; skipping DebugAppCheckProviderFactory to avoid invalid token errors.")
-                }
+            if (!installedFactoryOnce) {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+                FirebaseAppCheck.getInstance().setTokenAutoRefreshEnabled(true)
+                installedFactoryOnce = true
+                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             }
         } else {
             val resId = context.resources.getIdentifier(
@@ -144,17 +125,17 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             )
             val siteKey = if (resId != 0) context.getString(resId).trim() else ""
             val isUsableKey = siteKey.isNotBlank() && siteKey != PLACEHOLDER_RECAPTCHA_KEY
-            if (isUsableKey && !isLikelyEmulator()) {
+            if (isUsableKey) {
                 if (!installedFactoryOnce) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
+                    FirebaseAppCheck.getInstance().setTokenAutoRefreshEnabled(true)
                     installedFactoryOnce = true
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 }
             } else {
-                FirebaseAppCheck.getInstance().setTokenAutoRefreshEnabled(false)
-                Log.w(TAG, "Skipping RecaptchaAppCheckProviderFactory (emulator=${isLikelyEmulator()}, usableKey=$isUsableKey).")
+                Log.w(TAG, "Skipping RecaptchaAppCheckProviderFactory: recaptcha_site_key is missing or placeholder.")
             }
         }
     } catch (e: Exception) {

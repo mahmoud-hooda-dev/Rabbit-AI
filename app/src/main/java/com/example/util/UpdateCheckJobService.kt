@@ -45,16 +45,16 @@ class UpdateCheckJobService : JobService() {
                     release.isNewer &&
                     release.isEligibleForBucket(userBucket) &&
                     !release.apkDownloadUrl.isNullOrBlank() &&
-                    !OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.normalizedVersion)
+                    !OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.updateKey)
                 ) {
                     val sent = UpdateNotificationHelper.showUpdateNotification(
                         context = appContext,
-                        version = release.normalizedVersion,
+                        version = OneOsGitHubUpdater.formatDisplayVersion(release.normalizedVersion),
                         title = "Rabbit AI Update Available",
                         releaseNotes = release.changelog
                     )
                     if (sent) {
-                        OneOsGitHubUpdater.markNotifiedVersion(appContext, release.normalizedVersion)
+                        OneOsGitHubUpdater.markNotifiedVersion(appContext, release.updateKey)
                     }
                 } else if (result.isFailure) {
                     shouldRetry = true

@@ -677,22 +677,24 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     _gitHubRelease.value = release
                     val cachedApk = com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(
                         appContext,
-                        release.normalizedVersion
+                        release.updateKey
                     )
-                    _downloadedUpdateVersion.value = if (cachedApk != null) release.normalizedVersion else null
+                    _downloadedUpdateVersion.value = if (cachedApk != null) release.updateKey else null
                     if (release.apkSizeMb > 0f) {
                         _gitHubTotalMb.value = release.apkSizeMb
                     }
 
+                    val displayVer = com.example.util.OneOsGitHubUpdater.formatDisplayVersion(release.normalizedVersion)
+                    val installedDisplayVer = com.example.util.OneOsGitHubUpdater.formatDisplayVersion(installedVer)
                     val eligibleForRollout = release.isEligibleForBucket(bucket)
                     if (release.isNewer) {
                         if (silent) {
                             // Automatic check strictly respects gradual rollout (userBucket <= rolloutPercent)
                             if (eligibleForRollout && !release.apkDownloadUrl.isNullOrBlank()) {
-                                if (!com.example.util.OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.normalizedVersion)) {
+                                if (!com.example.util.OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.updateKey)) {
                                     val sent = com.example.util.UpdateNotificationHelper.showUpdateNotification(
                                         context = appContext,
-                                        version = release.normalizedVersion,
+                                        version = displayVer,
                                         title = if (_isArabic.value) {
                                             "تحديث جديد متاح لـ Rabbit AI"
                                         } else {
@@ -703,7 +705,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                                     if (sent) {
                                         com.example.util.OneOsGitHubUpdater.markNotifiedVersion(
                                             appContext,
-                                            release.normalizedVersion
+                                            release.updateKey
                                         )
                                     }
                                 }
@@ -715,29 +717,29 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                             // Manual check bypasses rollout gating and displays rollout/bucket context
                             _gitHubUpdateStatusMessage.value = if (release.apkDownloadUrl.isNullOrBlank()) {
                                 if (_isArabic.value) {
-                                    "يتوفر الإصدار v${release.normalizedVersion} على GitHub (ملف APK قيد التجهيز)"
+                                    "يتوفر الإصدار $displayVer على GitHub (ملف APK قيد التجهيز)"
                                 } else {
-                                    "Release v${release.normalizedVersion} is published — APK asset is still uploading"
+                                    "Release $displayVer is published — APK asset is still uploading"
                                 }
                             } else if (!eligibleForRollout) {
                                 if (_isArabic.value) {
-                                    "يتوفر تحديث v${release.normalizedVersion} (الإطلاق ${release.rolloutPercent}%، رقمك #$bucket) — اضغط للتثبيت"
+                                    "يتوفر تحديث $displayVer (بناء ${release.versionCode} · الإطلاق ${release.rolloutPercent}%، رقمك #$bucket) — اضغط للتثبيت"
                                 } else {
-                                    "Update v${release.normalizedVersion} available (Rollout ${release.rolloutPercent}%, your bucket #$bucket) — tap to install"
+                                    "Update $displayVer available (Build ${release.versionCode} · Rollout ${release.rolloutPercent}%, bucket #$bucket) — tap to install"
                                 }
                             } else {
                                 if (_isArabic.value) {
-                                    "يتوفر تحديث جديد: v${release.normalizedVersion}"
+                                    "يتوفر تحديث جديد: $displayVer (بناء ${release.versionCode})"
                                 } else {
-                                    "Update available: v${release.normalizedVersion}"
+                                    "Update available: $displayVer (Build ${release.versionCode})"
                                 }
                             }
                         }
                     } else if (!silent) {
                         _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                            "أنت على أحدث إصدار (v$installedVer · بناء $installedCode)"
+                            "أنت على أحدث إصدار ($installedDisplayVer · بناء $installedCode)"
                         } else {
-                            "You're on the latest version (v$installedVer · Build $installedCode)"
+                            "You're on the latest version ($installedDisplayVer · Build $installedCode)"
                         }
                     }
                 } else {
@@ -786,7 +788,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
 
     fun downloadAndInstallGitHubApk(context: Context, downloadUrl: String? = null) {
         val release = _gitHubRelease.value
-        val targetVersion = release?.normalizedVersion.orEmpty()
+        val targetVersion = release?.updateKey.orEmpty()
         val targetUrl = downloadUrl ?: release?.apkDownloadUrl ?: return
 
         // If already downloaded for this version, trigger install immediately
@@ -880,7 +882,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         if (!com.example.util.OneOsGitHubUpdater.canInstallPackages(context)) return
 
         val apkToInstall = pendingInstallApkFile?.takeIf { it.exists() && it.length() > 0L }
-            ?: _gitHubRelease.value?.normalizedVersion?.let { ver ->
+            ?: _gitHubRelease.value?.updateKey?.let { ver ->
                 com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(context, ver)
             }
         _awaitingInstallPermission.value = false
@@ -2755,14 +2757,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     val errText = if (wantsImageGeneration) {
                         if (_isArabic.value) {
-                            "استغرق إنشاء الصورة وقتاً أطول من المتوقع. تحقق من الإنترنت وحاول مرة أخرى."
+                            RabbitEnterpriseAiEngine.SUPPORT_ERROR_MESSAGE_AR
                         } else {
-                            "Image generation timed out. Please check your connection and tap Retry."
+                            RabbitEnterpriseAiEngine.SUPPORT_ERROR_MESSAGE_EN
                         }
                     } else if (_isArabic.value) {
-                        "انتهى وقت الاستجابة. يُرجى المحاولة مرة أخرى."
+                        RabbitEnterpriseAiEngine.SUPPORT_ERROR_MESSAGE_AR
                     } else {
-                        "Request timed out. Please check your connection and try again."
+                        RabbitEnterpriseAiEngine.SUPPORT_ERROR_MESSAGE_EN
                     }
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
                         RabbitChatMessage(isUser = false, text = errText)
@@ -2799,16 +2801,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                         if (msg.id == streamingMessageId) msg.copy(text = finishedText, isStreaming = false) else msg
                     }
                 } else {
-                    val errText = if (wantsImageGeneration) {
-                        val reason = RabbitEnterpriseAiEngine.extractReadableErrorMessage(e, _isArabic.value)
-                        if (_isArabic.value) {
-                            "تعذر إنشاء الصورة حالياً: $reason"
-                        } else {
-                            "Could not generate image: $reason"
-                        }
-                    } else {
-                        RabbitEnterpriseAiEngine.extractReadableErrorMessage(e, _isArabic.value)
-                    }
+                    val errText = RabbitEnterpriseAiEngine.extractReadableErrorMessage(e, _isArabic.value)
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
                         RabbitChatMessage(isUser = false, text = errText)
                 }

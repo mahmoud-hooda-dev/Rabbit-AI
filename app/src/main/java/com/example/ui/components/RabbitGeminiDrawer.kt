@@ -1115,7 +1115,7 @@ fun RabbitGeminiDrawer(
                 subtitle = if (hasAvailableUpdate) {
                     if (isArabic) "تحديث جديد متاح · اضغط للتثبيت" else "Update ready · Tap to install"
                 } else {
-                    if (isArabic) "ZynxOS 3.1 وفحص التحديثات عبر GitHub" else "ZynxOS 3.1 & GitHub OTA updater"
+                    if (isArabic) "ZynxOS 3.1.1 وفحص التحديثات عبر GitHub" else "ZynxOS 3.1.1 & GitHub OTA updater"
                 },
                 icon = Icons.Default.Info,
                 iconTint = if (hasAvailableUpdate) Color(0xFF10D876) else Color(0xFFA855F7),
@@ -1324,10 +1324,10 @@ fun RabbitGeminiDrawer(
                 }
             )
 
-            // 12. Replay ZynxOS 3.1 Update Complete Intro Animation
+            // 12. Replay ZynxOS 3.1.1 Update Complete Intro Animation
             CleanDrawerMenuItem(
                 title = if (isArabic) "إعادة عرض مقدمة التحديث" else "Replay Intro Animation",
-                subtitle = if (isArabic) "مشاهدة حركة اكتمال التحديث · ZynxOS 3.1" else "Preview Update Complete · ZynxOS 3.1 intro",
+                subtitle = if (isArabic) "مشاهدة حركة اكتمال التحديث · ZynxOS 3.1.1" else "Preview Update Complete · ZynxOS 3.1.1 intro",
                 icon = Icons.Default.PlayCircle,
                 iconTint = Color(0xFFEC4899),
                 isDark = isDark,

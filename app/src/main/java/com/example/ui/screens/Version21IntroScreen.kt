@@ -343,7 +343,7 @@ fun Version21IntroScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (isArabic) "اكتمل التحديث · ZynxOS 3.1" else "Update Complete · ZynxOS 3.1",
+                                text = if (isArabic) "اكتمل التحديث · ZynxOS 3.1.1" else "Update Complete · ZynxOS 3.1.1",
                                 style = TextStyle(
                                     brush = Brush.linearGradient(
                                         colors = listOf(ZynxCyanGlow, Color.White, ZynxVioletGlow, ZynxCyanGlow),

@@ -266,6 +266,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.hasExtra("FIREBASE_APPCHECK_DEBUG_TOKEN")) {
+            configureAppCheck(this, intent)
+        }
         if (hasDeepLinkExtras(intent)) {
             wasStoppedToBackground = false
             extractIntentExtras(intent)
@@ -853,11 +856,11 @@ fun RabbitAiApp(
 
         val activeNewerRelease = gitHubRelease?.takeIf { it.isNewer }
         if (showUpdateDialog && activeNewerRelease != null && !anyLaunchOverlayActive) {
-            val isAlreadyDownloaded = remember(activeNewerRelease.normalizedVersion, downloadedUpdateVersion) {
-                downloadedUpdateVersion == activeNewerRelease.normalizedVersion ||
+            val isAlreadyDownloaded = remember(activeNewerRelease.updateKey, downloadedUpdateVersion) {
+                downloadedUpdateVersion == activeNewerRelease.updateKey ||
                     com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(
                         context,
-                        activeNewerRelease.normalizedVersion
+                        activeNewerRelease.updateKey
                     ) != null
             }
             com.example.ui.components.AppUpdateDialog(

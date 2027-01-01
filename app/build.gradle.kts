@@ -19,24 +19,10 @@ android {
     val propVersionCode = (project.findProperty("versionCode") as String?)
       ?.trim()
       ?.toIntOrNull()
-      ?: 1
-    val releaseMetaFile = file("${rootDir}/release_metadata.json")
-    val metadataVersionName = if (releaseMetaFile.exists()) {
-      Regex("\"versionName\"\\s*:\\s*\"([^\"]+)\"")
-        .find(releaseMetaFile.readText())
-        ?.groupValues?.getOrNull(1)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-    } else null
-
-    val propVersionName = (project.findProperty("versionName") as String?)
-      ?.trim()
-      ?.takeIf { it.isNotEmpty() }
-      ?: metadataVersionName
-      ?: "3.0.0"
+      ?: 101
 
     versionCode = propVersionCode
-    versionName = propVersionName
+    versionName = "ZynxOS 3.1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -203,9 +203,9 @@ fun AppUpdateDialog(
                             )
                             Text(
                                 text = if (isArabic) {
-                                    "تحديث متاح • v$displayVersion"
+                                    "تحديث متاح • ${OneOsGitHubUpdater.formatDisplayVersion(displayVersion)}"
                                 } else {
-                                    "Update Available • v$displayVersion"
+                                    "Update Available • ${OneOsGitHubUpdater.formatDisplayVersion(displayVersion)}"
                                 },
                                 color = textPrimary,
                                 fontSize = 11.sp,
@@ -245,7 +245,7 @@ fun AppUpdateDialog(
                     // Title + version comparison pill
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = release.title.ifBlank { "Rabbit AI v$displayVersion" },
+                            text = release.title.ifBlank { "Rabbit AI · ${OneOsGitHubUpdater.formatDisplayVersion(displayVersion)}" },
                             color = textPrimary,
                             fontFamily = OrbitronFontFamily,
                             fontSize = 17.sp,
@@ -257,11 +257,13 @@ fun AppUpdateDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val currentLabel = OneOsGitHubUpdater.formatDisplayVersion(installedVersion)
+                            val targetLabel = OneOsGitHubUpdater.formatDisplayVersion(displayVersion)
                             Text(
                                 text = if (release.versionCode > 0) {
-                                    "v$installedVersion ($installedBuildCode) → v$displayVersion (Build ${release.versionCode})"
+                                    "$currentLabel ($installedBuildCode) → $targetLabel (Build ${release.versionCode})"
                                 } else {
-                                    "v$installedVersion → v$displayVersion"
+                                    "$currentLabel → $targetLabel"
                                 },
                                 color = if (isDark) ZynxCyanGlow else ZynxElectricBlue,
                                 fontFamily = JetBrainsMonoFontFamily,

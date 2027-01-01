@@ -34,14 +34,16 @@ jobs:
             echo "::error::Missing release_metadata.json in repository root."
             exit 1
           fi
-          VERSION_NAME=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("versionName","3.0.0").strip().lstrip("vV"))' "$META_FILE")
-          RELEASE_TITLE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get("versionName","3.0.0").strip().lstrip("vV"); print(d.get("releaseTitle", f"Rabbit AI v{v}").strip())' "$META_FILE")
+          VERSION_NAME="ZynxOS 3.1.1"
+          RELEASE_TAG="v3.1.1-b${{ github.run_number }}"
+          RELEASE_TITLE=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("releaseTitle", "Rabbit AI · ZynxOS 3.1.1").strip())' "$META_FILE")
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); open(sys.argv[2],"w").write(d.get("releaseNotes","").strip())' "$META_FILE" "$GITHUB_WORKSPACE/.release_notes.md"
-          VERSION_CODE="${{ github.run_number }}"
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "release_title=$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
-          echo "Resolved release: tag=v$VERSION_NAME title='$RELEASE_TITLE' versionCode=$VERSION_CODE"
+          echo "Resolved release: tag=$RELEASE_TAG title='$RELEASE_TITLE' versionName='$VERSION_NAME' versionCode=$VERSION_CODE"
 
       - name: Configure Consistent Signing & Build Signed Release APK
         env:
@@ -95,7 +97,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.meta.outputs.version_name }}
+          tag_name: ${{ steps.meta.outputs.release_tag }}
           name: ${{ steps.meta.outputs.release_title }}
           body_path: .release_notes.md
           draft: false
@@ -108,13 +110,14 @@ jobs:
         env:
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
           RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
           GITHUB_REPO: ${{ github.repository }}
         run: |
           APK_FILE=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           APK_NAME=$(basename "$APK_FILE")
           APK_SIZE_BYTES=$(stat -c%s "$APK_FILE")
-          APK_URL="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION_NAME}/${APK_NAME}"
+          APK_URL="https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}/${APK_NAME}"
           RELEASE_NOTES_FILE="$GITHUB_WORKSPACE/.release_notes.md"
           VERSION_JSON_TMP="$GITHUB_WORKSPACE/.version_manifest_tmp.json"
 
@@ -155,7 +158,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "version.json already up to date on updates branch."
           else
-            git commit -m "chore(updates): publish v${VERSION_NAME} (build ${VERSION_CODE}, rollout 10%)"
+            git commit -m "chore(updates): publish ${VERSION_NAME} (build ${VERSION_CODE}, tag ${RELEASE_TAG}, rollout 10%)"
             git push origin updates
           fi
 

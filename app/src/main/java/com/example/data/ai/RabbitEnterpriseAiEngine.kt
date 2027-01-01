@@ -112,41 +112,14 @@ class RabbitEnterpriseAiEngine {
             return sb.toString().lowercase()
         }
 
+        const val SUPPORT_ERROR_MESSAGE_EN =
+            "Error, Please Contact @rabbitmobilityai on Instagram. Error Code: 2882514El"
+        const val SUPPORT_ERROR_MESSAGE_AR =
+            "حدث خطأ، يُرجى التواصل مع @rabbitmobilityai على إنستجرام. رمز الخطأ: 2882514El"
+
         fun extractReadableErrorMessage(error: Throwable, isArabic: Boolean = false): String {
-            val combined = collectCauseMessages(error)
-            return when {
-                combined.contains("app check") || combined.contains("token is invalid") || combined.contains("attestation") ->
-                    if (isArabic) "تعذر التحقق من أمان Firebase (App Check). تأكد من اتصال التطبيق بالإنترنت أو إعادة فتح التطبيق وحاول مجدداً."
-                    else "Firebase security verification (App Check) failed for this build. Please reopen the app and try again."
-                combined.contains("api key") || combined.contains("invalid_api_key") || combined.contains("permission_denied") || combined.contains("403") ->
-                    if (isArabic) "تم رفض الاتصال بخدمة Firebase AI حالياً. تحقق من إعدادات المشروع أو حاول مرة أخرى لاحقاً."
-                    else "Access to Firebase AI was temporarily denied. Please check your project configuration or try again shortly."
-                combined.contains("quota") || combined.contains("429") || combined.contains("resource_exhausted") ->
-                    if (isArabic) "تم الوصول إلى الحد المؤقت للطلبات. انتظر لحظات وحاول مجدداً."
-                    else "AI service is busy (rate limit reached). Please wait a moment and try again."
-                combined.contains("unable to resolve host") || combined.contains("failed to connect") || combined.contains("network") ->
-                    if (isArabic) "تعذر الاتصال بالإنترنت. تحقق من الشبكة وحاول مرة أخرى."
-                    else "Network connection error. Please check your internet and try again."
-                combined.contains("timeout") || combined.contains("timed out") || combined.contains("deadline exceeded") ->
-                    if (isArabic) "استغرق الرد وقتاً أطول من المعتاد. يرجى المحاولة مرة أخرى."
-                    else "The AI response timed out. Please try again."
-                else -> {
-                    val raw = error.cause?.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: error.localizedMessage?.takeIf { it.isNotBlank() }
-                        ?: error.message?.takeIf { it.isNotBlank() }
-                        ?: ""
-                    val cleaned = raw
-                        .replace(Regex("^(?:com\\.google\\.firebase\\.[A-Za-z0-9_.]+:?\\s*)+"), "")
-                        .replace(Regex("^(?:Firebase\\s*Runtime\\s*error:?\\s*|RuntimeException:?\\s*)", RegexOption.IGNORE_CASE), "")
-                        .trim()
-                    if (cleaned.isNotBlank() && !cleaned.equals("Firebase Runtime error", ignoreCase = true)) {
-                        cleaned.take(180)
-                    } else {
-                        if (isArabic) "حدث خطأ مؤقت أثناء التواصل مع Rabbit AI. يرجى المحاولة مرة أخرى."
-                        else "Rabbit AI hit a temporary service error. Please try again."
-                    }
-                }
-            }
+            Log.e(TAG, "Unrecoverable AI error mapped to support message: ${collectCauseMessages(error)}", error)
+            return if (isArabic) SUPPORT_ERROR_MESSAGE_AR else SUPPORT_ERROR_MESSAGE_EN
         }
     }
 
@@ -1401,7 +1374,9 @@ class RabbitEnterpriseAiEngine {
             val clean = msg.text.trim()
             val isTransientError = clean.startsWith("AI request error:", ignoreCase = true) ||
                 clean.startsWith("⚠️") ||
-                clean.startsWith("Error 404:")
+                clean.startsWith("Error 404:") ||
+                clean.startsWith(SUPPORT_ERROR_MESSAGE_EN, ignoreCase = true) ||
+                clean.startsWith(SUPPORT_ERROR_MESSAGE_AR, ignoreCase = true)
             if (clean.isNotBlank() && !msg.isStreaming && !isTransientError) {
                 val role = if (msg.isUser) "user" else "model"
                 if (sanitizedTurns.isEmpty()) {

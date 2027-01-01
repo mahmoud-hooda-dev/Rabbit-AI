@@ -164,7 +164,7 @@ fun AboutAppScreen(
         listOf(
             AboutPropertySpec(
                 propertyLabel = "VERSION",
-                title = "v$installedVersion",
+                title = OneOsGitHubUpdater.formatDisplayVersion(installedVersion),
                 subtitle = if (isArabic) "إصدار أندرويد المثبت" else "Installed Android Build",
                 icon = Icons.Default.AutoAwesome,
                 accent = Color(0xFF10D876),
@@ -172,7 +172,7 @@ fun AboutAppScreen(
             ),
             AboutPropertySpec(
                 propertyLabel = "SYSTEM CORE",
-                title = "ZynxOS 3.1",
+                title = "ZynxOS 3.1.1",
                 subtitle = if (isArabic) "معمارية الزجاج السائل" else "Liquid Glass Architecture",
                 icon = Icons.Default.Layers,
                 accent = Color(0xFF38BDF8),
@@ -298,7 +298,7 @@ fun AboutAppScreen(
                             Text(
                                 text = buildAnnotatedString {
                                     withStyle(SpanStyle(color = textPrimary, fontWeight = FontWeight.Bold)) {
-                                        append("powered by ZynxOS 3.1 | ")
+                                        append("powered by ZynxOS 3.1.1 | ")
                                     }
                                     withStyle(SpanStyle(color = mintAccent, fontWeight = FontWeight.ExtraBold)) {
                                         append("By Mahmoud")
@@ -395,7 +395,7 @@ fun AboutAppScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "v${OneOsGitHubUpdater.installedVersionName()} (Build ${OneOsGitHubUpdater.installedVersionCode()}) · Bucket #$userBucket · $effectiveRepo",
+                                        text = "${OneOsGitHubUpdater.formatDisplayVersion(OneOsGitHubUpdater.installedVersionName())} (Build ${OneOsGitHubUpdater.installedVersionCode()}) · Bucket #$userBucket · $effectiveRepo",
                                         color = textSecondary,
                                         fontSize = 10.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
@@ -440,11 +440,11 @@ fun AboutAppScreen(
 
                             val newerRelease = gitHubRelease?.takeIf { it.isNewer }
                             if (newerRelease != null) {
-                                val isAlreadyDownloaded = remember(newerRelease.normalizedVersion, downloadedUpdateVersion) {
-                                    downloadedUpdateVersion == newerRelease.normalizedVersion ||
+                                val isAlreadyDownloaded = remember(newerRelease.updateKey, downloadedUpdateVersion) {
+                                    downloadedUpdateVersion == newerRelease.updateKey ||
                                         OneOsGitHubUpdater.getDownloadedApkForVersion(
                                             context,
-                                            newerRelease.normalizedVersion
+                                            newerRelease.updateKey
                                         ) != null
                                 }
                                 Column(
@@ -835,7 +835,7 @@ fun AboutAppScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (isArabic) "معاينة حركة اكتمال التحديث · ZynxOS 3.1" else "Preview Update Complete · ZynxOS 3.1 animation",
+                                        text = if (isArabic) "معاينة حركة اكتمال التحديث · ZynxOS 3.1.1" else "Preview Update Complete · ZynxOS 3.1.1 animation",
                                         color = textSecondary,
                                         fontSize = 10.sp
                                     )
