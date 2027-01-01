@@ -293,6 +293,7 @@ fun RabbitAiApp(
     val googleAccount by viewModel.googleAccount.collectAsState()
     val isArabic by viewModel.isArabic.collectAsState()
     val showVersion21Intro by viewModel.showVersion21Intro.collectAsState()
+    val show2027Celebration by viewModel.show2027Celebration.collectAsState()
     val showSplashScreen by viewModel.showSplashScreen.collectAsState()
     val isOnline by viewModel.isOnline.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
@@ -460,8 +461,10 @@ fun RabbitAiApp(
         mutableFloatStateOf(if (showVersion21Intro || showSplashScreen) 0f else 1f)
     }
 
-    LaunchedEffect(showVersion21Intro, showSplashScreen) {
-        splashHomeRevealProgress = if (showVersion21Intro || showSplashScreen) 0f else 1f
+    val anyLaunchOverlayActive = show2027Celebration || showVersion21Intro || showSplashScreen
+
+    LaunchedEffect(anyLaunchOverlayActive) {
+        splashHomeRevealProgress = if (anyLaunchOverlayActive) 0.28f else 1f
     }
 
     val isDrawerTargetOpen = drawerState.targetValue == DrawerValue.Open || drawerState.isOpen
@@ -479,8 +482,7 @@ fun RabbitAiApp(
         )
 
         BackHandler(
-            enabled = showVersion21Intro ||
-                showSplashScreen ||
+            enabled = anyLaunchOverlayActive ||
                 showOwnerPinStudioModal ||
                 showUserStudioWindow ||
                 showOwnerStudioWindow ||
@@ -488,7 +490,9 @@ fun RabbitAiApp(
                 currentTab != RabbitNavTab.ADVISOR ||
                 (!isSplitClusterLayout && drawerState.isOpen)
         ) {
-            if (showVersion21Intro) {
+            if (show2027Celebration) {
+                viewModel.dismiss2027Celebration()
+            } else if (showVersion21Intro) {
                 viewModel.dismissVersion21Intro(launchSplash = false)
             } else if (showSplashScreen) {
                 viewModel.dismissSplashScreen()
@@ -508,33 +512,37 @@ fun RabbitAiApp(
         }
 
         val backdropScale by animateFloatAsState(
-            targetValue = if (!isSplitClusterLayout && isBackdropBlurred) 0.945f else 1.0f,
-            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = if (!isSplitClusterLayout && isBackdropBlurred) 0.93f else 1.0f,
+            animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMediumLow),
             label = "MenuBackdropScale"
         )
         val backdropShiftPx by animateFloatAsState(
-            targetValue = if (!isSplitClusterLayout && isDrawerTargetOpen) -24f else 0f,
-            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = if (!isSplitClusterLayout && isDrawerTargetOpen) -32f else 0f,
+            animationSpec = spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMediumLow),
             label = "MenuBackdropShift"
         )
         val legacyScrimAlpha by animateFloatAsState(
             targetValue = if (!isSplitClusterLayout && isBackdropBlurred) 0.34f else 0f,
-            animationSpec = tween(durationMillis = 180),
+            animationSpec = tween(durationMillis = 190),
             label = "LegacyBackdropScrimAlpha"
         )
         val overlayBackdropBlurPx by animateFloatAsState(
             targetValue = if (isBackdropBlurred) 24f else 0f,
-            animationSpec = tween(durationMillis = 220),
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
             label = "OverlayBackdropBlurPx"
         )
         val splashBackdropBlurPx = if (splashHomeRevealProgress > 0.02f && splashHomeRevealProgress < 0.995f) {
-            (1f - splashHomeRevealProgress) * 16f
+            (1f - splashHomeRevealProgress) * 26f
         } else {
             0f
         }
         val effectiveBackdropBlurPx = maxOf(overlayBackdropBlurPx, splashBackdropBlurPx)
-        val effectiveHomeAlpha = splashHomeRevealProgress.coerceIn(0f, 1f)
-        val heroLogoAlpha = if ((showSplashScreen || showVersion21Intro) && heroLogoCenterInRoot != null) 0f else 1f
+        val effectiveHomeAlpha = if (anyLaunchOverlayActive) {
+            splashHomeRevealProgress.coerceIn(0.28f, 1f)
+        } else {
+            splashHomeRevealProgress.coerceIn(0f, 1f)
+        }
+        val heroLogoAlpha = if (anyLaunchOverlayActive && heroLogoCenterInRoot != null) 0f else 1f
 
         val animBgColor1 by animateColorAsState(
             targetValue = if (isDarkTheme) Color(0xFF000000) else LightBackground,
@@ -542,7 +550,7 @@ fun RabbitAiApp(
             label = "animBgColor1"
         )
         val animBgColor2 by animateColorAsState(
-            targetValue = if (isDarkTheme) Color(0xFF000000) else Color(0xFFE8EBF0),
+            targetValue = if (isDarkTheme) Color(0xFF000000) else Color(0xFFCBD0D8),
             animationSpec = tween(durationMillis = 360),
             label = "animBgColor2"
         )
@@ -752,9 +760,9 @@ fun RabbitAiApp(
             )
         }
 
-        // First-Time Intro (v3.0) & Replayable Splash Overlay
+        // First-Time Intro, One-Time 2027 Celebration + 2026 Wrapped & Replayable Blurry Splash
         val showGestureTutorial by viewModel.showGestureTutorial.collectAsState()
-        if (showGestureTutorial && !showVersion21Intro) {
+        if (showGestureTutorial && !anyLaunchOverlayActive) {
             com.example.ui.components.GestureTutorialOverlay(
                 isArabic = isArabic,
                 isDark = isDarkTheme,
@@ -762,7 +770,19 @@ fun RabbitAiApp(
             )
         }
 
-        if (showVersion21Intro) {
+        if (show2027Celebration) {
+            com.example.ui.screens.Celebration2027WrappedScreen(
+                viewModel = viewModel,
+                isDarkTheme = isDarkTheme,
+                onRevealProgressChange = { progress ->
+                    splashHomeRevealProgress = progress
+                },
+                onFinish = {
+                    splashHomeRevealProgress = 1f
+                    viewModel.dismiss2027Celebration()
+                }
+            )
+        } else if (showVersion21Intro) {
             com.example.ui.screens.Version21IntroScreen(
                 viewModel = viewModel,
                 isDarkTheme = isDarkTheme,
@@ -773,12 +793,12 @@ fun RabbitAiApp(
                 },
                 onFinish = {
                     splashHomeRevealProgress = 1f
-                    // Docks directly into the home header without a second splash screen
+                    // Docks directly into the middle hero logo without a second splash screen
                     viewModel.dismissVersion21Intro(launchSplash = false)
                 }
             )
         } else if (showSplashScreen) {
-            // App Starting Animation: transparent logo pop & glide into top header logo slot
+            // App Starting Animation: blurry frosted backdrop gliding into the middle hero logo
             com.example.ui.screens.GalaxyAiSplashScreen(
                 viewModel = viewModel,
                 isDarkTheme = isDarkTheme,
@@ -794,7 +814,7 @@ fun RabbitAiApp(
             )
         }
 
-        if (showDefaultAssistantDialog && !showVersion21Intro && !showSplashScreen) {
+        if (showDefaultAssistantDialog && !anyLaunchOverlayActive) {
             DefaultAssistantPromptDialog(
                 isArabic = isArabic,
                 sideButtonGuideText = AssistantRoleHelper.getSideButtonGuideText(isArabic),
@@ -832,7 +852,7 @@ fun RabbitAiApp(
         }
 
         val activeNewerRelease = gitHubRelease?.takeIf { it.isNewer }
-        if (showUpdateDialog && activeNewerRelease != null && !showVersion21Intro && !showSplashScreen) {
+        if (showUpdateDialog && activeNewerRelease != null && !anyLaunchOverlayActive) {
             val isAlreadyDownloaded = remember(activeNewerRelease.normalizedVersion, downloadedUpdateVersion) {
                 downloadedUpdateVersion == activeNewerRelease.normalizedVersion ||
                     com.example.util.OneOsGitHubUpdater.getDownloadedApkForVersion(
@@ -865,7 +885,7 @@ fun RabbitAiApp(
         }
 
         // One-Time Install Auth & Switch Account Overlay (skips completely once logged in & persisted!)
-        val showAuthGate = !showVersion21Intro && !showSplashScreen &&
+        val showAuthGate = !anyLaunchOverlayActive &&
             (activeLocalAccount == null || showLocalAuthSwitcher)
         if (showAuthGate) {
             com.example.ui.components.RabbitLocalAuthOverlay(
@@ -974,12 +994,11 @@ private fun MainViewportScaffold(
                 .padding(innerPadding)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Secondary category top bar: borderless feathered gradient blur fade with cutout clearance
+                // Secondary category top bar: smooth vertical feathered gradient blur fade with cutout clearance
                 if (currentTab != RabbitNavTab.ADVISOR) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        com.example.ui.theme.EdgelessGradientFade(
+                        com.example.ui.theme.SmoothTopHeaderScrim(
                             isDark = isDarkTheme,
-                            fromTop = true,
                             modifier = Modifier.matchParentSize()
                         )
                         Row(

@@ -2240,7 +2240,40 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         prefs.edit().putBoolean(PREF_KEY_GESTURE_TUTORIAL_SHOWN, true).apply()
     }
 
-    private val _showSplashScreen = MutableStateFlow(_isVersion21IntroShown.value)
+    private val PREF_KEY_CELEBRATION_2027_SHOWN = "celebration_2027_wrapped_shown"
+    private val PREF_KEY_IMAGES_GENERATED_COUNT = "wrapped_2026_images_count"
+
+    private val _persistedGeneratedImagesCount = MutableStateFlow(
+        prefs.getInt(PREF_KEY_IMAGES_GENERATED_COUNT, 0)
+    )
+    val persistedGeneratedImagesCount: StateFlow<Int> = _persistedGeneratedImagesCount.asStateFlow()
+
+    private val _show2027Celebration = MutableStateFlow(
+        !prefs.getBoolean(PREF_KEY_CELEBRATION_2027_SHOWN, false)
+    )
+    val show2027Celebration: StateFlow<Boolean> = _show2027Celebration.asStateFlow()
+
+    fun dismiss2027Celebration() {
+        _show2027Celebration.value = false
+        prefs.edit().putBoolean(PREF_KEY_CELEBRATION_2027_SHOWN, true).apply()
+    }
+
+    fun replay2027Celebration() {
+        _showSplashScreen.value = false
+        _showVersion21Intro.value = false
+        _show2027Celebration.value = true
+    }
+
+    private fun recordGeneratedImagesCount(count: Int) {
+        if (count <= 0) return
+        val next = _persistedGeneratedImagesCount.value + count
+        _persistedGeneratedImagesCount.value = next
+        prefs.edit().putInt(PREF_KEY_IMAGES_GENERATED_COUNT, next).apply()
+    }
+
+    private val _showSplashScreen = MutableStateFlow(
+        _isVersion21IntroShown.value && !_show2027Celebration.value
+    )
     val showSplashScreen: StateFlow<Boolean> = _showSplashScreen.asStateFlow()
 
     fun dismissSplashScreen() {
@@ -2677,14 +2710,15 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     _chatMessages.value + aiMessage
                 }
                 persistCurrentChatSession()
+                if (cleanedResult.generatedImages.isNotEmpty()) {
+                    recordGeneratedImagesCount(cleanedResult.generatedImages.size)
+                }
 
                 actionParse.inAppMapCommand?.let { cmd ->
                     val style = when (cmd.targetStyleCode?.uppercase()) {
-                        "DARK" -> EstimatorMapStyle.DARK
-                        "STANDARD", "NORMAL", "LIGHT" -> EstimatorMapStyle.STANDARD
                         "SATELLITE" -> EstimatorMapStyle.SATELLITE
-                        "HYBRID" -> EstimatorMapStyle.HYBRID
                         "TERRAIN" -> EstimatorMapStyle.TERRAIN
+                        "HYBRID", "DARK", "STANDARD", "NORMAL", "LIGHT" -> EstimatorMapStyle.HYBRID
                         else -> null
                     }
                     val tilt3d = when (cmd.targetStyleCode?.uppercase()) {

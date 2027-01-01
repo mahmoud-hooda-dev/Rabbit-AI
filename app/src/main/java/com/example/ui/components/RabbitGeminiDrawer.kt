@@ -46,8 +46,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -170,31 +173,36 @@ fun RabbitGeminiDrawer(
 
     val dockPopProgress by animateFloatAsState(
         targetValue = if (isDrawerOpen || isSplitClusterMode) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
         label = "DrawerDockPop"
     )
-    val drawerScaleX = if (isSplitClusterMode) 1f else (0.86f + 0.14f * dockPopProgress)
-    val drawerScaleY = if (isSplitClusterMode) 1f else (0.93f + 0.07f * dockPopProgress)
-    val drawerSlideX = if (isSplitClusterMode) 0f else ((1f - dockPopProgress) * 96f)
-    val drawerTiltY = if (isSplitClusterMode) 0f else ((1f - dockPopProgress) * -7f)
+    val drawerScaleX = if (isSplitClusterMode) 1f else (0.88f + 0.12f * dockPopProgress)
+    val drawerScaleY = if (isSplitClusterMode) 1f else (0.94f + 0.06f * dockPopProgress)
+    val drawerSlideX = if (isSplitClusterMode) 0f else ((1f - dockPopProgress) * 116f)
+    val drawerTiltY = if (isSplitClusterMode) 0f else ((1f - dockPopProgress) * -9f)
     val closeIconRotation by animateFloatAsState(
-        targetValue = if (isDrawerOpen) 0f else -90f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (isDrawerOpen) 0f else -120f,
+        animationSpec = spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMediumLow),
         label = "CloseIconSpin"
     )
-    val drawerAmbientTint = if (isDark) Color.Black.copy(alpha = 0.50f) else Color(0x281F2937)
+    val drawerAmbientTint = if (isDark) Color.Black.copy(alpha = 0.50f) else Color(0x2212151A)
 
     fun Modifier.drawerDockWave(waveIndex: Int): Modifier {
         if (isSplitClusterMode) return this
-        val offsetX = (1f - dockPopProgress) * (24f + waveIndex * 18f)
-        val itemAlpha = (0.35f + 0.65f * dockPopProgress).coerceIn(0f, 1f)
+        val offsetX = (1f - dockPopProgress) * (22f + waveIndex * 16f)
+        val itemScale = 0.96f + 0.04f * dockPopProgress
+        val itemAlpha = (0.30f + 0.70f * dockPopProgress).coerceIn(0f, 1f)
         return this.graphicsLayer {
             translationX = offsetX
+            scaleX = itemScale
+            scaleY = itemScale
             alpha = itemAlpha
         }
     }
 
-    val drawerHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
+    val drawerHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1412151A)
+    val pastSessions by viewModel.pastSessions.collectAsState()
+    var showAllChats by remember { mutableStateOf(false) }
 
     Column(
         modifier = (if (isSplitClusterMode) {
@@ -222,7 +230,7 @@ fun RabbitGeminiDrawer(
                 }
         })
             .shadow(
-                elevation = if (isDark) 8.dp else 12.dp,
+                elevation = if (isDark) 8.dp else 10.dp,
                 shape = RoundedCornerShape(28.dp),
                 ambientColor = drawerAmbientTint,
                 spotColor = drawerAmbientTint
@@ -230,10 +238,11 @@ fun RabbitGeminiDrawer(
             .clip(RoundedCornerShape(28.dp))
             .background(drawerBg)
             .border(1.dp, drawerHairline, RoundedCornerShape(28.dp))
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag("gemini_right_drawer")
     ) {
-        // --- DRAWER HEADER: Rabbit AI + clean unboxed "| By Mahmoud" ---
+        // --- DRAWER HEADER: Scrolls smoothly with everything else (no fixed boxes!) ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -743,15 +752,13 @@ fun RabbitGeminiDrawer(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
         Spacer(modifier = Modifier.height(6.dp))
 
-        // --- SCROLLABLE COMPREHENSIVE MENU LIST ---
+        // --- UNIFIED SCROLLING MENU SECTIONS (moves with header, account card & footer!) ---
         Column(
             modifier = Modifier
-                .weight(1f)
-                .drawerDockWave(2)
-                .verticalScroll(rememberScrollState()),
+                .fillMaxWidth()
+                .drawerDockWave(2),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // ==========================================
@@ -821,6 +828,131 @@ fun RabbitGeminiDrawer(
                     onCloseDrawer()
                 }
             )
+
+            // ==========================================
+            // Section 1B: CHATS HISTORY (Moved directly into the menu bar!)
+            // ==========================================
+            DrawerSectionHeader(
+                title = if (isArabic) "سجل المحادثات (${pastSessions.size})" else "CHAT HISTORY (${pastSessions.size})",
+                accentColor = ZynxCyanGlow
+            )
+
+            if (pastSessions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(cardBg)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("drawer_chat_history_empty")
+                ) {
+                    Text(
+                        text = if (isArabic) "لا توجد محادثات محفوظة بعد" else "No saved chats yet — start a conversation above.",
+                        color = textSecondaryColor,
+                        fontSize = 11.sp
+                    )
+                }
+            } else {
+                val visibleChats = if (showAllChats) pastSessions else pastSessions.take(5)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_chat_history_list"),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    visibleChats.forEach { session ->
+                        val msgCount = session.messages.size
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(cardBg)
+                                .clickable {
+                                    haptics.click()
+                                    viewModel.restoreSession(session)
+                                    viewModel.setTab(RabbitNavTab.ADVISOR)
+                                    onCloseDrawer()
+                                }
+                                .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
+                                .testTag("drawer_history_item_${session.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "Chat history",
+                                tint = ZynxCyanGlow.copy(alpha = 0.85f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = session.title.ifBlank { if (isArabic) "محادثة محفوظة" else "Saved Chat" },
+                                    color = textPrimaryColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isArabic) "$msgCount رسالة" else "$msgCount messages",
+                                    color = textSecondaryColor,
+                                    fontSize = 9.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptics.lightTick()
+                                    viewModel.deleteSession(session.id)
+                                },
+                                modifier = Modifier.testTag("drawer_history_delete_${session.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = if (isArabic) "حذف المحادثة" else "Delete chat",
+                                    tint = textSecondaryColor.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (pastSessions.size > 5) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptics.lightTick()
+                                    showAllChats = !showAllChats
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("drawer_history_toggle_all"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (showAllChats) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = ZynxCyanGlow,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (showAllChats) {
+                                    if (isArabic) "إظهار أقل" else "Show less"
+                                } else {
+                                    if (isArabic) "عرض الكل (${pastSessions.size})" else "Show all (${pastSessions.size})"
+                                },
+                                color = ZynxCyanGlow,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(2.dp))
 
@@ -1171,6 +1303,27 @@ fun RabbitGeminiDrawer(
                 accentColor = Color(0xFFEC4899)
             )
 
+            // 11B. Replay 2027 Celebration & 2026 Wrapped
+            CleanDrawerMenuItem(
+                title = if (isArabic) "احتفالية 2027 وحصاد 2026" else "2027 Celebration & 2026 Wrapped",
+                subtitle = if (isArabic) "إحصائياتك الحقيقية على هذا الجهاز" else "Your real local chats, images & streaks",
+                icon = Icons.Default.AutoAwesome,
+                iconTint = Color(0xFFFFD54F),
+                badge = "2027",
+                badgeColor = Color(0xFFFFD54F),
+                isDark = isDark,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                textPrimary = textPrimaryColor,
+                textSecondary = textSecondaryColor,
+                testTag = "drawer_replay_2027_wrapped_button",
+                onClick = {
+                    haptics.successRipple()
+                    onCloseDrawer()
+                    viewModel.replay2027Celebration()
+                }
+            )
+
             // 12. Replay ZynxOS 3.1 Update Complete Intro Animation
             CleanDrawerMenuItem(
                 title = if (isArabic) "إعادة عرض مقدمة التحديث" else "Replay Intro Animation",
@@ -1454,18 +1607,11 @@ private fun DrawerThemeModeSelector(
     textSecondary: Color,
     onSelectMode: (AppThemeMode) -> Unit
 ) {
-    val cardHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = if (isDark) 2.dp else 6.dp,
-                shape = RoundedCornerShape(16.dp),
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.4f) else Color(0x1E1F2937)
-            )
             .clip(RoundedCornerShape(16.dp))
             .background(cardBg)
-            .border(1.dp, cardHairline, RoundedCornerShape(16.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("drawer_theme_mode_selector"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1481,7 +1627,7 @@ private fun DrawerThemeModeSelector(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(11.dp))
-                .background(if (isDark) Color(0xFF09090A) else LightSurfaceElevated)
+                .background(if (isDark) Color(0x18FFFFFF) else Color(0x1012151A))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1492,13 +1638,14 @@ private fun DrawerThemeModeSelector(
             ).forEach { (mode, labelEn, labelAr) ->
                 val selected = currentMode == mode
                 val chipBg = if (selected) {
-                    if (isDark) Color(0xFF28292C) else Color.White.copy(alpha = 0.88f)
+                    if (isDark) Color(0xFF28292C) else Color(0x66FFFFFF)
                 } else {
                     Color.Transparent
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(9.dp))
                         .background(chipBg)
                         .clickable { onSelectMode(mode) }
@@ -1566,10 +1713,9 @@ private fun CleanDrawerMenuItem(
     onClick: () -> Unit
 ) {
     val activeAccent = LocalAccentColor.current
-    val itemHairline = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
     val selectedTint by animateColorAsState(
         targetValue = if (isSelected) {
-            if (isDark) Color(0xDD1E1F20) else Color(0xE8ECEEF2)
+            if (isDark) Color(0x2AFFFFFF) else Color(0x1E12151A)
         } else {
             cardBg
         },
@@ -1580,14 +1726,12 @@ private fun CleanDrawerMenuItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = if (isSelected) (if (isDark) 4.dp else 8.dp) else (if (isDark) 1.dp else 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                ambientColor = if (isDark) Color.Black.copy(alpha = 0.35f) else Color(0x1C1F2937)
-            )
             .clip(RoundedCornerShape(16.dp))
             .background(selectedTint)
-            .border(1.dp, if (isSelected) activeAccent.copy(alpha = 0.42f) else itemHairline, RoundedCornerShape(16.dp))
+            .then(
+                if (isSelected) Modifier.border(1.dp, activeAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                else Modifier
+            )
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag(testTag)

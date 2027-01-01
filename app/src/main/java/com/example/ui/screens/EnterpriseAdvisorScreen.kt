@@ -602,12 +602,30 @@ fun EnterpriseAdvisorScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        // 1. Hero Homepage Rabbit AI Brand Logo (exact existing vector asset)
+                        // 1. Hero Homepage Rabbit AI Brand Logo (exact existing vector asset — splash lands here!)
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                onHeroLogoPositioned(Offset.Zero, 0f)
+                            }
+                        }
                         RabbitBrandLogo(
                             size = 92.dp,
                             framed = false,
                             animateGlow = false,
-                            modifier = Modifier.testTag("home_hero_rabbit_logo")
+                            modifier = Modifier
+                                .graphicsLayer { alpha = heroLogoAlpha }
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInRoot()
+                                    val w = coords.size.width.toFloat()
+                                    val h = coords.size.height.toFloat()
+                                    if (w > 0f && h > 0f) {
+                                        onHeroLogoPositioned(
+                                            Offset(pos.x + w / 2f, pos.y + h / 2f),
+                                            minOf(w, h)
+                                        )
+                                    }
+                                }
+                                .testTag("home_hero_rabbit_logo")
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1116,14 +1134,19 @@ fun EnterpriseAdvisorScreen(
             }
             } // end MAIN VIEWPORT Box
 
-            // --- 100% TRANSPARENT FLOATING TOP HEADER (No backdrop box or gradient fade; messages scroll edge-to-edge underneath) ---
+            // --- SMOOTH VERTICAL DARKENING & BLUR TOP HEADER SCRIM (No square box or hard horizontal cutoff) ---
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Color.Transparent)
             ) {
-                Column(modifier = Modifier.fillMaxWidth().background(Color.Transparent)) {
+                com.example.ui.theme.SmoothTopHeaderScrim(
+                    isDark = isDark,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(bottom = 0.dp)
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1132,7 +1155,7 @@ fun EnterpriseAdvisorScreen(
                             .widthIn(max = 680.dp)
                             .align(Alignment.CenterHorizontally)
                             .animateContentSize(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -1144,29 +1167,11 @@ fun EnterpriseAdvisorScreen(
                                 .background(Color.Transparent)
                                 .animateContentSize()
                         ) {
-                            DisposableEffect(Unit) {
-                                onDispose {
-                                    onHeroLogoPositioned(Offset.Zero, 0f)
-                                }
-                            }
                             RabbitBrandLogo(
                                 size = 24.dp,
                                 framed = false,
                                 animateGlow = false,
-                                modifier = Modifier
-                                    .graphicsLayer { alpha = heroLogoAlpha }
-                                    .onGloballyPositioned { coords ->
-                                        val pos = coords.positionInRoot()
-                                        val w = coords.size.width.toFloat()
-                                        val h = coords.size.height.toFloat()
-                                        if (w > 0f && h > 0f) {
-                                            onHeroLogoPositioned(
-                                                Offset(pos.x + w / 2f, pos.y + h / 2f),
-                                                minOf(w, h)
-                                            )
-                                        }
-                                    }
-                                    .testTag("header_rabbit_logo")
+                                modifier = Modifier.testTag("header_rabbit_logo")
                             )
 
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1249,24 +1254,16 @@ fun EnterpriseAdvisorScreen(
                                     showRouteEstimator = true
                                 },
                                 modifier = Modifier
-                                    .size(28.dp)
                                     .springTouchBounce(pressedScale = 0.85f)
-                                    .background(Color.Transparent)
                                     .testTag("top_bar_route_estimator_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Route,
                                     contentDescription = "Route & Battery Estimator",
                                     tint = Color(0xFF10D876),
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-
-                            Text(
-                                text = " | ",
-                                color = textMutedColor.copy(alpha = 0.5f),
-                                fontSize = 11.sp
-                            )
 
                             IconButton(
                                 onClick = {
@@ -1274,24 +1271,16 @@ fun EnterpriseAdvisorScreen(
                                     viewModel.toggleAnalyticsDashboard()
                                 },
                                 modifier = Modifier
-                                    .size(28.dp)
                                     .springTouchBounce(pressedScale = 0.85f)
-                                    .background(Color.Transparent)
                                     .testTag("top_bar_analytics_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.QueryStats,
                                     contentDescription = "Analytics Dashboard",
                                     tint = Color(0xFF38BDF8),
-                                    modifier = Modifier.size(17.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
-
-                            Text(
-                                text = " | ",
-                                color = textMutedColor.copy(alpha = 0.5f),
-                                fontSize = 11.sp
-                            )
 
                             AnimatedContent(
                                 targetState = isArabic,
@@ -1301,27 +1290,31 @@ fun EnterpriseAdvisorScreen(
                                 },
                                 label = "LanguageFlip"
                             ) { arabicActive ->
-                                Text(
-                                    text = if (arabicActive) "EN" else "عربي",
-                                    color = if (arabicActive) Color(0xFF38BDF8) else textSecondaryColor,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
+                                Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .springTouchBounce()
                                         .clickable {
                                             haptics.lightTick()
                                             viewModel.toggleLanguageMode()
                                         }
                                         .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        .testTag("language_toggle_button")
-                                )
+                                        .testTag("language_toggle_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (arabicActive) "EN" else "عربي",
+                                        color = if (arabicActive) Color(0xFF38BDF8) else textSecondaryColor,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
-
-
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    // Extra smooth feathered tail so the top gradient blur melts seamlessly downward
+                    Spacer(modifier = Modifier.height(34.dp))
                 }
             }
 

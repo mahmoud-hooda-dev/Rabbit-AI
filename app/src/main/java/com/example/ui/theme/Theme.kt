@@ -62,15 +62,15 @@ private val RabbitDarkColorScheme = darkColorScheme(
 )
 
 private val RabbitLightColorScheme = lightColorScheme(
-    primary = Color(0xFF0D9458),
+    primary = Color(0xFF0A7D4A),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8F3E5),
-    onPrimaryContainer = Color(0xFF064E2E),
-    secondary = Color(0xFF10B981),
+    primaryContainer = Color(0xFFC2DBD0),
+    onPrimaryContainer = Color(0xFF053822),
+    secondary = Color(0xFF0D9458),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE4E7EC),
-    onSecondaryContainer = Color(0xFF1F1F1F),
-    tertiary = Color(0xFF1F1F1F),
+    secondaryContainer = Color(0xFFC3C9D3),
+    onSecondaryContainer = Color(0xFF12151A),
+    tertiary = Color(0xFF1E2228),
     onTertiary = Color.White,
     background = LightBackground,
     onBackground = LightTextPrimary,

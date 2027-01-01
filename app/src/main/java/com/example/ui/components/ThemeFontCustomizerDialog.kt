@@ -330,7 +330,7 @@ fun ThemeFontCustomizerDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 val previewBg = when (stagedTheme) {
-                    AppThemeMode.LIGHT -> Color(0xFFECEEF2)
+                    AppThemeMode.LIGHT -> Color(0xFFD2D6DE)
                     else -> Color(0xFF131314)
                 }
 

@@ -1193,7 +1193,7 @@ fun UserStudioWindow(
 
                     // 8. LIVE INTERACTIVE PREVIEW CARD
                     val previewContainerBg = when (stagedTheme) {
-                        AppThemeMode.LIGHT -> Color(0xFFECEEF2)
+                        AppThemeMode.LIGHT -> Color(0xFFD2D6DE)
                         else -> SurfaceHighlight
                     }
                     UserStudioSectionCard(

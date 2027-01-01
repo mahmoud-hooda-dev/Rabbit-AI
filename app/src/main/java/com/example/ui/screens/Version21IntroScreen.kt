@@ -102,7 +102,7 @@ fun Version21IntroScreen(
         }
     }
 
-    val canvasBg = if (isDarkTheme) Color(0xFF000000) else Color(0xFFECEEF2)
+    val canvasBg = if (isDarkTheme) Color(0xFF000000) else Color(0xFFD2D6DE)
     val textPrimary = if (isDarkTheme) Color(0xFFF5F7FA) else Color(0xFF141518)
     val textSecondary = if (isDarkTheme) Color(0xFFA0A5AC) else Color(0xFF5F6368)
 
@@ -262,7 +262,7 @@ fun Version21IntroScreen(
             }
         }
 
-        // Docking math: smoothly glide transparent logo from center into top header slot
+        // Docking math: smoothly glide transparent logo from center into the middle hero logo slot
         val pDock = dockProgress.value
         val hasTarget = targetLogoCenterInRoot != null && targetLogoSizePx > 0f
         val startCenterX = screenW / 2f
@@ -273,13 +273,10 @@ fun Version21IntroScreen(
                 y = targetLogoCenterInRoot.y - splashOriginInRoot.y
             )
         } else {
-            Offset(
-                x = with(density) { 24.dp.toPx() },
-                y = with(density) { 56.dp.toPx() }
-            )
+            Offset(x = screenW / 2f, y = screenH / 2f)
         }
-        val effectiveTargetSizePx = if (hasTarget) targetLogoSizePx else fallbackSizePx
-        val endScale = if (startSizePx > 0f) (effectiveTargetSizePx / startSizePx) else 0.18f
+        val effectiveTargetSizePx = if (hasTarget) targetLogoSizePx else with(density) { 92.dp.toPx() }
+        val endScale = if (startSizePx > 0f) (effectiveTargetSizePx / startSizePx) else 0.70f
 
         val logoTranslateX = (targetLocalCenter.x - startCenterX) * pDock
         val logoTranslateY = -with(density) { 32.dp.toPx() } +
@@ -288,7 +285,7 @@ fun Version21IntroScreen(
         val logoCurrentAlpha = if (hasTarget) {
             logoAlpha.value
         } else {
-            logoAlpha.value * (1f - ((pDock - 0.72f) / 0.28f).coerceIn(0f, 1f))
+            logoAlpha.value * (1f - ((pDock - 0.65f) / 0.35f).coerceIn(0f, 1f))
         }
 
         RabbitBrandLogo(

@@ -219,7 +219,7 @@ fun RabbitLocalAuthOverlay(
     var verifySuccess by remember { mutableStateOf<String?>(null) }
     var resendNonce by remember { mutableIntStateOf(0) }
 
-    val bgColor = if (isDark) Color(0xFF000000) else Color(0xFFECEEF2)
+    val bgColor = if (isDark) Color(0xFF000000) else Color(0xFFD2D6DE)
     val cardBg = if (isDark) Color(0xD4131314) else Color(0xDBE4E7EC)
     val cardBorder = if (isDark) Color(0x22FFFFFF) else Color(0x1F131314)
     val textPrimary = if (isDark) TextPrimary else LightTextPrimary

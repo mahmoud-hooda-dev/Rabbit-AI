@@ -38,32 +38,32 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Pure OLED Black (#000000) & Neutral Frosted Charcoal (#131314 @ 82%) / Light Mist (#E4E7EC @ 85%)
+// Pure OLED Black (#000000) & Neutral Frosted Charcoal (#131314 @ 82%) / Calmer Pewter-Mist (#C6CBD4 @ 82%)
 val SurfaceDark = Color(0xFF000000)
 val SurfaceElevated = Color(0xFF131314)
 val SurfaceHighlight = Color(0xFF1E1F20)
 val FrostedDarkFill = Color(0xD1131314)   // #131314 at ~82% opacity, zero blue tint
-val FrostedLightFill = Color(0xD9E4E7EC)  // #E4E7EC at ~85% opacity, zero blue tint
+val FrostedLightFill = Color(0xD1C7CCD5)  // Calm pewter-mist at ~82% opacity (no bright white box)
 val BorderSubtle = Color(0x1FFFFFFF)      // subtle 1dp neutral hairline (dark mode)
 val BorderHighlight = Color(0x2EFFFFFF)   // subtle highlighted hairline (dark mode)
-val BorderLightSubtle = Color(0x1F131314) // subtle 1dp neutral hairline (light mode)
+val BorderLightSubtle = Color(0x1812151A) // quiet 1dp neutral hairline (light mode)
 
 /**
- * Clean 1dp frosted hairline border.
+ * Clean 1dp frosted hairline border — subdued in Light Mode so nested cards don't look boxy.
  */
 fun liquidGlassSpecularBorder(isDark: Boolean): Brush =
     Brush.verticalGradient(
         colors = if (isDark) {
             listOf(Color(0x29FFFFFF), Color(0x1AFFFFFF), Color(0x12FFFFFF))
         } else {
-            listOf(Color(0x8CFFFFFF), Color(0x24131314), Color(0x1A131314))
+            listOf(Color(0x24FFFFFF), Color(0x1412151A), Color(0x1012151A))
         }
     )
 
 /**
  * Neutral translucent frosted surface fill (zero blue tint):
  * - Dark Mode: #131314 at ~82% opacity
- * - Light Mode: #E4E7EC at ~85% opacity
+ * - Light Mode: calm pewter-mist (#C7CCD5 / #C0C6D0) at ~82% opacity
  */
 fun liquidGlassFillBrush(
     isDark: Boolean,
@@ -72,12 +72,12 @@ fun liquidGlassFillBrush(
     val top = if (isDark) {
         if (isHighlighted) Color(0xDB1A1A1C) else FrostedDarkFill
     } else {
-        if (isHighlighted) Color(0xE6ECEEF2) else FrostedLightFill
+        if (isHighlighted) Color(0xDEC2C8D2) else FrostedLightFill
     }
     val bottom = if (isDark) {
         if (isHighlighted) FrostedDarkFill else Color(0xCC111112)
     } else {
-        if (isHighlighted) FrostedLightFill else Color(0xD4DFE3E9)
+        if (isHighlighted) Color(0xD6BBC2CD) else Color(0xCCBDC3CE)
     }
     return Brush.verticalGradient(colors = listOf(top, bottom))
 }
@@ -100,8 +100,7 @@ fun Modifier.frostedBackingBlur(radiusPx: Float = 42f): Modifier =
     }
 
 /**
- * Crisp frosted blur backing layer — applies blur ONLY to the background frosted layer
- * so foreground text and icons stay razor-sharp.
+ * Crisp frosted blur backing layer — applies subtle sheen without white glare in Light Mode.
  */
 @Composable
 fun LiquidGlassFrostedBacking(
@@ -117,7 +116,7 @@ fun LiquidGlassFrostedBacking(
     val sheenColor = if (isDark) {
         if (isHighlighted) Color(0x16FFFFFF) else Color(0x0EFFFFFF)
     } else {
-        if (isHighlighted) Color(0x66FFFFFF) else Color(0x40FFFFFF)
+        if (isHighlighted) Color(0x1FFFFFFF) else Color(0x12FFFFFF)
     }
     Box(modifier = modifier) {
         Box(
@@ -133,7 +132,7 @@ fun LiquidGlassFrostedBacking(
                         colors = listOf(
                             sheenColor,
                             Color.Transparent,
-                            if (isDark) Color(0x12000000) else Color(0x08131314)
+                            if (isDark) Color(0x12000000) else Color(0x0A12151A)
                         )
                     )
                 )
@@ -143,26 +142,66 @@ fun LiquidGlassFrostedBacking(
 
 /**
  * Borderless frosted header/footer fade mask so scrolling content dissolves softly
- * behind top and bottom chrome with crisp text contrast.
+ * behind top and bottom chrome with crisp text contrast (zero rectangular edge).
  */
 @Composable
 fun EdgelessGradientFade(
     isDark: Boolean,
     fromTop: Boolean,
     modifier: Modifier = Modifier,
-    blurRadiusPx: Float = 32f
+    blurRadiusPx: Float = 28f
 ) {
-    val strong = if (isDark) Color(0xFA000000) else Color(0xFAECEEF2)
-    val mid = if (isDark) Color(0xD1131314) else Color(0xD9E4E7EC)
-    val edge = if (isDark) Color(0x66000000) else Color(0x66E4E7EC)
-    val colors = if (fromTop) {
-        listOf(strong, mid, edge, Color.Transparent)
+    val colors = if (isDark) {
+        listOf(
+            Color(0xF5000000),
+            Color(0xD9050507),
+            Color(0xA608080A),
+            Color(0x5208080A),
+            Color(0x1C08080A),
+            Color.Transparent
+        )
     } else {
-        listOf(Color.Transparent, edge, mid, strong)
+        listOf(
+            Color(0xECBCC2CD),
+            Color(0xCCC1C7D2),
+            Color(0x96C5CBD6),
+            Color(0x47C9CFD9),
+            Color(0x18CCD2DC),
+            Color.Transparent
+        )
     }
-    Box(
+    val ordered = if (fromTop) colors else colors.reversed()
+    Box(modifier = modifier) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadiusPx > 0.5f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .frostedBackingBlur(radiusPx = blurRadiusPx)
+                    .background(Brush.verticalGradient(ordered))
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(ordered))
+        )
+    }
+}
+
+/**
+ * Soft vertical gradient darkening & subtle blur scrim for floating top headers.
+ * Has zero rectangular border or hard horizontal cutoff — dissolves smoothly downward.
+ */
+@Composable
+fun SmoothTopHeaderScrim(
+    isDark: Boolean,
+    modifier: Modifier = Modifier
+) {
+    EdgelessGradientFade(
+        isDark = isDark,
+        fromTop = true,
+        blurRadiusPx = 22f,
         modifier = modifier
-            .background(Brush.verticalGradient(colors))
     )
 }
 
@@ -274,9 +313,9 @@ fun ColorOs17LiquidWaveBackground(
         label = "WavePhase"
     )
 
-    val bgTop = if (isDark) Color(0xFF000000) else Color(0xFFECEEF2)
-    val bgMid = if (isDark) Color(0xFF0A0A0B) else Color(0xFFE4E7EC)
-    val bgBot = if (isDark) Color(0xFF131314) else Color(0xFFDCE0E6)
+    val bgTop = if (isDark) Color(0xFF000000) else Color(0xFFD2D6DE)
+    val bgMid = if (isDark) Color(0xFF0A0A0B) else Color(0xFFC8CDD6)
+    val bgBot = if (isDark) Color(0xFF131314) else Color(0xFFBEC4CF)
 
     Canvas(
         modifier = modifier

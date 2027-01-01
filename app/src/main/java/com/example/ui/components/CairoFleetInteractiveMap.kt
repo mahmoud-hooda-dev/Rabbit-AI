@@ -186,7 +186,7 @@ fun CairoFleetInteractiveMap(
                 .background(
                     Brush.linearGradient(
                         if (isDark) listOf(Color(0xFF0A0C0F), Color(0xFF13161A), Color(0xFF101215))
-                        else listOf(Color(0xFFE4E7EC), Color(0xFFECEEF2), Color(0xFFE1E6EE))
+                        else listOf(Color(0xFFC2C7D0), Color(0xFFCBD0D8), Color(0xFFC5CAD4))
                     )
                 )
         ) {
@@ -274,7 +274,7 @@ fun CairoFleetInteractiveMap(
                     .align(Alignment.TopStart)
                     .padding(8.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isDark) Color(0xCC131314) else Color(0xBFFFFFFF))
+                    .background(if (isDark) Color(0xCC131314) else Color(0xA6C6CBD4))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -361,7 +361,7 @@ fun CairoFleetInteractiveMap(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isDark) Color(0xFF1E1F20) else LightSurfaceElevated)
+                .background(if (isDark) Color(0x14FFFFFF) else Color(0x1012151A))
                 .padding(12.dp)
                 .testTag("map_selected_hub_card"),
             verticalArrangement = Arrangement.spacedBy(8.dp)

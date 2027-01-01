@@ -20,16 +20,16 @@ val TextSecondary = Color(0xFFBDC1C6)      // Supporting neutral silver text
 val TextMuted = Color(0xFF9AA0A6)          // Readable subordinate neutral labels
 val TextOnMint = Color(0xFF042F1A)         // Deep dark contrast text on brand mint
 
-// --- LIGHT MODE PALETTE (EYE-COMFORTABLE NEUTRAL MIST & FROSTED GLASS, ZERO BLUE TINT) ---
-val LightBackground = Color(0xFFECEEF2)    // Soft eye-comfortable neutral mist canvas
-val LightSurface = Color(0xBFFFFFFF)       // 75% frosted white glass surface rgba(255,255,255,0.75)
-val LightSurfaceElevated = Color(0xFFE4E7EC)// Soft elevated neutral mist surface
-val LightBorder = Color(0x14131314)        // Hairline neutral subtle highlight
-val LightTextPrimary = Color(0xFF1F1F1F)   // High contrast neutral charcoal text
-val LightTextSecondary = Color(0xFF444746) // Clear charcoal secondary text
-val LightTextMuted = Color(0xFF5F6368)     // Readable neutral muted text
-val LightBubbleUser = Color(0xFFE4E7EC)    // Soft light stone pill/bubble
-val LightBubbleAi = Color(0xBFFFFFFF)      // Frosted white card rgba(255,255,255,0.75)
+// --- LIGHT MODE PALETTE (CALMER PEWTER-MIST, EYE-COMFORTABLE, ZERO GLARE & ZERO BLUE TINT) ---
+val LightBackground = Color(0xFFD2D6DE)    // Calm mid-light pewter mist canvas (darker, less bright)
+val LightSurface = Color(0xD6C8CDD6)       // Unified translucent frosted mist surface
+val LightSurfaceElevated = Color(0xC7C2C8D2)// Subtle tonal step (no bright white nested boxes)
+val LightBorder = Color(0x1612151A)        // Quiet hairline neutral border
+val LightTextPrimary = Color(0xFF12151A)   // High contrast charcoal ink text
+val LightTextSecondary = Color(0xFF363C45) // Crisp secondary charcoal text
+val LightTextMuted = Color(0xFF515864)     // Readable muted neutral label text
+val LightBubbleUser = Color(0xFFC5CBD4)    // Soft muted stone user bubble
+val LightBubbleAi = Color(0xB8C9CFD8)      // Quiet translucent frosted AI card
 
 // --- ZYNXOS 3 • ABOUT CREDITS TOKENS (Preserved strictly for About App hero) ---
 val ZynxDeepNavy = Color(0xFF040814)
@@ -38,12 +38,12 @@ val ZynxCyanGlow = Color(0xFF00F0FF)
 val ZynxElectricBlue = Color(0xFF3B82F6)
 val ZynxVioletGlow = Color(0xFF8B5CF6)
 
-// Pure Neutral OLED (#000000 / #131314 @ 82%) & Frosted Light Mist (#ECEEF2 / #E4E7EC @ 85%) Surfaces (Zero blue tint)
-val SolidDrawerDark = Color(0xD1131314)
-val SolidDrawerLight = Color(0xD9E4E7EC)
-val SolidDrawerCardDark = Color(0xD1131314)
-val SolidDrawerCardLight = Color(0xD9E4E7EC)
+// Pure Neutral OLED (#000000 / #131314 @ 82%) & Calmer Frosted Pewter-Mist Light Surfaces
+val SolidDrawerDark = Color(0xD9101012)
+val SolidDrawerLight = Color(0xE6C6CBD4)
+val SolidDrawerCardDark = Color(0x1FFFFFFF)
+val SolidDrawerCardLight = Color(0x1012151A)
 val SolidTopBarDark = Color(0xD1131314)
-val SolidTopBarLight = Color(0xD9E4E7EC)
+val SolidTopBarLight = Color(0xCCC4C9D3)
 val SolidTopBarBorderDark = Color(0x1FFFFFFF)
-val SolidTopBarBorderLight = Color(0x1F131314)
+val SolidTopBarBorderLight = Color(0x1412151A)

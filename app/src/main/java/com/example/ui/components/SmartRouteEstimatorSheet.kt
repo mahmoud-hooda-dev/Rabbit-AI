@@ -160,16 +160,9 @@ enum class EstimatorMapStyle(
     val labelAr: String,
     val shortCode: String
 ) {
-    DARK("Dark", "داكن", "DARK"),
-    STANDARD("Standard", "عادي", "STANDARD"),
     SATELLITE("Satellite", "أقمار", "SATELLITE"),
     HYBRID("Hybrid", "هجين", "HYBRID"),
-    TERRAIN("Terrain", "تضاريس", "TERRAIN");
-
-    companion object {
-        val NORMAL = DARK
-        val TERRAIN_3D = DARK
-    }
+    TERRAIN("Terrain", "تضاريس", "TERRAIN")
 }
 
 private class LeafletBridge(
@@ -247,7 +240,7 @@ fun SmartRouteEstimatorDialog(
     var activeSearchField by remember { mutableStateOf<MapPickTarget?>(null) }
     var mapTapTarget by remember { mutableStateOf(MapPickTarget.DESTINATION) }
     var isMapPickMode by remember { mutableStateOf(false) }
-    var selectedMapStyle by remember { mutableStateOf(EstimatorMapStyle.DARK) }
+    var selectedMapStyle by remember { mutableStateOf(EstimatorMapStyle.HYBRID) }
     var is3dTiltEnabled by remember { mutableStateOf(false) }
     var isBottomCardExpanded by remember { mutableStateOf(true) }
     var recenterTriggerNonce by remember { mutableIntStateOf(0) }
@@ -472,8 +465,8 @@ fun SmartRouteEstimatorDialog(
         isFetchingRoute = false
     }
 
-    val panelBg = if (isDark) Color(0xB3131314) else Color(0xB3ECEEF2)
-    val panelElevated = if (isDark) Color(0x991C1C1E) else Color(0xCCF4F5F8)
+    val panelBg = if (isDark) Color(0xB3131314) else Color(0xC2CBD0D8)
+    val panelElevated = if (isDark) Color(0x18FFFFFF) else Color(0x1412151A)
     val borderColor = Color.Transparent
     val textPrimary = if (isDark) TextPrimary else LightTextPrimary
     val textSecondary = if (isDark) TextSecondary else LightTextSecondary
@@ -588,18 +581,22 @@ fun SmartRouteEstimatorDialog(
                         onClick = {
                             haptics.lightTick()
                             isMapPickMode = false
-                        },
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x1E64748B))
+                        }
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to search",
-                            tint = textPrimary,
-                            modifier = Modifier.size(17.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0x1FFFFFFF) else Color(0x1412151A)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to search",
+                                tint = textPrimary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
 
                     Row(
@@ -680,18 +677,22 @@ fun SmartRouteEstimatorDialog(
                     ) {
                         IconButton(
                             onClick = onDismiss,
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x1E64748B))
-                                .testTag("close_route_estimator_button")
+                            modifier = Modifier.testTag("close_route_estimator_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = textPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0x1FFFFFFF) else Color(0x1412151A)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = textPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
 
                         Row(
@@ -1143,31 +1144,32 @@ fun SmartRouteEstimatorDialog(
                         EstimatorMapStyle.entries.forEach { style ->
                             val isSelected = selectedMapStyle == style
                             val chipBg = if (isSelected) {
-                                if (isDark) Color(0x3010D876) else Color(0x280D9458)
+                                if (isDark) Color(0x3010D876) else Color(0x280A7D4A)
                             } else {
                                 Color.Transparent
                             }
                             val chipTextColor = if (isSelected) {
-                                if (isDark) RabbitMint else Color(0xFF047857)
+                                if (isDark) RabbitMint else Color(0xFF0A5C38)
                             } else {
                                 textSecondary
                             }
                             Box(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(chipBg)
                                     .clickable {
                                         haptics.lightTick()
                                         selectedMapStyle = style
                                     }
-                                    .padding(horizontal = 7.dp, vertical = 4.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                                     .testTag("map_mode_${style.shortCode.lowercase()}"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (isArabic) style.labelAr else style.labelEn,
                                     color = chipTextColor,
-                                    fontSize = 9.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -1194,20 +1196,21 @@ fun SmartRouteEstimatorDialog(
                         }
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(tiltBg)
                                 .clickable {
                                     haptics.lightTick()
                                     is3dTiltEnabled = !is3dTiltEnabled
                                 }
-                                .padding(horizontal = 7.dp, vertical = 4.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                                 .testTag("map_mode_3d_tilt"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = if (isArabic) "ثلاثي 3D" else "3D",
                                 color = tiltColor,
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = if (is3dTiltEnabled) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1
                             )
@@ -1220,7 +1223,7 @@ fun SmartRouteEstimatorDialog(
                     shape = CircleShape,
                     blurRadiusPx = 72f,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clickable {
                             haptics.lightTick()
                             if (hasAnyLocationPermission(context)) {
@@ -1371,8 +1374,7 @@ fun SmartRouteEstimatorDialog(
                             onClick = {
                                 haptics.lightTick()
                                 isBottomCardExpanded = !isBottomCardExpanded
-                            },
-                            modifier = Modifier.size(30.dp)
+                            }
                         ) {
                             Icon(
                                 imageVector = if (isBottomCardExpanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
@@ -1879,7 +1881,7 @@ internal fun buildMapLibreHtml(
     initLng: Double,
     isDark: Boolean = false
 ): String {
-    val initialBgColor = if (isDark) "#131314" else "#ECEEF2"
+    val initialBgColor = if (isDark) "#131314" else "#D2D6DE"
     return """
         <!DOCTYPE html>
         <html>
@@ -1989,11 +1991,9 @@ internal fun buildMapLibreHtml(
             var mlFromMarker = null;
             var mlToMarker = null;
             var mlUserMarker = null;
-            var currentStyle = 'DARK';
+            var currentStyle = 'HYBRID';
             var is3dTiltEnabled = false;
             var isDarkMode = ${if (isDark) "true" else "false"};
-            var cartoDarkFailed = false;
-            var cartoVoyagerFailed = false;
             var openTopoFailed = false;
             var lastData = null;
 
@@ -2036,13 +2036,17 @@ internal fun buildMapLibreHtml(
               return wrap;
             }
 
+            function normalizeMapStyle(name) {
+              var s = (name || 'HYBRID').toUpperCase();
+              if (s === 'SATELLITE' || s === 'HYBRID' || s === 'TERRAIN') return s;
+              return 'HYBRID';
+            }
+
             function applyMapLibreMode(styleName, tilt3d) {
-              if (styleName) currentStyle = styleName;
+              if (styleName) currentStyle = normalizeMapStyle(styleName);
               if (typeof tilt3d === 'boolean') is3dTiltEnabled = tilt3d;
               if (!mlMap || !mlReady) return;
 
-              var isDarkLayer = currentStyle === 'DARK';
-              var isStdLayer = currentStyle === 'STANDARD';
               var isSat = currentStyle === 'SATELLITE';
               var isHybrid = currentStyle === 'HYBRID';
               var isTerrain = currentStyle === 'TERRAIN';
@@ -2051,13 +2055,9 @@ internal fun buildMapLibreHtml(
                 window.__ensureOpenFreeMapLayers();
               }
 
-              safeSetVis('layer-carto-dark', isDarkLayer && !cartoDarkFailed);
-              safeSetVis('layer-osm-dark-fallback', isDarkLayer && cartoDarkFailed);
-              safeSetVis('layer-carto-voyager', isStdLayer && !cartoVoyagerFailed);
-              safeSetVis('layer-osm-standard-fallback', (isStdLayer && cartoVoyagerFailed) || (isTerrain && openTopoFailed));
-              safeSetVis('layer-esri-satellite', isSat || isHybrid);
+              safeSetVis('layer-esri-satellite', isSat || isHybrid || (isTerrain && openTopoFailed));
               safeSetVis('layer-hybrid-roads-glow', isHybrid);
-              safeSetVis('layer-esri-boundaries', isHybrid);
+              safeSetVis('layer-esri-boundaries', isHybrid || (isTerrain && openTopoFailed));
               safeSetVis('layer-opentopomap-terrain', isTerrain && !openTopoFailed);
               safeSetVis('layer-3d-buildings', is3dTiltEnabled);
 
@@ -2150,36 +2150,6 @@ internal fun buildMapLibreHtml(
                   version: 8,
                   name: 'RabbitMobilityMultiMode',
                   sources: {
-                    'carto-dark': {
-                      type: 'raster',
-                      tiles: [
-                        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-                        'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-                        'https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-                        'https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png'
-                      ],
-                      tileSize: 256,
-                      maxzoom: 20
-                    },
-                    'carto-voyager': {
-                      type: 'raster',
-                      tiles: [
-                        'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-                        'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-                        'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-                        'https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png'
-                      ],
-                      tileSize: 256,
-                      maxzoom: 20
-                    },
-                    'osm-standard': {
-                      type: 'raster',
-                      tiles: [
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                      ],
-                      tileSize: 256,
-                      maxzoom: 19
-                    },
                     'esri-satellite': {
                       type: 'raster',
                       tiles: [
@@ -2218,46 +2188,16 @@ internal fun buildMapLibreHtml(
                       paint: { 'background-color': '$initialBgColor' }
                     },
                     {
-                      id: 'layer-carto-dark',
-                      type: 'raster',
-                      source: 'carto-dark',
-                      layout: { visibility: 'visible' }
-                    },
-                    {
-                      id: 'layer-osm-dark-fallback',
-                      type: 'raster',
-                      source: 'osm-standard',
-                      layout: { visibility: 'none' },
-                      paint: {
-                        'raster-saturation': -0.88,
-                        'raster-brightness-max': 0.34,
-                        'raster-brightness-min': 0.04,
-                        'raster-contrast': 0.25
-                      }
-                    },
-                    {
-                      id: 'layer-carto-voyager',
-                      type: 'raster',
-                      source: 'carto-voyager',
-                      layout: { visibility: 'none' }
-                    },
-                    {
-                      id: 'layer-osm-standard-fallback',
-                      type: 'raster',
-                      source: 'osm-standard',
-                      layout: { visibility: 'none' }
-                    },
-                    {
                       id: 'layer-esri-satellite',
                       type: 'raster',
                       source: 'esri-satellite',
-                      layout: { visibility: 'none' }
+                      layout: { visibility: 'visible' }
                     },
                     {
                       id: 'layer-esri-boundaries',
                       type: 'raster',
                       source: 'esri-boundaries',
-                      layout: { visibility: 'none' },
+                      layout: { visibility: 'visible' },
                       paint: { 'raster-opacity': 0.96 }
                     },
                     {
@@ -2423,16 +2363,6 @@ internal fun buildMapLibreHtml(
                   if (err && err.sourceId === 'openfreemap') {
                     return;
                   }
-                  if (err && err.sourceId === 'carto-dark' && !cartoDarkFailed) {
-                    cartoDarkFailed = true;
-                    applyMapLibreMode(currentStyle, is3dTiltEnabled);
-                    return;
-                  }
-                  if (err && err.sourceId === 'carto-voyager' && !cartoVoyagerFailed) {
-                    cartoVoyagerFailed = true;
-                    applyMapLibreMode(currentStyle, is3dTiltEnabled);
-                    return;
-                  }
                   if (err && err.sourceId === 'opentopomap-terrain' && !openTopoFailed) {
                     openTopoFailed = true;
                     applyMapLibreMode(currentStyle, is3dTiltEnabled);
@@ -2451,9 +2381,9 @@ internal fun buildMapLibreHtml(
               }
             }
 
-            // Leaflet fallback (supports Dark, Standard + OSM fallback, Satellite, Hybrid, Terrain, and CSS 3D Tilt)
+            // Leaflet fallback (Satellite, Hybrid, Terrain with Esri fallback, and CSS 3D Tilt)
             function setLeafletMode(styleName, tilt3d) {
-              if (styleName) currentStyle = styleName;
+              if (styleName) currentStyle = normalizeMapStyle(styleName);
               if (typeof tilt3d === 'boolean') is3dTiltEnabled = tilt3d;
               if (!lfMap || !window.L) return;
               if (lfLayer) { lfMap.removeLayer(lfLayer); lfLayer = null; }
@@ -2470,44 +2400,20 @@ internal fun buildMapLibreHtml(
               if (currentStyle === 'SATELLITE') {
                 lfLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
                 lfLayer.addTo(lfMap);
-              } else if (currentStyle === 'HYBRID') {
-                lfLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
-                lfOverlay1 = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
-                lfLayer.addTo(lfMap);
-                lfOverlay1.addTo(lfMap);
-              } else if (currentStyle === 'TERRAIN') {
+              } else if (currentStyle === 'TERRAIN' && !openTopoFailed) {
                 lfLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxZoom: 17 });
                 lfLayer.on('tileerror', function() {
                   if (!openTopoFailed) {
                     openTopoFailed = true;
-                    setLeafletMode('STANDARD', is3dTiltEnabled);
-                  }
-                });
-                lfLayer.addTo(lfMap);
-              } else if (currentStyle === 'STANDARD') {
-                var stdUrl = cartoVoyagerFailed
-                  ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                  : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
-                lfLayer = L.tileLayer(stdUrl, { maxZoom: 19 });
-                lfLayer.on('tileerror', function() {
-                  if (!cartoVoyagerFailed) {
-                    cartoVoyagerFailed = true;
-                    setLeafletMode('STANDARD', is3dTiltEnabled);
+                    setLeafletMode('HYBRID', is3dTiltEnabled);
                   }
                 });
                 lfLayer.addTo(lfMap);
               } else {
-                var darkUrl = cartoDarkFailed
-                  ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                  : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png';
-                lfLayer = L.tileLayer(darkUrl, { maxZoom: 19 });
-                lfLayer.on('tileerror', function() {
-                  if (!cartoDarkFailed) {
-                    cartoDarkFailed = true;
-                    setLeafletMode('DARK', is3dTiltEnabled);
-                  }
-                });
+                lfLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
+                lfOverlay1 = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
                 lfLayer.addTo(lfMap);
+                lfOverlay1.addTo(lfMap);
               }
             }
 
@@ -2574,7 +2480,7 @@ internal fun buildMapLibreHtml(
             }
 
             window.setRabbitMapMode = function(styleName, tilt3d) {
-              currentStyle = styleName || 'DARK';
+              currentStyle = normalizeMapStyle(styleName);
               if (typeof tilt3d === 'boolean') is3dTiltEnabled = tilt3d;
               if (engine === 'maplibre') {
                 applyMapLibreMode(currentStyle, is3dTiltEnabled);
@@ -2589,7 +2495,7 @@ internal fun buildMapLibreHtml(
 
             window.setRabbitThemeDark = function(darkFlag) {
               isDarkMode = !!darkFlag;
-              var bgHex = isDarkMode ? '#131314' : '#ECEEF2';
+              var bgHex = isDarkMode ? '#131314' : '#D2D6DE';
               var mapEl = document.getElementById('map');
               if (mapEl) mapEl.style.background = bgHex;
               if (engine === 'maplibre' && mlMap && mlReady) {
@@ -2688,7 +2594,7 @@ private fun OfflineCityCanvasFallback(
             .background(
                 Brush.linearGradient(
                     if (isDark) listOf(Color(0xFF000000), Color(0xFF131314), Color(0xFF18191B))
-                    else listOf(Color(0xFFECEEF2), Color(0xFFE4E7EC), Color(0xFFDDE2E9))
+                    else listOf(Color(0xFFD2D6DE), Color(0xFFCBD0D8), Color(0xFFC4C9D3))
                 )
             )
             .pointerInput(minLat, maxLat, minLng, maxLng) {
