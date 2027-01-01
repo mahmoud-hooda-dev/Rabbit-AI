@@ -89,11 +89,15 @@ fun AppUpdateDialog(
     awaitingInstallPermission: Boolean,
     errorMessage: String?,
     onUpdateOrInstallClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    userBucket: Int? = null,
+    isInstalling: Boolean = false
 ) {
     val isDownloading = downloadProgress != null && !isAlreadyDownloaded
+    val isBusy = isDownloading || isInstalling
     val clampedPercent = ((downloadProgress ?: 0f) * 100f).toInt().coerceIn(0, 100)
     val installedVersion = remember { OneOsGitHubUpdater.installedVersionName() }
+    val installedBuildCode = remember { OneOsGitHubUpdater.installedVersionCode() }
     val displayVersion = release.normalizedVersion.ifBlank {
         OneOsGitHubUpdater.normalizeVersion(release.tagName)
     }
@@ -111,11 +115,11 @@ fun AppUpdateDialog(
     val subtleStroke = if (isDark) Color(0x1FFFFFFF) else Color(0x1F131314)
 
     Dialog(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
+        onDismissRequest = { if (!isBusy) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            dismissOnBackPress = !isDownloading,
-            dismissOnClickOutside = !isDownloading
+            dismissOnBackPress = !isBusy,
+            dismissOnClickOutside = !isBusy
         )
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -137,7 +141,7 @@ fun AppUpdateDialog(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
-                    if (!isDownloading) onDismiss()
+                    if (!isBusy) onDismiss()
                 }
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
@@ -254,11 +258,18 @@ fun AppUpdateDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "v$installedVersion → v$displayVersion",
+                                text = if (release.versionCode > 0) {
+                                    "v$installedVersion ($installedBuildCode) → v$displayVersion (Build ${release.versionCode})"
+                                } else {
+                                    "v$installedVersion → v$displayVersion"
+                                },
                                 color = if (isDark) ZynxCyanGlow else ZynxElectricBlue,
                                 fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             if (release.apkSizeMb > 0f) {
                                 Text(
@@ -266,6 +277,29 @@ fun AppUpdateDialog(
                                     color = textMuted,
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 11.sp
+                                )
+                            }
+                        }
+                        if (release.rolloutPercent in 1..100) {
+                            val bucketSuffix = userBucket?.let { " • Bucket #$it" }.orEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50.dp))
+                                    .background(if (isDark) Color(0x16FFFFFF) else Color(0x12131314))
+                                    .border(0.6.dp, subtleStroke, RoundedCornerShape(50.dp))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    .testTag("app_update_rollout_badge")
+                            ) {
+                                Text(
+                                    text = if (isArabic) {
+                                        "نسبة الإطلاق ${release.rolloutPercent}%${userBucket?.let { " • رقمك #$it" }.orEmpty()}"
+                                    } else {
+                                        "Rollout ${release.rolloutPercent}%$bucketSuffix"
+                                    },
+                                    color = textSecondary,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -444,14 +478,14 @@ fun AppUpdateDialog(
                                 .background(
                                     if (isDark) Color(0x18FFFFFF) else Color(0x14131314)
                                 )
-                                .clickable(enabled = !isDownloading) { onDismiss() }
+                                .clickable(enabled = !isBusy) { onDismiss() }
                                 .padding(horizontal = 12.dp)
                                 .testTag("app_update_later_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = if (isArabic) "لاحقاً" else "Later",
-                                color = if (isDownloading) textMuted.copy(alpha = 0.5f) else textPrimary,
+                                color = if (isBusy) textMuted.copy(alpha = 0.5f) else textPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -459,7 +493,7 @@ fun AppUpdateDialog(
                         }
 
                         // Primary Update Now / Install Update button
-                        val canClickPrimary = !isDownloading && (isAlreadyDownloaded || !release.apkDownloadUrl.isNullOrBlank())
+                        val canClickPrimary = !isBusy && (isAlreadyDownloaded || !release.apkDownloadUrl.isNullOrBlank())
                         Box(
                             modifier = Modifier
                                 .weight(1.25f)
@@ -503,6 +537,21 @@ fun AppUpdateDialog(
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1
+                                    )
+                                } else if (isInstalling) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = textPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isArabic) "جارٍ تجهيز المثبت..." else "Preparing 1-tap installer...",
+                                        color = textPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 } else {
                                     Icon(

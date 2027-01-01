@@ -204,8 +204,36 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         _showLocalAuthSwitcher.value = false
     }
 
-    fun createLocalAccount(username: String, password: String): com.example.util.LocalAuthResult {
-        val result = localAuthManager.createAccount(username, password)
+    fun validateNewAccountDraft(
+        displayName: String,
+        email: String,
+        username: String,
+        password: String
+    ): com.example.util.LocalAuthResult? {
+        return localAuthManager.validateNewAccountDraft(
+            rawDisplayName = displayName,
+            rawEmail = email,
+            rawUsername = username,
+            password = password
+        )
+    }
+
+    fun findEmailForUsername(username: String): String? {
+        return localAuthManager.findEmailForUsername(username)
+    }
+
+    fun completeVerifiedFirebaseLogin(
+        email: String,
+        preferredUsername: String = "",
+        displayName: String = "",
+        password: String = ""
+    ): com.example.util.LocalAuthResult {
+        val result = localAuthManager.upsertVerifiedFirebaseAccount(
+            rawEmail = email,
+            preferredUsername = preferredUsername,
+            displayName = displayName,
+            password = password
+        )
         if (result is com.example.util.LocalAuthResult.Success) {
             _activeLocalAccount.value = result.account
             _savedLocalLogins.value = localAuthManager.getSavedLogins()
@@ -215,15 +243,54 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         return result
     }
 
-    fun loginLocalAccount(username: String, password: String): com.example.util.LocalAuthResult {
-        val result = localAuthManager.login(username, password)
+    fun loginOwnerAccount(password: String, displayName: String = ""): com.example.util.LocalAuthResult {
+        val result = localAuthManager.loginOwner(password = password, displayNameOverride = displayName)
         if (result is com.example.util.LocalAuthResult.Success) {
             _activeLocalAccount.value = result.account
             _savedLocalLogins.value = localAuthManager.getSavedLogins()
             _showLocalAuthSwitcher.value = false
             _pendingSaveLoginAccount.value = if (result.shouldPromptSave) result.account else null
+            aiEngine.clearFastCache()
         }
         return result
+    }
+
+    fun updateDisplayName(newDisplayName: String): String? {
+        val trimmed = newDisplayName.trim()
+        if (trimmed.isBlank()) {
+            return if (_isArabic.value) "يرجى إدخال اسم العرض." else "Please enter a Display Name."
+        }
+        if (trimmed.length < 2) {
+            return if (_isArabic.value) {
+                "يجب أن يتكون اسم العرض من حرفين على الأقل."
+            } else {
+                "Display Name must be at least 2 characters."
+            }
+        }
+        val capped = trimmed.take(com.example.util.LocalAccountAuthManager.MAX_DISPLAY_NAME_LENGTH)
+        val updated = localAuthManager.updateActiveDisplayName(capped)
+            ?: return if (_isArabic.value) {
+                "سجّل الدخول أولاً لتحديث اسم العرض."
+            } else {
+                "Please sign in first to update your Display Name."
+            }
+        _activeLocalAccount.value = updated
+        _savedLocalLogins.value = localAuthManager.getSavedLogins()
+        aiEngine.clearFastCache()
+
+        // Best-effort sync to Firebase Auth profile for verified email accounts
+        if (!updated.isVerifiedOwner) {
+            runCatching {
+                val fbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                if (fbUser != null && !fbUser.isAnonymous) {
+                    val req = com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                        .setDisplayName(capped)
+                        .build()
+                    fbUser.updateProfile(req)
+                }
+            }
+        }
+        return null
     }
 
     fun loginWithSavedLocalAccount(username: String): com.example.util.LocalAuthResult {
@@ -259,6 +326,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun signOutLocalAccount() {
+        com.example.util.FirebaseEmailAuthHelper.signOutFirebaseSession()
         localAuthManager.clearActiveSession()
         _activeLocalAccount.value = null
         _pendingSaveLoginAccount.value = null
@@ -498,12 +566,19 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     private val _updateDialogError = MutableStateFlow<String?>(null)
     val updateDialogError: StateFlow<String?> = _updateDialogError.asStateFlow()
 
+    private val _userBucket = MutableStateFlow(com.example.util.OneOsGitHubUpdater.getOrCreateUserBucket(application))
+    val userBucket: StateFlow<Int> = _userBucket.asStateFlow()
+
+    val installStatus: StateFlow<com.example.util.PackageInstallStatus> =
+        com.example.util.UpdateInstallReceiver.status
+
     private var hasRunStartupUpdateCheck = false
-    private var dismissedUpdateVersion: String? = null
+    private var dismissedThisSession = false
     private var pendingInstallApkFile: java.io.File? = null
 
     fun runStartupUpdateCheck(context: Context) {
         val appContext = context.applicationContext
+        _userBucket.value = com.example.util.OneOsGitHubUpdater.getOrCreateUserBucket(appContext)
         com.example.util.UpdateNotificationHelper.createNotificationChannel(appContext)
         com.example.util.UpdateCheckJobService.schedulePeriodicChecks(appContext)
         if (hasRunStartupUpdateCheck) return
@@ -539,15 +614,17 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openUpdateDialog() {
         _updateDialogError.value = null
+        com.example.util.UpdateInstallReceiver.reset()
         if (_gitHubRelease.value?.isNewer == true) {
             _showUpdateDialog.value = true
         }
     }
 
     fun dismissUpdateDialog() {
-        dismissedUpdateVersion = _gitHubRelease.value?.normalizedVersion
+        dismissedThisSession = true
         _showUpdateDialog.value = false
         _updateDialogError.value = null
+        com.example.util.UpdateInstallReceiver.reset()
     }
 
     fun isReleaseAlreadyDownloaded(context: Context, release: com.example.util.GitHubReleaseInfo?): Boolean {
@@ -574,6 +651,10 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
         val appContext = context.applicationContext
         val effectiveRepo = customRepo ?: com.example.util.OneOsGitHubUpdater.getEffectiveRepo(appContext)
         val installedVer = com.example.util.OneOsGitHubUpdater.installedVersionName()
+        val installedCode = com.example.util.OneOsGitHubUpdater.installedVersionCode()
+        val bucket = com.example.util.OneOsGitHubUpdater.getOrCreateUserBucket(appContext).also {
+            _userBucket.value = it
+        }
         viewModelScope.launch {
             _isCheckingGitHub.value = true
             if (!silent) {
@@ -587,7 +668,8 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val result = com.example.util.OneOsGitHubUpdater.checkLatestRelease(
                     repo = effectiveRepo,
-                    currentVersion = installedVer
+                    currentVersion = installedVer,
+                    currentVersionCode = installedCode
                 )
                 com.example.util.OneOsGitHubUpdater.markCheckCompletedNow(appContext)
                 val release = result.getOrNull()
@@ -602,35 +684,46 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                         _gitHubTotalMb.value = release.apkSizeMb
                     }
 
+                    val eligibleForRollout = release.isEligibleForBucket(bucket)
                     if (release.isNewer) {
-                        // Send a real system notification once per newly published release version
-                        if (!release.apkDownloadUrl.isNullOrBlank() &&
-                            !com.example.util.OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.normalizedVersion)
-                        ) {
-                            val sent = com.example.util.UpdateNotificationHelper.showUpdateNotification(
-                                context = appContext,
-                                version = release.normalizedVersion,
-                                title = if (_isArabic.value) {
-                                    "تحديث جديد متاح لـ Rabbit AI"
-                                } else {
-                                    "Rabbit AI Update Available"
-                                },
-                                releaseNotes = release.changelog
-                            )
-                            if (sent) {
-                                com.example.util.OneOsGitHubUpdater.markNotifiedVersion(
-                                    appContext,
-                                    release.normalizedVersion
-                                )
+                        if (silent) {
+                            // Automatic check strictly respects gradual rollout (userBucket <= rolloutPercent)
+                            if (eligibleForRollout && !release.apkDownloadUrl.isNullOrBlank()) {
+                                if (!com.example.util.OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.normalizedVersion)) {
+                                    val sent = com.example.util.UpdateNotificationHelper.showUpdateNotification(
+                                        context = appContext,
+                                        version = release.normalizedVersion,
+                                        title = if (_isArabic.value) {
+                                            "تحديث جديد متاح لـ Rabbit AI"
+                                        } else {
+                                            "Rabbit AI Update Available"
+                                        },
+                                        releaseNotes = release.changelog
+                                    )
+                                    if (sent) {
+                                        com.example.util.OneOsGitHubUpdater.markNotifiedVersion(
+                                            appContext,
+                                            release.normalizedVersion
+                                        )
+                                    }
+                                }
+                                if (!dismissedThisSession) {
+                                    _showUpdateDialog.value = true
+                                }
                             }
-                        }
-
-                        if (!silent) {
+                        } else {
+                            // Manual check bypasses rollout gating and displays rollout/bucket context
                             _gitHubUpdateStatusMessage.value = if (release.apkDownloadUrl.isNullOrBlank()) {
                                 if (_isArabic.value) {
                                     "يتوفر الإصدار v${release.normalizedVersion} على GitHub (ملف APK قيد التجهيز)"
                                 } else {
                                     "Release v${release.normalizedVersion} is published — APK asset is still uploading"
+                                }
+                            } else if (!eligibleForRollout) {
+                                if (_isArabic.value) {
+                                    "يتوفر تحديث v${release.normalizedVersion} (الإطلاق ${release.rolloutPercent}%، رقمك #$bucket) — اضغط للتثبيت"
+                                } else {
+                                    "Update v${release.normalizedVersion} available (Rollout ${release.rolloutPercent}%, your bucket #$bucket) — tap to install"
                                 }
                             } else {
                                 if (_isArabic.value) {
@@ -642,9 +735,9 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     } else if (!silent) {
                         _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                            "أنت على أحدث إصدار (v$installedVer)"
+                            "أنت على أحدث إصدار (v$installedVer · بناء $installedCode)"
                         } else {
-                            "You're on the latest version (v$installedVer)"
+                            "You're on the latest version (v$installedVer · Build $installedCode)"
                         }
                     }
                 } else {
@@ -745,32 +838,35 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun launchApkInstallWithPermissionCheck(context: Context, apkFile: java.io.File) {
-        val result = com.example.util.OneOsGitHubUpdater.installApk(context, apkFile)
-        when (result) {
-            com.example.util.InstallLaunchResult.NEEDS_PERMISSION -> {
-                pendingInstallApkFile = apkFile
-                _awaitingInstallPermission.value = true
-                _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
-                    "يرجى السماح بتثبيت التطبيقات غير المعروفة للمتابعة."
-                } else {
-                    "Please allow \"Install unknown apps\" to continue."
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val result = com.example.util.OneOsGitHubUpdater.installApkViaPackageInstaller(appContext, apkFile)
+            when (result) {
+                com.example.util.InstallLaunchResult.NEEDS_PERMISSION -> {
+                    pendingInstallApkFile = apkFile
+                    _awaitingInstallPermission.value = true
+                    _gitHubUpdateStatusMessage.value = if (_isArabic.value) {
+                        "يرجى السماح بتثبيت التطبيقات غير المعروفة للمتابعة."
+                    } else {
+                        "Please allow \"Install unknown apps\" to continue."
+                    }
                 }
-            }
-            com.example.util.InstallLaunchResult.LAUNCHED -> {
-                pendingInstallApkFile = null
-                _awaitingInstallPermission.value = false
-                _updateDialogError.value = null
-            }
-            com.example.util.InstallLaunchResult.FAILED -> {
-                pendingInstallApkFile = null
-                _awaitingInstallPermission.value = false
-                val msg = if (_isArabic.value) {
-                    "تعذر تشغيل مثبت النظام لهذا الملف."
-                } else {
-                    "Unable to launch the Android package installer."
+                com.example.util.InstallLaunchResult.LAUNCHED -> {
+                    pendingInstallApkFile = null
+                    _awaitingInstallPermission.value = false
+                    _updateDialogError.value = null
                 }
-                _updateDialogError.value = msg
-                _gitHubUpdateStatusMessage.value = msg
+                com.example.util.InstallLaunchResult.FAILED -> {
+                    pendingInstallApkFile = null
+                    _awaitingInstallPermission.value = false
+                    val msg = if (_isArabic.value) {
+                        "تعذر تشغيل مثبت النظام لهذا الملف."
+                    } else {
+                        "Unable to launch the Android package installer."
+                    }
+                    _updateDialogError.value = msg
+                    _gitHubUpdateStatusMessage.value = msg
+                }
             }
         }
     }
@@ -1725,38 +1821,63 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                 handleConnectivityChange(online)
             }
         }
+        viewModelScope.launch {
+            installStatus.collect { status ->
+                when (status) {
+                    is com.example.util.PackageInstallStatus.Failed -> {
+                        val msg = if (_isArabic.value) status.messageAr else status.messageEn
+                        _updateDialogError.value = msg
+                        _gitHubUpdateStatusMessage.value = msg
+                    }
+                    is com.example.util.PackageInstallStatus.Success -> {
+                        _updateDialogError.value = null
+                        _showUpdateDialog.value = false
+                    }
+                    else -> Unit
+                }
+            }
+        }
         val db = RabbitDatabase.getDatabase(application)
         repository = RabbitRepository(db.rabbitDao())
         viewModelScope.launch {
             repository.seedInitialDataIfEmpty()
         }
-        // Sync past chat sessions from Room database & restore active session if empty on launch
+        // Sync past chat sessions from Room database off the main thread
         viewModelScope.launch {
             repository.allChatSessions.collect { sessionEntities ->
-                val converted = sessionEntities.map { entity ->
-                    ChatSession(
-                        id = entity.id,
-                        title = entity.title,
-                        timestamp = entity.timestamp,
-                        messages = ChatPersistenceHelper.parseStoredMessages(entity.messagesJson),
-                        userEmail = entity.userEmail
-                    )
+                val converted = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    sessionEntities.map { entity ->
+                        ChatSession(
+                            id = entity.id,
+                            title = entity.title,
+                            timestamp = entity.timestamp,
+                            messages = ChatPersistenceHelper.parseStoredMessages(entity.messagesJson),
+                            userEmail = entity.userEmail
+                        )
+                    }
                 }
                 _pastSessions.value = converted
                 hasHydratedInitialSession = true
             }
         }
-        val firebaseUser = runCatching {
-            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
-        }.getOrNull()
-        val firebaseEmail = firebaseUser?.email?.trim().orEmpty()
-        if (firebaseUser != null && !firebaseUser.isAnonymous && firebaseEmail.isNotBlank()) {
-            applySignedInGoogleSession(
-                email = firebaseEmail,
-                displayName = firebaseUser.displayName ?: firebaseEmail.substringBefore("@"),
-                photoUrl = firebaseUser.photoUrl?.toString().orEmpty(),
-                isVerified = true
-            )
+        // Check existing verified Firebase Auth session off the main thread to avoid stalling frame 0
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val firebaseUser = runCatching {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+            }.getOrNull()
+            val firebaseEmail = firebaseUser?.email?.trim().orEmpty()
+            if (firebaseUser != null && !firebaseUser.isAnonymous && firebaseEmail.isNotBlank() && firebaseUser.isEmailVerified) {
+                val displayName = firebaseUser.displayName ?: firebaseEmail.substringBefore("@")
+                val photoUrl = firebaseUser.photoUrl?.toString().orEmpty()
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    applySignedInGoogleSession(
+                        email = firebaseEmail,
+                        displayName = displayName,
+                        photoUrl = photoUrl,
+                        isVerified = true
+                    )
+                }
+            }
         }
     }
 
@@ -2472,15 +2593,15 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 } else {
                     val historySnapshot = _chatMessages.value.dropLast(1)
-                    val activeUserName = run {
-                        val name = _googleAccount.value.displayName.trim()
-                        if (_googleAccount.value.isSignedIn && name.isNotBlank() && !name.equals("Guest", ignoreCase = true)) {
-                            name
-                        } else if (_googleAccount.value.isSignedIn && _googleAccount.value.email.isNotBlank()) {
-                            _googleAccount.value.email.substringBefore("@").replaceFirstChar { it.uppercase() }
-                        } else {
-                            ""
-                        }
+                    val localAcct = _activeLocalAccount.value
+                    val activeUserName = when {
+                        localAcct != null && localAcct.effectiveDisplayName.isNotBlank() ->
+                            localAcct.effectiveDisplayName
+                        _googleAccount.value.isSignedIn &&
+                            _googleAccount.value.displayName.trim().isNotBlank() &&
+                            !_googleAccount.value.displayName.trim().equals("Guest", ignoreCase = true) ->
+                            _googleAccount.value.displayName.trim()
+                        else -> ""
                     }
                     aiEngine.diagnoseQueryStreaming(
                         userQuery = displayQuery,
@@ -2492,6 +2613,7 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                         temperature = _appConfig.value.aiTemperature,
                         attachedImages = imagesToSend,
                         isProUnlocked = billingState.value.isProEffective,
+                        isVerifiedOwner = localAcct?.isVerifiedOwner == true,
                         onPartialText = { partial ->
                             val cleanPartial = partial
                                 .replace(Regex("""\[\[ACTION:[^\]]*(?:\]\]|$)"""), "")
@@ -2598,7 +2720,11 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 } else {
                     val errText = if (wantsImageGeneration) {
-                        RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
+                        if (_isArabic.value) {
+                            "استغرق إنشاء الصورة وقتاً أطول من المتوقع. تحقق من الإنترنت وحاول مرة أخرى."
+                        } else {
+                            "Image generation timed out. Please check your connection and tap Retry."
+                        }
                     } else if (_isArabic.value) {
                         "انتهى وقت الاستجابة. يُرجى المحاولة مرة أخرى."
                     } else {
@@ -2640,14 +2766,14 @@ class RabbitViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 } else {
                     val errText = if (wantsImageGeneration) {
-                        RabbitEnterpriseAiEngine.IMAGE_ERROR_REPORT_MESSAGE
-                    } else {
-                        val reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to reach Rabbit AI service."
+                        val reason = RabbitEnterpriseAiEngine.extractReadableErrorMessage(e, _isArabic.value)
                         if (_isArabic.value) {
-                            "تعذر إتمام الطلب حالياً: $reason"
+                            "تعذر إنشاء الصورة حالياً: $reason"
                         } else {
-                            "AI request error: $reason"
+                            "Could not generate image: $reason"
                         }
+                    } else {
+                        RabbitEnterpriseAiEngine.extractReadableErrorMessage(e, _isArabic.value)
                     }
                     _chatMessages.value = _chatMessages.value.filterNot { it.id == streamingMessageId && it.isStreaming } +
                         RabbitChatMessage(isUser = false, text = errText)

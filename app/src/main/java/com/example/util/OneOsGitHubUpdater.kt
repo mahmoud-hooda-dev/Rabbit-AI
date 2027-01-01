@@ -21,6 +21,10 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
+import android.app.PendingIntent
+import android.content.pm.PackageInstaller
+import java.security.SecureRandom
+
 data class GitHubReleaseInfo(
     val tagName: String,
     val title: String,
@@ -31,8 +35,14 @@ data class GitHubReleaseInfo(
     val publishedAt: String,
     val isNewer: Boolean,
     val normalizedVersion: String = OneOsGitHubUpdater.normalizeVersion(tagName),
-    val htmlUrl: String? = null
-)
+    val htmlUrl: String? = null,
+    val versionCode: Int = 0,
+    val rolloutPercent: Int = 100
+) {
+    fun isEligibleForBucket(userBucket: Int): Boolean {
+        return rolloutPercent >= 100 || (rolloutPercent > 0 && userBucket in 1..rolloutPercent)
+    }
+}
 
 enum class InstallLaunchResult {
     LAUNCHED,
@@ -41,13 +51,16 @@ enum class InstallLaunchResult {
 }
 
 /**
- * Production in-app live auto-updater connected to GitHub Releases (`mahmoud-hooda-dev/Rabbit-AI`).
- * - Compares normalized semantic versions against [BuildConfig.VERSION_NAME]
- * - Downloads `.apk` releases to app-private `Download/Rabbit-AI-update.apk` with live progress
- * - Handles Android 8.0+ (API 26+) `REQUEST_INSTALL_PACKAGES` permission gating & FileProvider install launch
+ * Production in-app live auto-updater connected to GitHub (`mahmoud-hooda-dev/Rabbit-AI`):
+ * - Assigns a permanent random `userBucket` (1..100) per device on first launch
+ * - Fetches `version.json` from the dedicated `updates` branch (with Releases API fallback)
+ * - Gates automatic updates by `latestVersionCode > BuildConfig.VERSION_CODE` AND `userBucket <= rolloutPercent`
+ * - Downloads `.apk` releases with live progress and installs via Android's 1-tap `PackageInstaller` session API
  */
 object OneOsGitHubUpdater {
     const val GITHUB_REPO = "mahmoud-hooda-dev/Rabbit-AI"
+    const val UPDATES_BRANCH = "updates"
+    const val VERSION_MANIFEST_PATH = "version.json"
     const val UPDATE_APK_FILE_NAME = "Rabbit-AI-update.apk"
 
     val CURRENT_VERSION: String
@@ -56,6 +69,7 @@ object OneOsGitHubUpdater {
     private const val TAG = "OneOsGitHubUpdater"
     private const val PREFS_NAME = "oneos_updater_prefs"
     private const val KEY_CUSTOM_REPO = "custom_github_repo"
+    private const val KEY_USER_BUCKET = "rollout_user_bucket"
     private const val KEY_DOWNLOADED_VERSION = "downloaded_update_version"
     private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_update_version"
     private const val KEY_LAST_CHECK_TIME_MS = "last_update_check_time_ms"
@@ -63,6 +77,23 @@ object OneOsGitHubUpdater {
 
     fun installedVersionName(): String {
         return BuildConfig.VERSION_NAME.trim().ifBlank { "3.1.0" }
+    }
+
+    fun installedVersionCode(): Int {
+        return BuildConfig.VERSION_CODE
+    }
+
+    /**
+     * Returns this device's permanent random rollout bucket (`1..100`), creating and persisting
+     * it exactly once on first launch.
+     */
+    fun getOrCreateUserBucket(context: Context): Int {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getInt(KEY_USER_BUCKET, -1)
+        if (existing in 1..100) return existing
+        val generated = SecureRandom().nextInt(100) + 1
+        prefs.edit().putInt(KEY_USER_BUCKET, generated).apply()
+        return generated
     }
 
     fun hasNotifiedVersion(context: Context, normalizedVersion: String): Boolean {
@@ -233,7 +264,58 @@ object OneOsGitHubUpdater {
         )
     }
 
-    private fun httpGetString(endpoint: String, currentVersion: String): Pair<Int, String> {
+    /**
+     * Pure parser for `version.json` served from the dedicated `updates` branch.
+     * Supports: `latestVersionCode`, `versionName`, `rolloutPercent`, `apkUrl`, `releaseNotes`.
+     */
+    internal fun parseVersionManifestJson(
+        jsonStr: String,
+        currentVersionCode: Int = installedVersionCode(),
+        currentVersionName: String = installedVersionName()
+    ): GitHubReleaseInfo {
+        val root = JSONObject(jsonStr)
+        val latestCode = root.optInt("latestVersionCode", 0)
+        val rawVersionName = root.optString("versionName", "").trim()
+        val normalized = normalizeVersion(rawVersionName).ifBlank {
+            if (latestCode > 0) "$currentVersionName+$latestCode" else currentVersionName
+        }
+        val tagName = if (rawVersionName.isNotBlank()) "v$normalized" else "v$currentVersionName"
+        val rolloutPercent = root.optInt("rolloutPercent", 100).coerceIn(0, 100)
+        val apkUrl = root.optString("apkUrl", "").trim().takeIf { it.isNotBlank() }
+        val apkFileName = apkUrl?.substringAfterLast('/')?.substringBefore('?')?.takeIf { it.isNotBlank() }
+        val releaseNotes = root.optString("releaseNotes", "").trim()
+            .ifBlank { "Performance improvements, bug fixes, and latest Rabbit AI upgrades." }
+        val title = root.optString("title", "").trim()
+            .ifBlank { "Rabbit AI v$normalized" }
+        val apkSizeMb = root.optDouble("apkSizeMb", 0.0).toFloat().coerceAtLeast(0f)
+
+        val isNewer = when {
+            latestCode > 0 -> latestCode > currentVersionCode
+            normalized.isNotBlank() -> isNewerVersion(normalized, currentVersionName)
+            else -> false
+        }
+
+        return GitHubReleaseInfo(
+            tagName = tagName,
+            title = title,
+            changelog = releaseNotes,
+            apkDownloadUrl = apkUrl,
+            apkFileName = apkFileName,
+            apkSizeMb = apkSizeMb,
+            publishedAt = root.optString("publishedAt", "").trim(),
+            isNewer = isNewer,
+            normalizedVersion = normalized,
+            htmlUrl = apkUrl,
+            versionCode = latestCode,
+            rolloutPercent = rolloutPercent
+        )
+    }
+
+    private fun httpGetString(
+        endpoint: String,
+        currentVersion: String,
+        acceptHeader: String = "application/vnd.github+json"
+    ): Pair<Int, String> {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -241,8 +323,10 @@ object OneOsGitHubUpdater {
                 useCaches = false
                 connectTimeout = 8_000
                 readTimeout = 10_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                setRequestProperty("Accept", acceptHeader)
+                if (acceptHeader.contains("github")) {
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
                 setRequestProperty("User-Agent", "RabbitAI-Updater/$currentVersion")
             }
             val code = conn.responseCode
@@ -258,16 +342,41 @@ object OneOsGitHubUpdater {
     }
 
     /**
-     * Fetches the latest published release from the GitHub Releases API (with automatic fallback to
-     * `/releases` list if `/releases/latest` returns 404) and compares it against [currentVersion].
+     * Fetches `version.json` from the dedicated `updates` branch first (supporting gradual rollout
+     * gating via `latestVersionCode` and `rolloutPercent`), falling back seamlessly to the GitHub
+     * Releases API if `updates/version.json` has not been published yet.
      */
     suspend fun checkLatestRelease(
         repo: String = GITHUB_REPO,
-        currentVersion: String = installedVersionName()
+        currentVersion: String = installedVersionName(),
+        currentVersionCode: Int = installedVersionCode()
     ): Result<GitHubReleaseInfo?> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanRepo = repo.trim().trim('/')
             val cacheBust = System.currentTimeMillis()
+
+            // 1. Primary: static version.json on dedicated `updates` branch
+            val manifestResult = runCatching {
+                val (manifestCode, manifestBody) = httpGetString(
+                    endpoint = "https://raw.githubusercontent.com/$cleanRepo/$UPDATES_BRANCH/$VERSION_MANIFEST_PATH?t=$cacheBust",
+                    currentVersion = currentVersion,
+                    acceptHeader = "application/json"
+                )
+                if (manifestCode in 200..299 && manifestBody.isNotBlank()) {
+                    parseVersionManifestJson(
+                        jsonStr = manifestBody,
+                        currentVersionCode = currentVersionCode,
+                        currentVersionName = currentVersion
+                    )
+                } else {
+                    null
+                }
+            }.getOrNull()
+            if (manifestResult != null) {
+                return@runCatching manifestResult
+            }
+
+            // 2. Fallback: GitHub Releases API (before first CI run populates `updates` branch)
             val (latestCode, latestBody) = httpGetString(
                 "https://api.github.com/repos/$cleanRepo/releases/latest?t=$cacheBust",
                 currentVersion
@@ -491,6 +600,93 @@ object OneOsGitHubUpdater {
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } else {
             Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    /**
+     * Installs the downloaded APK using Android's 1-tap [PackageInstaller] session API on IO thread,
+     * falling back to Unknown App Sources settings if `REQUEST_INSTALL_PACKAGES` is not yet granted.
+     */
+    suspend fun installApkViaPackageInstaller(
+        context: Context,
+        apkFile: File
+    ): InstallLaunchResult = withContext(Dispatchers.IO) {
+        if (!apkFile.exists() || apkFile.length() <= 0L) {
+            Log.e(TAG, "APK file missing or empty: ${apkFile.absolutePath}")
+            UpdateInstallReceiver.setFailed(
+                messageEn = "Downloaded APK file is missing or empty.",
+                messageAr = "ملف التحديث مفقود أو فارغ."
+            )
+            return@withContext InstallLaunchResult.FAILED
+        }
+
+        if (!canInstallPackages(context)) {
+            AppBackgroundResetGuard.suppressNextReset(60_000L)
+            return@withContext try {
+                context.startActivity(createUnknownAppSourcesIntent(context))
+                InstallLaunchResult.NEEDS_PERMISSION
+            } catch (e: Exception) {
+                Log.w(TAG, "Unable to open unknown app sources settings", e)
+                InstallLaunchResult.FAILED
+            }
+        }
+
+        UpdateInstallReceiver.setInstalling()
+        val packageInstaller = context.packageManager.packageInstaller
+        var sessionId = -1
+        var session: PackageInstaller.Session? = null
+        try {
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                setSize(apkFile.length())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    setInstallReason(PackageManager.INSTALL_REASON_USER)
+                }
+            }
+            sessionId = packageInstaller.createSession(params)
+            session = packageInstaller.openSession(sessionId)
+
+            apkFile.inputStream().use { input ->
+                session.openWrite("rabbit_ai_update.apk", 0L, apkFile.length()).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
+                    }
+                    session.fsync(output)
+                }
+            }
+
+            val statusIntent = Intent(context, UpdateInstallReceiver::class.java).apply {
+                action = UpdateInstallReceiver.ACTION_INSTALL_STATUS
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_MUTABLE
+            } else {
+                0
+            }
+            val pendingIntent = PendingIntent.getBroadcast(context, sessionId, statusIntent, flags)
+            AppBackgroundResetGuard.suppressNextReset(60_000L)
+            session.commit(pendingIntent.intentSender)
+            InstallLaunchResult.LAUNCHED
+        } catch (e: Exception) {
+            Log.e(TAG, "PackageInstaller commit failed; falling back to ACTION_VIEW", e)
+            runCatching { session?.abandon() }
+            if (sessionId != -1) {
+                runCatching { packageInstaller.abandonSession(sessionId) }
+            }
+            val fallbackResult = installApk(context, apkFile)
+            if (fallbackResult == InstallLaunchResult.FAILED) {
+                UpdateInstallReceiver.setFailed(
+                    messageEn = "Unable to launch the Android package installer: ${e.localizedMessage ?: "error"}",
+                    messageAr = "تعذر تشغيل مثبت النظام لهذا الملف."
+                )
+            } else {
+                UpdateInstallReceiver.reset()
+            }
+            fallbackResult
+        } finally {
+            runCatching { session?.close() }
         }
     }
 

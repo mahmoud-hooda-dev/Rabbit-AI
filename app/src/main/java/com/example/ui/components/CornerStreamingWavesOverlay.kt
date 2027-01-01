@@ -1,18 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -35,38 +34,47 @@ private data class BokehParticleSpec(
 )
 
 /**
- * Pure OLED #000000-safe corner frosted-glass organic waves overlay:
- * - Completely invisible when idle so the home screen remains pure #000000 black with zero blue tint.
- * - When a message is sent / streaming, smoothly glides overlapping translucent dark frosted-glass
- *   organic waves (with 1px glass rims, soft cyan glow on the left, violet glow on the right,
- *   and faint floating bokeh particles) in from the top and bottom corners, then retracts them gently.
+ * Continuous ambient frosted-glass organic corner & edge waves for the chat background:
+ * - Always visible in the chat background on pure #000000 OLED black with zero opaque fill.
+ * - Gently undulates in a calm, slow ambient motion while idle.
+ * - Smoothly ramps speed, amplitude, rim luminosity, and cyan/violet corner glow while AI is thinking/streaming.
+ * - Uses continuous frame-delta phase integration so speed transitions never jump or stutter.
  */
 @Composable
 fun CornerStreamingWavesOverlay(
     isActive: Boolean,
+    isDark: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val glide by animateFloatAsState(
+    // 0f = calm ambient idle state, 1f = energized thinking/streaming state
+    val energy by animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
         animationSpec = tween(
-            durationMillis = if (isActive) 560 else 720,
+            durationMillis = if (isActive) 560 else 820,
             easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
         ),
-        label = "CornerWavesGlide"
+        label = "AmbientWaveEnergy"
     )
 
-    if (glide <= 0.004f) return
+    // Smooth continuous phase accumulator — speed smoothly speeds up when thinking/streaming
+    var wavePhase by remember { mutableFloatStateOf(0f) }
+    val latestEnergy by androidx.compose.runtime.rememberUpdatedState(energy)
 
-    val infiniteTransition = rememberInfiniteTransition(label = "CornerWavesMotion")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "CornerWavePhase"
-    )
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        val twoPi = (2.0 * PI).toFloat()
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    // Idle: slow calm ~0.48 rad/s (~13s cycle). Active: energized ~1.65 rad/s (~3.8s cycle).
+                    val angularSpeed = 0.48f + (1.17f * latestEnergy)
+                    wavePhase = (wavePhase + dtSec * angularSpeed) % (twoPi * 64f)
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
 
     val bokehParticles = remember {
         listOf(
@@ -87,8 +95,9 @@ fun CornerStreamingWavesOverlay(
 
     val cyanGlow = Color(0xFF00E5FF)
     val violetGlow = Color(0xFFA855F7)
-    val glassDarkA = Color(0xFF141416)
-    val glassDarkB = Color(0xFF1C1C1F)
+    val glassDarkA = if (isDark) Color(0xFF141416) else Color(0xFFE0E5EC)
+    val glassDarkB = if (isDark) Color(0xFF1C1C1F) else Color(0xFFD5DCE6)
+    val centerGlass = if (isDark) Color(0xFF0E0E10) else Color(0xFFE8ECF2)
 
     val topOuterPath = remember { Path() }
     val topInnerPath = remember { Path() }
@@ -99,80 +108,85 @@ fun CornerStreamingWavesOverlay(
         val w = size.width
         val h = size.height
         val rimStroke = 1f // Crisp 1px subtle frosted-glass rim
-        val slideOff = (1f - glide) * (h * 0.22f)
 
-        val undA = sin(wavePhase) * 14f
-        val undB = cos(wavePhase * 1.15f + 0.9f) * 18f
-        val undC = sin(wavePhase * 0.85f + 2.1f) * 12f
+        // Idle gently present (0.58 intensity), active surges cleanly to full 1.0 intensity
+        val intensity = 0.58f + (0.42f * energy)
+        val glowStrength = (if (isDark) 0.13f else 0.10f) + ((if (isDark) 0.15f else 0.08f) * energy)
+        val reachBoost = energy * (h * 0.032f)
+        val ampMult = 0.65f + (0.65f * energy)
+
+        val undA = sin(wavePhase) * 14f * ampMult
+        val undB = cos(wavePhase * 1.15f + 0.9f) * 18f * ampMult
+        val undC = sin(wavePhase * 0.85f + 2.1f) * 12f * ampMult
 
         // Soft corner glows: Cyan on left, Violet on right
-        val glowRadius = w * 0.62f
+        val glowRadius = w * (0.56f + 0.10f * energy)
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to cyanGlow.copy(alpha = 0.22f * glide),
-                    0.52f to cyanGlow.copy(alpha = 0.08f * glide),
+                    0.00f to cyanGlow.copy(alpha = glowStrength),
+                    0.50f to cyanGlow.copy(alpha = glowStrength * 0.36f),
                     1.00f to Color.Transparent
                 ),
-                center = Offset(w * 0.04f, -slideOff * 0.6f),
+                center = Offset(w * 0.03f, h * 0.02f),
                 radius = glowRadius
             ),
             radius = glowRadius,
-            center = Offset(w * 0.04f, -slideOff * 0.6f)
+            center = Offset(w * 0.03f, h * 0.02f)
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to violetGlow.copy(alpha = 0.22f * glide),
-                    0.52f to violetGlow.copy(alpha = 0.08f * glide),
+                    0.00f to violetGlow.copy(alpha = glowStrength),
+                    0.50f to violetGlow.copy(alpha = glowStrength * 0.36f),
                     1.00f to Color.Transparent
                 ),
-                center = Offset(w * 0.96f, -slideOff * 0.6f),
+                center = Offset(w * 0.97f, h * 0.02f),
                 radius = glowRadius
             ),
             radius = glowRadius,
-            center = Offset(w * 0.96f, -slideOff * 0.6f)
+            center = Offset(w * 0.97f, h * 0.02f)
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to cyanGlow.copy(alpha = 0.20f * glide),
-                    0.52f to cyanGlow.copy(alpha = 0.07f * glide),
+                    0.00f to cyanGlow.copy(alpha = glowStrength * 0.92f),
+                    0.50f to cyanGlow.copy(alpha = glowStrength * 0.34f),
                     1.00f to Color.Transparent
                 ),
-                center = Offset(w * 0.04f, h + slideOff * 0.6f),
+                center = Offset(w * 0.03f, h * 0.98f),
                 radius = glowRadius
             ),
             radius = glowRadius,
-            center = Offset(w * 0.04f, h + slideOff * 0.6f)
+            center = Offset(w * 0.03f, h * 0.98f)
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.00f to violetGlow.copy(alpha = 0.20f * glide),
-                    0.52f to violetGlow.copy(alpha = 0.07f * glide),
+                    0.00f to violetGlow.copy(alpha = glowStrength * 0.92f),
+                    0.50f to violetGlow.copy(alpha = glowStrength * 0.34f),
                     1.00f to Color.Transparent
                 ),
-                center = Offset(w * 0.96f, h + slideOff * 0.6f),
+                center = Offset(w * 0.97f, h * 0.98f),
                 radius = glowRadius
             ),
             radius = glowRadius,
-            center = Offset(w * 0.96f, h + slideOff * 0.6f)
+            center = Offset(w * 0.97f, h * 0.98f)
         )
 
         // --- TOP OVERLAPPING FROSTED GLASS ORGANIC WAVES ---
-        val topH1 = h * 0.145f - slideOff
+        val topH1 = h * 0.118f + reachBoost
         topOuterPath.reset()
-        topOuterPath.moveTo(-20f, -slideOff - 20f)
-        topOuterPath.lineTo(w + 20f, -slideOff - 20f)
+        topOuterPath.moveTo(-20f, -20f)
+        topOuterPath.lineTo(w + 20f, -20f)
         topOuterPath.lineTo(w + 20f, topH1 + undB * 0.6f)
         topOuterPath.cubicTo(
-            w * 0.72f, topH1 + 36f + undA,
-            w * 0.56f, topH1 - 24f - undC,
+            w * 0.72f, topH1 + 34f + undA,
+            w * 0.56f, topH1 - 22f - undC,
             w * 0.34f, topH1 + 14f + undB
         )
         topOuterPath.cubicTo(
-            w * 0.16f, topH1 + 42f - undA,
+            w * 0.16f, topH1 + 40f - undA,
             w * 0.05f, topH1 - 8f + undC,
             -20f, topH1 + 18f + undA * 0.5f
         )
@@ -182,9 +196,9 @@ fun CornerStreamingWavesOverlay(
             path = topOuterPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to glassDarkA.copy(alpha = 0.68f * glide),
-                    0.48f to Color(0xFF0E0E10).copy(alpha = 0.32f * glide),
-                    1.00f to glassDarkA.copy(alpha = 0.68f * glide)
+                    0.00f to glassDarkA.copy(alpha = 0.64f * intensity),
+                    0.48f to centerGlass.copy(alpha = 0.28f * intensity),
+                    1.00f to glassDarkA.copy(alpha = 0.64f * intensity)
                 ),
                 startX = 0f,
                 endX = w
@@ -194,9 +208,9 @@ fun CornerStreamingWavesOverlay(
             path = topOuterPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to cyanGlow.copy(alpha = 0.42f * glide),
-                    0.50f to Color.White.copy(alpha = 0.14f * glide),
-                    1.00f to violetGlow.copy(alpha = 0.42f * glide)
+                    0.00f to cyanGlow.copy(alpha = (0.24f + 0.28f * energy)),
+                    0.50f to Color.White.copy(alpha = (0.09f + 0.10f * energy)),
+                    1.00f to violetGlow.copy(alpha = (0.24f + 0.28f * energy))
                 ),
                 startX = 0f,
                 endX = w
@@ -204,19 +218,19 @@ fun CornerStreamingWavesOverlay(
             style = Stroke(width = rimStroke)
         )
 
-        val topH2 = h * 0.10f - slideOff * 1.15f
+        val topH2 = h * 0.078f + reachBoost * 0.85f
         topInnerPath.reset()
-        topInnerPath.moveTo(-20f, -slideOff - 20f)
-        topInnerPath.lineTo(w + 20f, -slideOff - 20f)
+        topInnerPath.moveTo(-20f, -20f)
+        topInnerPath.lineTo(w + 20f, -20f)
         topInnerPath.lineTo(w + 20f, topH2 - undA * 0.7f)
         topInnerPath.cubicTo(
-            w * 0.68f, topH2 - 14f + undC,
-            w * 0.48f, topH2 + 34f + undA,
-            w * 0.24f, topH2 - 12f - undB
+            w * 0.68f, topH2 - 12f + undC,
+            w * 0.48f, topH2 + 30f + undA,
+            w * 0.24f, topH2 - 10f - undB
         )
         topInnerPath.cubicTo(
             w * 0.11f, topH2 + 12f + undA,
-            w * 0.03f, topH2 + 24f - undC,
+            w * 0.03f, topH2 + 22f - undC,
             -20f, topH2 + 6f
         )
         topInnerPath.close()
@@ -225,9 +239,9 @@ fun CornerStreamingWavesOverlay(
             path = topInnerPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to glassDarkB.copy(alpha = 0.56f * glide),
-                    0.50f to Color(0xFF101012).copy(alpha = 0.26f * glide),
-                    1.00f to glassDarkB.copy(alpha = 0.56f * glide)
+                    0.00f to glassDarkB.copy(alpha = 0.52f * intensity),
+                    0.50f to centerGlass.copy(alpha = 0.22f * intensity),
+                    1.00f to glassDarkB.copy(alpha = 0.52f * intensity)
                 ),
                 startX = 0f,
                 endX = w
@@ -237,10 +251,10 @@ fun CornerStreamingWavesOverlay(
             path = topInnerPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = 0.22f * glide),
-                    0.32f to cyanGlow.copy(alpha = 0.26f * glide),
-                    0.68f to violetGlow.copy(alpha = 0.26f * glide),
-                    1.00f to Color.White.copy(alpha = 0.22f * glide)
+                    0.00f to Color.White.copy(alpha = 0.14f + 0.12f * energy),
+                    0.32f to cyanGlow.copy(alpha = 0.16f + 0.18f * energy),
+                    0.68f to violetGlow.copy(alpha = 0.16f + 0.18f * energy),
+                    1.00f to Color.White.copy(alpha = 0.14f + 0.12f * energy)
                 ),
                 startX = 0f,
                 endX = w
@@ -249,18 +263,18 @@ fun CornerStreamingWavesOverlay(
         )
 
         // --- BOTTOM OVERLAPPING FROSTED GLASS ORGANIC WAVES ---
-        val botY1 = h * 0.855f + slideOff
+        val botY1 = h * 0.882f - reachBoost
         bottomOuterPath.reset()
-        bottomOuterPath.moveTo(-20f, h + slideOff + 20f)
-        bottomOuterPath.lineTo(w + 20f, h + slideOff + 20f)
+        bottomOuterPath.moveTo(-20f, h + 20f)
+        bottomOuterPath.lineTo(w + 20f, h + 20f)
         bottomOuterPath.lineTo(w + 20f, botY1 - undA * 0.6f)
         bottomOuterPath.cubicTo(
-            w * 0.74f, botY1 - 38f - undB,
-            w * 0.52f, botY1 + 26f + undC,
-            w * 0.30f, botY1 - 18f + undA
+            w * 0.74f, botY1 - 34f - undB,
+            w * 0.52f, botY1 + 24f + undC,
+            w * 0.30f, botY1 - 16f + undA
         )
         bottomOuterPath.cubicTo(
-            w * 0.14f, botY1 - 40f + undB,
+            w * 0.14f, botY1 - 38f + undB,
             w * 0.04f, botY1 + 8f - undC,
             -20f, botY1 - 14f
         )
@@ -270,9 +284,9 @@ fun CornerStreamingWavesOverlay(
             path = bottomOuterPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to glassDarkA.copy(alpha = 0.70f * glide),
-                    0.50f to Color(0xFF0E0E10).copy(alpha = 0.34f * glide),
-                    1.00f to glassDarkA.copy(alpha = 0.70f * glide)
+                    0.00f to glassDarkA.copy(alpha = 0.66f * intensity),
+                    0.50f to centerGlass.copy(alpha = 0.30f * intensity),
+                    1.00f to glassDarkA.copy(alpha = 0.66f * intensity)
                 ),
                 startX = 0f,
                 endX = w
@@ -282,9 +296,9 @@ fun CornerStreamingWavesOverlay(
             path = bottomOuterPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to cyanGlow.copy(alpha = 0.44f * glide),
-                    0.50f to Color.White.copy(alpha = 0.14f * glide),
-                    1.00f to violetGlow.copy(alpha = 0.44f * glide)
+                    0.00f to cyanGlow.copy(alpha = (0.24f + 0.28f * energy)),
+                    0.50f to Color.White.copy(alpha = (0.09f + 0.10f * energy)),
+                    1.00f to violetGlow.copy(alpha = (0.24f + 0.28f * energy))
                 ),
                 startX = 0f,
                 endX = w
@@ -292,19 +306,19 @@ fun CornerStreamingWavesOverlay(
             style = Stroke(width = rimStroke)
         )
 
-        val botY2 = h * 0.90f + slideOff * 1.15f
+        val botY2 = h * 0.922f - reachBoost * 0.85f
         bottomInnerPath.reset()
-        bottomInnerPath.moveTo(-20f, h + slideOff + 20f)
-        bottomInnerPath.lineTo(w + 20f, h + slideOff + 20f)
+        bottomInnerPath.moveTo(-20f, h + 20f)
+        bottomInnerPath.lineTo(w + 20f, h + 20f)
         bottomInnerPath.lineTo(w + 20f, botY2 + undC * 0.7f)
         bottomInnerPath.cubicTo(
             w * 0.66f, botY2 + 12f - undA,
-            w * 0.46f, botY2 - 34f + undB,
+            w * 0.46f, botY2 - 30f + undB,
             w * 0.22f, botY2 + 10f - undC
         )
         bottomInnerPath.cubicTo(
-            w * 0.10f, botY2 - 18f - undB,
-            w * 0.03f, botY2 - 22f + undA,
+            w * 0.10f, botY2 - 16f - undB,
+            w * 0.03f, botY2 - 20f + undA,
             -20f, botY2 - 6f
         )
         bottomInnerPath.close()
@@ -313,9 +327,9 @@ fun CornerStreamingWavesOverlay(
             path = bottomInnerPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to glassDarkB.copy(alpha = 0.58f * glide),
-                    0.50f to Color(0xFF101012).copy(alpha = 0.28f * glide),
-                    1.00f to glassDarkB.copy(alpha = 0.58f * glide)
+                    0.00f to glassDarkB.copy(alpha = 0.54f * intensity),
+                    0.50f to centerGlass.copy(alpha = 0.24f * intensity),
+                    1.00f to glassDarkB.copy(alpha = 0.54f * intensity)
                 ),
                 startX = 0f,
                 endX = w
@@ -325,10 +339,10 @@ fun CornerStreamingWavesOverlay(
             path = bottomInnerPath,
             brush = Brush.horizontalGradient(
                 colorStops = arrayOf(
-                    0.00f to Color.White.copy(alpha = 0.22f * glide),
-                    0.35f to cyanGlow.copy(alpha = 0.26f * glide),
-                    0.65f to violetGlow.copy(alpha = 0.26f * glide),
-                    1.00f to Color.White.copy(alpha = 0.22f * glide)
+                    0.00f to Color.White.copy(alpha = 0.14f + 0.12f * energy),
+                    0.35f to cyanGlow.copy(alpha = 0.16f + 0.18f * energy),
+                    0.65f to violetGlow.copy(alpha = 0.16f + 0.18f * energy),
+                    1.00f to Color.White.copy(alpha = 0.14f + 0.12f * energy)
                 ),
                 startX = 0f,
                 endX = w
@@ -338,18 +352,18 @@ fun CornerStreamingWavesOverlay(
 
         // --- FAINT FLOATING BOKEH PARTICLES ---
         bokehParticles.forEach { p ->
-            val driftX = sin(wavePhase * p.speedMult + p.phaseOffset) * 14.dp.toPx()
-            val driftY = cos(wavePhase * p.speedMult * 0.9f + p.phaseOffset) * 9.dp.toPx()
-            val baseY = if (p.isTop) h * p.yFraction - slideOff * 0.6f else h * p.yFraction + slideOff * 0.6f
-            val center = Offset(w * p.xFraction + driftX, baseY + driftY)
+            val driftX = sin(wavePhase * p.speedMult + p.phaseOffset) * (10.dp.toPx() + 6.dp.toPx() * energy)
+            val driftY = cos(wavePhase * p.speedMult * 0.9f + p.phaseOffset) * (7.dp.toPx() + 4.dp.toPx() * energy)
+            val center = Offset(w * p.xFraction + driftX, h * p.yFraction + driftY)
             val radius = p.radiusDp.dp.toPx()
-            val pulse = 0.55f + 0.45f * sin(wavePhase * 1.4f + p.phaseOffset)
+            val pulse = 0.55f + 0.45f * sin(wavePhase * 1.3f + p.phaseOffset)
             val tint = if (p.isLeft) cyanGlow else violetGlow
+            val pAlpha = (0.48f + 0.52f * energy) * pulse
             drawCircle(
                 brush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.00f to Color.White.copy(alpha = 0.24f * pulse * glide),
-                        0.45f to tint.copy(alpha = 0.20f * pulse * glide),
+                        0.00f to Color.White.copy(alpha = 0.22f * pAlpha),
+                        0.45f to tint.copy(alpha = 0.20f * pAlpha),
                         1.00f to Color.Transparent
                     ),
                     center = center,

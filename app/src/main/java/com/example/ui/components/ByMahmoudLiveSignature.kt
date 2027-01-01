@@ -38,8 +38,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Shadow
 import com.example.ui.GoogleUserAccount
 import com.example.ui.theme.OrbitronFontFamily
+import com.example.util.LocalUserAccount
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -313,17 +315,47 @@ private val TOP_BAR_AI_GRADIENT = listOf(
     Color(0xFF00F0FF)  // Seamless Cyan loop
 )
 
-fun buildHeaderSignatureLabels(googleAccount: GoogleUserAccount): List<String> {
-    val cleanName = googleAccount.displayName.trim()
-    val userLabel = if (googleAccount.isSignedIn && cleanName.isNotBlank() && !cleanName.equals("Guest", ignoreCase = true)) {
-        "| $cleanName"
-    } else {
-        "| User"
+private val METALLIC_GOLD_OWNER_GRADIENT = listOf(
+    Color(0xFF8C6200), // Deep Antique Gold
+    Color(0xFFD4AF37), // Classic Metallic Gold
+    Color(0xFFFFD700), // Pure Gold
+    Color(0xFFFFF5B7), // Specular Shimmer Gold
+    Color(0xFFE5B832), // Warm Royal Gold
+    Color(0xFF8C6200)  // Seamless Loop
+)
+
+fun buildHeaderSignatureLabels(
+    googleAccount: GoogleUserAccount,
+    localAccount: LocalUserAccount? = null
+): List<String> {
+    if (localAccount != null) {
+        val cleanLocalName = localAccount.effectiveDisplayName.trim()
+        val isOwner = localAccount.isVerifiedOwner
+        val labels = mutableListOf("| By Mahmoud")
+        if (cleanLocalName.isNotBlank() &&
+            !cleanLocalName.equals("User", ignoreCase = true) &&
+            !cleanLocalName.equals("Guest", ignoreCase = true)
+        ) {
+            if (isOwner) {
+                labels.add("| $cleanLocalName · Owner")
+            } else {
+                labels.add("| $cleanLocalName")
+            }
+        } else if (isOwner) {
+            labels.add("| Owner")
+        }
+        return labels
     }
-    return if (googleAccount.isOwner) {
-        listOf("| By Mahmoud", userLabel, "| Owner")
-    } else {
-        listOf("| By Mahmoud", userLabel)
+
+    val cleanName = googleAccount.displayName.trim()
+    val hasRealName = googleAccount.isSignedIn &&
+        cleanName.isNotBlank() &&
+        !cleanName.equals("Guest", ignoreCase = true) &&
+        !cleanName.equals("User", ignoreCase = true)
+    return buildList {
+        add("| By Mahmoud")
+        if (hasRealName) add("| $cleanName")
+        if (googleAccount.isOwner) add("| Owner")
     }
 }
 
@@ -331,8 +363,7 @@ fun buildHeaderSignatureLabels(googleAccount: GoogleUserAccount): List<String> {
  * Pure transparent compact signature for top headers & mastheads:
  * - Zero background pill, box, or ambient glow blob behind the text
  * - Vibrant multi-color AI gradient (cyan, blue, purple, pink) applied directly to the text font
- * - Supports 2-label alternation ("| By Mahmoud" <-> "| User") or 3-section Owner cycling
- *   ("| By Mahmoud" -> "| <User Name>" -> "| Owner")
+ * - Metallic shimmering Gold gradient + subtle golden glow when displaying the Verified Owner state
  */
 @Composable
 fun ByMahmoudCompactLiveBadge(
@@ -483,14 +514,26 @@ fun ByMahmoudCompactLiveBadge(
             },
             label = "TopBarSignatureMorph"
         ) { targetLabel ->
+            val isGoldOwnerState = targetLabel.contains("Owner", ignoreCase = true)
+            val activeColors = if (isGoldOwnerState) METALLIC_GOLD_OWNER_GRADIENT else TOP_BAR_AI_GRADIENT
+            val goldGlow = if (isGoldOwnerState) {
+                Shadow(
+                    color = Color(0xCCFFD700),
+                    offset = Offset.Zero,
+                    blurRadius = 10f
+                )
+            } else {
+                null
+            }
             Text(
                 text = targetLabel,
                 style = TextStyle(
                     brush = Brush.linearGradient(
-                        colors = TOP_BAR_AI_GRADIENT,
+                        colors = activeColors,
                         start = Offset(lightShift, 0f),
-                        end = Offset(lightShift + 135f, 14f)
+                        end = Offset(lightShift + if (isGoldOwnerState) 150f else 135f, 14f)
                     ),
+                    shadow = goldGlow,
                     fontSize = fontSize,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.3.sp

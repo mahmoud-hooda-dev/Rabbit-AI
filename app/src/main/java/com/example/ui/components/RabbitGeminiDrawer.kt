@@ -32,16 +32,22 @@ import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.widget.Toast
 import androidx.core.net.toUri
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -57,8 +63,14 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
@@ -82,9 +94,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
-import coil.compose.AsyncImage
-import com.example.util.GoogleSignInOutcome
 import com.example.ads.DrawerAdMobBannerSlot
 import com.example.ui.RabbitNavTab
 import com.example.ui.RabbitViewModel
@@ -303,14 +312,201 @@ fun RabbitGeminiDrawer(
         }
 
         val activeLocalAccount by viewModel.activeLocalAccount.collectAsState()
-        val googleAccount by viewModel.googleAccount.collectAsState()
-        var showGoogleDialog by remember { mutableStateOf(false) }
-        val isGoogleChooserBusy by viewModel.isGoogleAuthBusy.collectAsState()
+        var showEditDisplayNameDialog by remember { mutableStateOf(false) }
 
-        // Rabbit @username Profile Card (with glowing cyan-to-purple Verified Owner badge for @hooda) & Switch Account
+        if (showEditDisplayNameDialog && activeLocalAccount != null) {
+            val currentAcct = activeLocalAccount!!
+            var draftName by remember(currentAcct.effectiveDisplayName) {
+                mutableStateOf(currentAcct.effectiveDisplayName)
+            }
+            var nameError by remember { mutableStateOf<String?>(null) }
+            val previewName = draftName.trim().ifBlank { currentAcct.effectiveDisplayName }
+            val previewBadgeText = if (currentAcct.isVerifiedOwner) {
+                "| $previewName · Owner"
+            } else {
+                "| $previewName"
+            }
+            Dialog(
+                onDismissRequest = { showEditDisplayNameDialog = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .fillMaxWidth()
+                        .widthIn(max = 380.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(if (isDark) Color(0xF0111112) else Color(0xF2ECEEF2))
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.horizontalGradient(listOf(ZynxCyanGlow.copy(alpha = 0.5f), ZynxVioletGlow.copy(alpha = 0.5f))),
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                        .padding(20.dp)
+                        .testTag("edit_display_name_dialog"),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Badge,
+                            contentDescription = "Display Name",
+                            tint = ZynxCyanGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isArabic) "تعديل اسم العرض" else "Edit Display Name",
+                            color = textPrimaryColor,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text(
+                        text = if (isArabic) {
+                            "يظهر اسمك تلقائياً في الشريط العلوي المتحرك بالتبديل مع \"| By Mahmoud\" ويستخدمه الذكاء الاصطناعي لتحيتك."
+                        } else {
+                            "Shown live in the animated top header (\"| By Mahmoud\" → \"$previewBadgeText\") and used in AI greetings."
+                        },
+                        color = textSecondaryColor,
+                        fontSize = 11.sp
+                    )
+
+                    // Live header preview strip
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isDark) Color(0xFF000000) else Color(0xFFE0E3E8))
+                            .border(0.8.dp, if (isDark) Color(0x22FFFFFF) else Color(0x18131314), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Rabbit AI",
+                            color = textPrimaryColor,
+                            fontFamily = OrbitronFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = previewBadgeText,
+                            color = if (currentAcct.isVerifiedOwner) Color(0xFFFFD700) else ZynxCyanGlow,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = {
+                            draftName = it.take(com.example.util.LocalAccountAuthManager.MAX_DISPLAY_NAME_LENGTH)
+                            nameError = null
+                        },
+                        label = {
+                            Text(
+                                text = if (isArabic) "اسم العرض" else "Display Name",
+                                fontSize = 12.sp
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = textPrimaryColor,
+                            unfocusedTextColor = textPrimaryColor,
+                            focusedBorderColor = ZynxCyanGlow,
+                            unfocusedBorderColor = if (isDark) Color(0x28FFFFFF) else Color(0x26131314),
+                            focusedLabelColor = ZynxCyanGlow,
+                            unfocusedLabelColor = textSecondaryColor,
+                            cursorColor = ZynxCyanGlow
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_display_name_input")
+                    )
+
+                    if (!nameError.isNullOrBlank()) {
+                        Text(
+                            text = nameError.orEmpty(),
+                            color = Color(0xFFFCA5A5),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color(0xFF1F1F22) else Color(0xFFD5D9E2))
+                                .clickable {
+                                    haptics.lightTick()
+                                    showEditDisplayNameDialog = false
+                                }
+                                .testTag("edit_display_name_cancel_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isArabic) "إلغاء" else "Cancel",
+                                color = textSecondaryColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Brush.horizontalGradient(listOf(ZynxCyanGlow, ZynxElectricBlue, ZynxVioletGlow)))
+                                .clickable {
+                                    val err = viewModel.updateDisplayName(draftName)
+                                    if (err != null) {
+                                        nameError = err
+                                        haptics.click()
+                                    } else {
+                                        haptics.successRipple()
+                                        showEditDisplayNameDialog = false
+                                        Toast.makeText(
+                                            drawerContext,
+                                            if (isArabic) "تم تحديث اسم العرض بنجاح" else "Display Name updated!",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                .testTag("edit_display_name_save_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isArabic) "حفظ" else "Save",
+                                color = Color(0xFF000000),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Rabbit Account Profile Card (Display Name editor, Sign In Portal & Sign Out, Owner badge for @hooda)
         if (activeLocalAccount != null) {
             val localAcct = activeLocalAccount!!
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .drawerDockWave(1)
@@ -330,13 +526,9 @@ fun RabbitGeminiDrawer(
                         },
                         shape = RoundedCornerShape(16.dp)
                     )
-                    .clickable {
-                        haptics.click()
-                        viewModel.openSwitchAccountOverlay()
-                        onCloseDrawer()
-                    }
                     .padding(11.dp)
-                    .testTag("drawer_local_account_card")
+                    .testTag("drawer_local_account_card"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -356,7 +548,7 @@ fun RabbitGeminiDrawer(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = localAcct.username.take(1).uppercase(),
+                            text = localAcct.effectiveDisplayName.take(1).uppercase(),
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Black
@@ -369,7 +561,7 @@ fun RabbitGeminiDrawer(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = localAcct.handle,
+                                text = localAcct.effectiveDisplayName,
                                 color = textPrimaryColor,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -381,147 +573,174 @@ fun RabbitGeminiDrawer(
                             }
                         }
                         Text(
-                            text = if (isArabic) "اضغط لتبديل الحساب" else "Tap to switch account",
+                            text = if (localAcct.email.isNotBlank()) {
+                                "${localAcct.handle} · ${localAcct.email}"
+                            } else {
+                                localAcct.handle
+                            },
                             color = textSecondaryColor,
-                            fontSize = 10.sp
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Box(
+                }
+
+                // Quick actions: Edit Display Name | Sign In Portal | Sign Out
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
                         modifier = Modifier
+                            .weight(1.1f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ZynxCyanGlow.copy(alpha = 0.16f))
+                            .background(ZynxCyanGlow.copy(alpha = 0.14f))
+                            .clickable {
+                                haptics.click()
+                                showEditDisplayNameDialog = true
+                            }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                            .testTag("drawer_edit_display_name_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Display Name",
+                            tint = ZynxCyanGlow,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isArabic) "الاسم" else "Display Name",
+                            color = ZynxCyanGlow,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1.0f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isDark) Color(0x1EFFFFFF) else Color(0x18131314))
                             .clickable {
                                 haptics.click()
                                 viewModel.openSwitchAccountOverlay()
                                 onCloseDrawer()
                             }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .testTag("drawer_switch_account_button")
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                            .testTag("drawer_switch_account_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Login,
+                            contentDescription = "Sign In Portal",
+                            tint = textPrimaryColor,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isArabic) "تبديل" else "Switch",
-                            color = ZynxCyanGlow,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            text = if (isArabic) "البوابة" else "Portal",
+                            color = textPrimaryColor,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .minimumInteractiveComponentSize()
+                            .heightIn(min = 40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x22EF4444))
+                            .clickable {
+                                haptics.click()
+                                viewModel.signOutLocalAccount()
+                                onCloseDrawer()
+                            }
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                            .testTag("drawer_sign_out_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Sign Out",
+                            tint = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = if (isArabic) "خروج" else "Sign Out",
+                            color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawerDockWave(1)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardBg)
-                .border(0.6.dp, if (isDark) Color(0x14FFFFFF) else Color(0x52FFFFFF), RoundedCornerShape(16.dp))
-                .clickable(enabled = !isGoogleChooserBusy) {
-                    haptics.click()
-                    if (googleAccount.isSignedIn) {
-                        showGoogleDialog = true
-                    } else {
-                        viewModel.signInWithGoogleChooser(drawerContext) { outcome ->
-                            when (outcome) {
-                                is GoogleSignInOutcome.Success -> haptics.messageDelivered()
-                                is GoogleSignInOutcome.Cancelled -> Unit
-                                is GoogleSignInOutcome.Failure -> showGoogleDialog = true
-                            }
-                        }
-                    }
-                }
-                .padding(12.dp)
-                .testTag("drawer_google_account_card")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (googleAccount.isSignedIn && googleAccount.photoUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = googleAccount.photoUrl,
-                        contentDescription = googleAccount.displayName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawerDockWave(1)
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(cardBg)
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(listOf(ZynxCyanGlow.copy(alpha = 0.65f), ZynxVioletGlow.copy(alpha = 0.65f))),
+                        shape = RoundedCornerShape(16.dp)
                     )
-                } else {
-                    GoogleGIcon(size = 32)
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    .clickable {
+                        haptics.click()
+                        viewModel.openSwitchAccountOverlay()
+                        onCloseDrawer()
+                    }
+                    .padding(12.dp)
+                    .testTag("drawer_open_signin_portal_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Login,
+                        contentDescription = "Sign In Portal",
+                        tint = ZynxCyanGlow,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (googleAccount.isSignedIn) {
-                                googleAccount.displayName
-                            } else {
-                                if (isArabic) "المتابعة باستخدام Google" else "Continue with Google"
-                            },
+                            text = if (isArabic) "بوابة تسجيل الدخول" else "Sign In Portal",
                             color = textPrimaryColor,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            fontWeight = FontWeight.Bold
                         )
-                        val isRonza = googleAccount.email.trim().equals("ronzaaboelkhair2012@gmail.com", ignoreCase = true)
-                        if (googleAccount.isOwner || isRonza) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isRonza) "(Partial Owner)" else "| Owner",
-                                color = Color(0xFFFBBF24),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (googleAccount.isSignedIn) {
-                            googleAccount.email
-                        } else if (isGoogleChooserBusy) {
-                            if (isArabic) "جارٍ فتح حسابات Google..." else "Opening Google accounts..."
-                        } else {
-                            if (isArabic) "اختر حساب Google للمزامنة" else "Choose a Google account"
-                        },
-                        color = textSecondaryColor,
-                        fontSize = 10.8.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (googleAccount.isSignedIn) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0x1EEF4444))
-                            .clickable {
-                                haptics.click()
-                                val credMgr = runCatching { CredentialManager.create(drawerContext) }.getOrNull()
-                                viewModel.signOutGoogle(credMgr)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
-                            .testTag("drawer_google_sign_out_button")
-                    ) {
                         Text(
-                            text = if (isArabic) "خروج" else "Sign Out",
-                            color = Color(0xFFEF4444),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = if (isArabic) "أنشئ حساباً أو سجّل الدخول مع اسم العرض" else "Create account or log in with Display Name",
+                            color = textSecondaryColor,
+                            fontSize = 10.sp
                         )
                     }
                 }
             }
-        }
-
-        if (showGoogleDialog) {
-            GoogleAccountDialog(
-                viewModel = viewModel,
-                onDismiss = { showGoogleDialog = false }
-            )
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -952,10 +1171,10 @@ fun RabbitGeminiDrawer(
                 accentColor = Color(0xFFEC4899)
             )
 
-            // 12. Replay Version 2.1 / 3.0 Entrance Scene
+            // 12. Replay ZynxOS 3.1 Update Complete Intro Animation
             CleanDrawerMenuItem(
-                title = if (isArabic) "إعادة عرض مقدمة الإصدار" else "Replay V2.1/3.0 Entrance Scene",
-                subtitle = if (isArabic) "مشاهدة البطاقات والخصائص التفاعلية" else "Explore interactive feature intro cards",
+                title = if (isArabic) "إعادة عرض مقدمة التحديث" else "Replay Intro Animation",
+                subtitle = if (isArabic) "مشاهدة حركة اكتمال التحديث · ZynxOS 3.1" else "Preview Update Complete · ZynxOS 3.1 intro",
                 icon = Icons.Default.PlayCircle,
                 iconTint = Color(0xFFEC4899),
                 isDark = isDark,

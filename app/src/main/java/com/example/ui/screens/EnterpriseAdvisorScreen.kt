@@ -244,6 +244,7 @@ fun EnterpriseAdvisorScreen(
     val currentQuery by viewModel.currentQuery.collectAsState()
     val attachedImages by viewModel.attachedImages.collectAsState()
     val googleAccount by viewModel.googleAccount.collectAsState()
+    val activeLocalAccount by viewModel.activeLocalAccount.collectAsState()
     val isSpeaking by viewModel.ttsManager.isSpeakingState.collectAsState()
     val isArabic by viewModel.isArabic.collectAsState()
     val autoVoice by viewModel.autoVoiceBriefing.collectAsState()
@@ -561,6 +562,14 @@ fun EnterpriseAdvisorScreen(
                 .fillMaxSize()
                 .background(screenBg)
         ) {
+            // Continuous ambient frosted-glass organic corner & edge waves in the chat background
+            // (gently undulate while idle; smoothly accelerate & glow brighter while AI thinks/streams)
+            com.example.ui.components.CornerStreamingWavesOverlay(
+                isActive = isLoading || chatMessages.any { it.isStreaming },
+                isDark = isDark,
+                modifier = Modifier.fillMaxSize()
+            )
+
             // --- FULL-BLEED CONTINUOUS SCROLLING VIEWPORT (scrolls seamlessly behind frosted top & bottom bars) ---
             Box(
                 modifier = Modifier
@@ -1176,14 +1185,14 @@ fun EnterpriseAdvisorScreen(
 
                                     Spacer(modifier = Modifier.width(6.dp))
 
-                                    val topBadgeLabels = remember(googleAccount) {
-                                        com.example.ui.components.buildHeaderSignatureLabels(googleAccount)
+                                    val topBadgeLabels = remember(googleAccount, activeLocalAccount) {
+                                        com.example.ui.components.buildHeaderSignatureLabels(googleAccount, activeLocalAccount)
                                     }
 
                                     com.example.ui.components.ByMahmoudCompactLiveBadge(
                                         text = "| By Mahmoud",
                                         cycleLabels = topBadgeLabels,
-                                        cycleIntervalMs = 3200L,
+                                        cycleIntervalMs = 2800L,
                                         isDark = isDark,
                                         fontSize = 11.sp,
                                         showSparkle = false,
@@ -1414,12 +1423,6 @@ fun EnterpriseAdvisorScreen(
                     )
                 }
             }
-
-            // Overlapping dark frosted-glass organic corner waves while a reply streams
-            com.example.ui.components.CornerStreamingWavesOverlay(
-                isActive = isLoading || chatMessages.any { it.isStreaming },
-                modifier = Modifier.fillMaxSize()
-            )
 
             // App-Native Water Wave Send Animation emanating smoothly above the Ask Bar
             WaterWaveSendAnimation(

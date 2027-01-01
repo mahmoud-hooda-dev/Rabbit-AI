@@ -32,14 +32,18 @@ class UpdateCheckJobService : JobService() {
             try {
                 val repo = OneOsGitHubUpdater.getEffectiveRepo(appContext)
                 val installed = OneOsGitHubUpdater.installedVersionName()
+                val installedCode = OneOsGitHubUpdater.installedVersionCode()
+                val userBucket = OneOsGitHubUpdater.getOrCreateUserBucket(appContext)
                 val result = OneOsGitHubUpdater.checkLatestRelease(
                     repo = repo,
-                    currentVersion = installed
+                    currentVersion = installed,
+                    currentVersionCode = installedCode
                 )
                 OneOsGitHubUpdater.markCheckCompletedNow(appContext)
                 val release = result.getOrNull()
                 if (release != null &&
                     release.isNewer &&
+                    release.isEligibleForBucket(userBucket) &&
                     !release.apkDownloadUrl.isNullOrBlank() &&
                     !OneOsGitHubUpdater.hasNotifiedVersion(appContext, release.normalizedVersion)
                 ) {

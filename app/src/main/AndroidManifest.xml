@@ -179,6 +179,9 @@
             android:name="com.example.util.UpdateCheckJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name="com.example.util.UpdateInstallReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

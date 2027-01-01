@@ -87,7 +87,7 @@ class RabbitEnterpriseAiEngine {
         }
 
         fun isQuotaOrBillingError(error: Throwable): Boolean {
-            val msg = error.message.orEmpty().lowercase()
+            val msg = collectCauseMessages(error)
             return msg.contains("quota") ||
                 msg.contains("exhausted") ||
                 msg.contains("resource_exhausted") ||
@@ -97,6 +97,56 @@ class RabbitEnterpriseAiEngine {
                 msg.contains("limit: 0") ||
                 msg.contains("free_tier") ||
                 msg.contains("403")
+        }
+
+        private fun collectCauseMessages(error: Throwable): String {
+            val sb = StringBuilder()
+            var cur: Throwable? = error
+            var depth = 0
+            while (cur != null && depth < 4) {
+                cur.message?.let { sb.append(' ').append(it) }
+                sb.append(' ').append(cur.javaClass.simpleName)
+                cur = cur.cause
+                depth++
+            }
+            return sb.toString().lowercase()
+        }
+
+        fun extractReadableErrorMessage(error: Throwable, isArabic: Boolean = false): String {
+            val combined = collectCauseMessages(error)
+            return when {
+                combined.contains("app check") || combined.contains("token is invalid") || combined.contains("attestation") ->
+                    if (isArabic) "تعذر التحقق من أمان Firebase (App Check). تأكد من اتصال التطبيق بالإنترنت أو إعادة فتح التطبيق وحاول مجدداً."
+                    else "Firebase security verification (App Check) failed for this build. Please reopen the app and try again."
+                combined.contains("api key") || combined.contains("invalid_api_key") || combined.contains("permission_denied") || combined.contains("403") ->
+                    if (isArabic) "تم رفض الاتصال بخدمة Firebase AI حالياً. تحقق من إعدادات المشروع أو حاول مرة أخرى لاحقاً."
+                    else "Access to Firebase AI was temporarily denied. Please check your project configuration or try again shortly."
+                combined.contains("quota") || combined.contains("429") || combined.contains("resource_exhausted") ->
+                    if (isArabic) "تم الوصول إلى الحد المؤقت للطلبات. انتظر لحظات وحاول مجدداً."
+                    else "AI service is busy (rate limit reached). Please wait a moment and try again."
+                combined.contains("unable to resolve host") || combined.contains("failed to connect") || combined.contains("network") ->
+                    if (isArabic) "تعذر الاتصال بالإنترنت. تحقق من الشبكة وحاول مرة أخرى."
+                    else "Network connection error. Please check your internet and try again."
+                combined.contains("timeout") || combined.contains("timed out") || combined.contains("deadline exceeded") ->
+                    if (isArabic) "استغرق الرد وقتاً أطول من المعتاد. يرجى المحاولة مرة أخرى."
+                    else "The AI response timed out. Please try again."
+                else -> {
+                    val raw = error.cause?.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: error.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: error.message?.takeIf { it.isNotBlank() }
+                        ?: ""
+                    val cleaned = raw
+                        .replace(Regex("^(?:com\\.google\\.firebase\\.[A-Za-z0-9_.]+:?\\s*)+"), "")
+                        .replace(Regex("^(?:Firebase\\s*Runtime\\s*error:?\\s*|RuntimeException:?\\s*)", RegexOption.IGNORE_CASE), "")
+                        .trim()
+                    if (cleaned.isNotBlank() && !cleaned.equals("Firebase Runtime error", ignoreCase = true)) {
+                        cleaned.take(180)
+                    } else {
+                        if (isArabic) "حدث خطأ مؤقت أثناء التواصل مع Rabbit AI. يرجى المحاولة مرة أخرى."
+                        else "Rabbit AI hit a temporary service error. Please try again."
+                    }
+                }
+            }
         }
     }
 
@@ -205,8 +255,14 @@ class RabbitEnterpriseAiEngine {
         if (error is RequestTimeoutException || error is QuotaExceededException || error is TimeoutCancellationException) {
             return true
         }
-        val msg = error.message.orEmpty().lowercase()
-        if (msg.contains("app check") || Regex("\\b(?:401|403)\\b").containsMatchIn(msg)) {
+        val msg = collectCauseMessages(error)
+        if (msg.contains("app check") || msg.contains("token is invalid")) {
+            return false
+        }
+        if (Regex("\\b(?:401|403)\\b").containsMatchIn(msg) &&
+            !msg.contains("not found") &&
+            !msg.contains("unsupported")
+        ) {
             return false
         }
         if (error is ServerException) {
@@ -214,10 +270,10 @@ class RabbitEnterpriseAiEngine {
         }
         return listOf(
             "timeout", "timed out", "temporarily", "network", "unable to resolve host",
-            "failed to connect", "503", "429", "504", "404", "not found",
+            "failed to connect", "500", "502", "503", "429", "504", "404", "not found",
             "unsupported", "overloaded", "unavailable", "quota", "resource exhausted",
             "resource_exhausted", "high demand", "rate limit", "too many requests",
-            "deadline exceeded"
+            "deadline exceeded", "runtime error", "unknownexception", "internal"
         ).any { it in msg }
     }
 
@@ -318,7 +374,8 @@ class RabbitEnterpriseAiEngine {
         temperature: Float = 0.5f,
         attachedImages: List<Bitmap> = emptyList(),
         isVoiceWakeMode: Boolean = false,
-        isProUnlocked: Boolean = false
+        isProUnlocked: Boolean = false,
+        isVerifiedOwner: Boolean = false
     ): ExecutiveDiagnosticResult {
         val cleanQuery = userQuery.trim()
         val effectiveIsArabic = detectEffectiveArabic(isArabic, cleanQuery)
@@ -342,7 +399,8 @@ class RabbitEnterpriseAiEngine {
             history = history,
             isVoiceWakeMode = isVoiceWakeMode,
             isProMode = isProUnlocked || normalizedPreferred == MODEL_RABBIT_PRO_MAX || normalizedPreferred == MODEL_RABBIT_4_CARBON,
-            selectedModelId = normalizedPreferred
+            selectedModelId = normalizedPreferred,
+            isVerifiedOwner = isVerifiedOwner
         )
 
         val attemptsToTry = buildBackendAttempts(
@@ -455,6 +513,7 @@ class RabbitEnterpriseAiEngine {
         attachedImages: List<Bitmap> = emptyList(),
         isVoiceWakeMode: Boolean = false,
         isProUnlocked: Boolean = false,
+        isVerifiedOwner: Boolean = false,
         onPartialText: (String) -> Unit
     ): ExecutiveDiagnosticResult {
         val cleanQuery = userQuery.trim()
@@ -471,7 +530,7 @@ class RabbitEnterpriseAiEngine {
 
         val normalizedPreferred = normalizeSupportedModel(preferredModel)
         val canUseFastCache = attachedImages.isEmpty() && history.size <= 1 && cleanQuery.length in 3..220
-        val cacheKey = "${normalizedPreferred}|${isProUnlocked}|${effectiveIsArabic}|${isVoiceWakeMode}|${cleanQuery.lowercase()}"
+        val cacheKey = "${normalizedPreferred}|${isProUnlocked}|${effectiveIsArabic}|${isVoiceWakeMode}|${userName.trim().lowercase()}|${isVerifiedOwner}|${cleanQuery.lowercase()}"
         if (canUseFastCache) {
             val cached = fastResponseCache[cacheKey]
             if (cached != null && (System.currentTimeMillis() - cached.timestampMs) < 600_000L) {
@@ -488,7 +547,8 @@ class RabbitEnterpriseAiEngine {
             history = history,
             isVoiceWakeMode = isVoiceWakeMode,
             isProMode = isProUnlocked || normalizedPreferred == MODEL_RABBIT_PRO_MAX || normalizedPreferred == MODEL_RABBIT_4_CARBON,
-            selectedModelId = normalizedPreferred
+            selectedModelId = normalizedPreferred,
+            isVerifiedOwner = isVerifiedOwner
         )
 
         val attemptsToTry = buildBackendAttempts(
@@ -568,7 +628,7 @@ class RabbitEnterpriseAiEngine {
                     }
 
                     var responseText = accumulated.toString().trim()
-                    if (responseText.isBlank() && lastException !is TimeoutCancellationException) {
+                    if (responseText.isBlank() && lastException == null) {
                         val unaryResp = withTimeout(attemptTimeoutMs) {
                             model.generateContent(baseContents)
                         }
@@ -656,6 +716,9 @@ class RabbitEnterpriseAiEngine {
                         continue
                     }
                     Log.e(TAG, "Firebase AI stream+unary failed on $backendModelId: ${e.message}", e)
+                    if (msg.contains("app check") || msg.contains("token is invalid")) {
+                        com.example.util.clearInvalidAppCheckState()
+                    }
                     lastException = e
                     if (!isTransientFailoverError(e)) {
                         throw e
@@ -672,15 +735,16 @@ class RabbitEnterpriseAiEngine {
         val lower = prompt.lowercase().trim()
         if (lower.isBlank()) return false
         val triggers = listOf(
-            "generate image", "generate an image", "generate a picture", "generate picture", "generate pic", "generate a photo",
-            "create image", "create an image", "create a picture", "create picture", "create a pic", "create an art",
-            "make image", "make an image", "make a picture", "make picture", "make a pic", "make pics",
-            "render an image", "paint a ", "illustration of ",
+            "generate image", "generate an image", "generate a picture", "generate picture", "generate pic", "generate a photo", "generate art",
+            "create image", "create an image", "create a picture", "create picture", "create a pic", "create an art", "create a photo",
+            "make image", "make an image", "make a picture", "make picture", "make a pic", "make pics", "make a photo",
+            "render an image", "render image", "paint a ", "paint an ", "illustration of ", "photo of ", "picture of ",
+            "imagine a ", "imagine an ", "imagine ",
             "ارسم", "رسم ", "توليد صورة", "إنشاء صورة", "انشاء صورة", "اعمل صورة", "اعملي صورة",
-            "صمم صورة", "اصنع صورة", "كون صورة", "تخيل صورة", "عدل الصورة", "عدل على الصورة"
+            "صمم صورة", "اصنع صورة", "كون صورة", "تخيل صورة", "تخيل ", "عدل الصورة", "عدل على الصورة"
         )
         if (triggers.any { lower.contains(it) }) return true
-        return Regex("""\b(draw|sketch|illustrate)\b""").containsMatchIn(lower)
+        return Regex("""\b(draw|sketch|illustrate|imagine)\b""").containsMatchIn(lower)
     }
 
     /**
@@ -767,10 +831,14 @@ class RabbitEnterpriseAiEngine {
             if (e !is TimeoutCancellationException) throw e
             Log.w(TAG, "Firebase image generation timed out, falling back to free studio engines", e)
         } catch (e: Exception) {
-            Log.w(TAG, "Firebase image model unavailable/quota-limited, falling back to free studio engines: ${e.message}")
+            val errLower = e.message.orEmpty().lowercase()
+            if (errLower.contains("app check") || errLower.contains("token is invalid")) {
+                com.example.util.clearInvalidAppCheckState()
+            }
+            Log.w(TAG, "Firebase image model unavailable/quota-limited, falling back to free unlimited studio engines: ${e.message}")
         }
 
-        // 2. High-Definition Free Cloud Image Synthesis Pipeline (respects style, aspectRatio, steps, and seed)
+        // 2. Unlimited Free Cloud Image Synthesis Pipeline (preserves exact user prompt, style, aspectRatio, and seed)
         if (generatedBitmaps.isEmpty()) {
             val visualPrompt = buildVisualPromptForFreeEngines(
                 rawPrompt = cleanPrompt,
@@ -780,8 +848,27 @@ class RabbitEnterpriseAiEngine {
             )
             finalVisualPrompt = visualPrompt
 
-            // 2A. When text-to-image, prioritize Black Forest Labs FLUX.1-schnell at exact requested dimensions
+            // 2A. Fast Pollinations.ai FLUX (exact user prompt, unlimited, watermark-free)
             if (inputImages.isEmpty()) {
+                val pollinationsBmp = tryPollinationsFluxImage(
+                    prompt = visualPrompt,
+                    aspectRatio = aspectRatio,
+                    seed = activeSeed,
+                    model = "flux"
+                ) ?: tryPollinationsFluxImage(
+                    prompt = visualPrompt,
+                    aspectRatio = aspectRatio,
+                    seed = activeSeed + 7,
+                    model = "turbo"
+                )
+                if (pollinationsBmp != null) {
+                    generatedBitmaps = listOf(pollinationsBmp)
+                    usedModelName = "Pollinations FLUX HD"
+                }
+            }
+
+            // 2B. Black Forest Labs FLUX.1-schnell Gradio fallback at exact requested dimensions
+            if (generatedBitmaps.isEmpty() && inputImages.isEmpty()) {
                 val fluxBmp = tryFluxSchnellGradio(
                     prompt = visualPrompt,
                     aspectRatio = aspectRatio,
@@ -791,19 +878,6 @@ class RabbitEnterpriseAiEngine {
                 if (fluxBmp != null) {
                     generatedBitmaps = listOf(fluxBmp)
                     usedModelName = displayNameFor(MODEL_IMAGE_FLUX_SCHNELL)
-                }
-            }
-
-            // 2B. Fast Pollinations FLUX Studio fallback (supports exact dimensions & seed, watermark-free)
-            if (generatedBitmaps.isEmpty() && inputImages.isEmpty()) {
-                val pollinationsBmp = tryPollinationsFluxImage(
-                    prompt = visualPrompt,
-                    aspectRatio = aspectRatio,
-                    seed = activeSeed
-                )
-                if (pollinationsBmp != null) {
-                    generatedBitmaps = listOf(pollinationsBmp)
-                    usedModelName = "FLUX.1 Studio Direct"
                 }
             }
 
@@ -821,23 +895,31 @@ class RabbitEnterpriseAiEngine {
                 }
             }
 
-            // 2D. If img2img Horde queue was congested, use Gemini vision prompt + FLUX.1 HD reimagination
+            // 2D. If img2img Horde queue was congested, use Pollinations/FLUX reimagination with exact prompt
             if (generatedBitmaps.isEmpty() && inputImages.isNotEmpty()) {
-                val fluxEditBmp = tryFluxSchnellGradio(
+                val remixBmp = tryPollinationsFluxImage(
+                    prompt = visualPrompt,
+                    aspectRatio = aspectRatio,
+                    seed = activeSeed,
+                    model = "flux"
+                ) ?: tryFluxSchnellGradio(
                     prompt = visualPrompt,
                     aspectRatio = aspectRatio,
                     steps = quality.fluxSteps,
                     seed = activeSeed
                 )
-                if (fluxEditBmp != null) {
-                    generatedBitmaps = listOf(fluxEditBmp)
-                    usedModelName = displayNameFor(MODEL_IMAGE_FLUX_SCHNELL)
+                if (remixBmp != null) {
+                    generatedBitmaps = listOf(remixBmp)
+                    usedModelName = "Pollinations FLUX HD"
                 }
             }
         }
 
         if (generatedBitmaps.isEmpty()) {
-            throw IllegalStateException(IMAGE_ERROR_REPORT_MESSAGE)
+            throw IllegalStateException(
+                if (isArabic) "تعذر إنشاء الصورة الآن. تحقق من اتصالك بالإنترنت وحاول مرة أخرى."
+                else "Unable to generate the image right now. Please check your connection and try again."
+            )
         }
 
         val elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(100L)
@@ -867,9 +949,11 @@ class RabbitEnterpriseAiEngine {
     }
 
     /**
-     * Uses Rabbit 4 Helium backend as an Art Director to translate any Arabic/English input
-     * (or attached photo + edit instruction) into a rich, cohesive, studio-grade diffusion prompt
-     * reflecting the chosen Art Style and Aspect Ratio framing.
+     * Preserves every exact detail, subject, color, style, and composition the user asked for.
+     * - For English text-to-image prompts: keeps the user's exact words verbatim (appending only
+     *   explicitly chosen art style / framing).
+     * - For non-English (e.g. Arabic) prompts or image-edit requests: uses Gemini to translate or
+     *   incorporate the attached image while preserving every single user-specified detail.
      */
     private suspend fun buildVisualPromptForFreeEngines(
         rawPrompt: String,
@@ -877,31 +961,31 @@ class RabbitEnterpriseAiEngine {
         style: ImageArtStyle = ImageArtStyle.AUTO,
         aspectRatio: ImageAspectRatio = ImageAspectRatio.SQUARE_1_1
     ): String {
-        val styleLine = if (style.promptDirective.isNotBlank()) {
-            "Mandatory style: ${style.labelEn} (${style.promptDirective})."
-        } else {
-            "Select the most flattering cinematic or artistic style matching the idea."
+        val clean = rawPrompt.trim()
+        val hasNonAsciiLetters = clean.any { it in '\u0600'..'\u06FF' }
+        val styleSuffix = if (style.promptDirective.isNotBlank()) ", ${style.promptDirective}" else ""
+        val ratioSuffix = if (aspectRatio != ImageAspectRatio.SQUARE_1_1) ", ${aspectRatio.label} composition" else ""
+
+        // Keep English text-to-image prompts verbatim for maximum fidelity to the user's request
+        if (inputImages.isEmpty() && !hasNonAsciiLetters) {
+            return "$clean$styleSuffix$ratioSuffix"
         }
-        val ratioLine = "Framing: balanced ${aspectRatio.label} composition."
+
         val instruction = if (inputImages.isNotEmpty()) {
             """
-            You are an expert visual art director. Examine the attached image and apply the user's edit/remix request: "$rawPrompt".
-            $styleLine
-            $ratioLine
-            Write ONE vivid, coherent English image prompt (45-80 words) describing the complete resulting scene with crisp textures, natural/cinematic lighting, and high detail.
-            Output ONLY the prompt text itself with no quotes or preamble.
+            You are a precise image-prompt engineer. Examine the attached image and apply the user's exact request: "$clean".
+            Preserve EVERY subject, style, color, object, quoted text, and composition detail requested by the user without dropping or changing anything.$styleSuffix$ratioSuffix
+            Output ONLY the final English image prompt with no quotes or preamble.
             """.trimIndent()
         } else {
             """
-            You are an expert visual art director for FLUX.1 image generation.
-            Expand this user idea into ONE vivid, ultra-coherent English image prompt (40-75 words): "$rawPrompt".
-            $styleLine
-            $ratioLine
-            Specify clear main subject, rich environment details, atmospheric lighting, camera framing or artistic medium, sharp focus, and cohesive colors. If text was requested, put exact text in quotes.
-            Output ONLY the final prompt text with no explanations or outer quotes.
+            Translate the following image generation request into accurate, literal English.
+            Request: "$clean"
+            Keep EVERY specific detail, subject, style, color, count, quoted text, and composition exactly as requested — do NOT invent unrelated subjects or omit anything.$styleSuffix$ratioSuffix
+            Output ONLY the translated English prompt with no explanations or outer quotes.
             """.trimIndent()
         }
-        val geminiExpanded = try {
+        val translated = try {
             val response = withTimeout(9_000L) {
                 if (inputImages.isNotEmpty()) {
                     defaultModel.generateContent(
@@ -921,8 +1005,7 @@ class RabbitEnterpriseAiEngine {
         } catch (_: Exception) {
             null
         }
-        val fallbackStyle = if (style.promptDirective.isNotBlank()) style.promptDirective else "cinematic lighting, rich fine textures, sharp focus, balanced composition"
-        return geminiExpanded ?: "$rawPrompt, $fallbackStyle, high resolution"
+        return translated ?: "$clean$styleSuffix$ratioSuffix"
     }
 
     /**
@@ -941,7 +1024,7 @@ class RabbitEnterpriseAiEngine {
                     put(
                         "data",
                         JSONArray().apply {
-                            put(prompt.take(550))          // prompt
+                            put(prompt.take(900))          // prompt (preserve full user details)
                             put(seed.coerceAtLeast(0))     // seed
                             put(seed <= 0)                 // randomize_seed
                             put(aspectRatio.fluxWidth)     // width
@@ -1011,24 +1094,26 @@ class RabbitEnterpriseAiEngine {
     }
 
     /**
-     * Fast direct FLUX image endpoint preserving exact aspect ratio and seed.
+     * Unlimited direct Pollinations.ai image endpoint (FLUX default, optional turbo retry)
+     * preserving the user's exact prompt, aspect ratio, and seed without watermarking.
      */
     private suspend fun tryPollinationsFluxImage(
         prompt: String,
         aspectRatio: ImageAspectRatio,
-        seed: Int
+        seed: Int,
+        model: String = "flux"
     ): Bitmap? = withContext(Dispatchers.IO) {
-        withTimeoutOrNull(26_000L) {
+        withTimeoutOrNull(30_000L) {
             try {
-                val encodedPrompt = java.net.URLEncoder.encode(prompt.take(500), "UTF-8").replace("+", "%20")
+                val encodedPrompt = java.net.URLEncoder.encode(prompt.take(900), "UTF-8").replace("+", "%20")
                 val url = "https://image.pollinations.ai/prompt/$encodedPrompt" +
-                    "?model=flux&width=${aspectRatio.fluxWidth}&height=${aspectRatio.fluxHeight}" +
+                    "?model=$model&width=${aspectRatio.fluxWidth}&height=${aspectRatio.fluxHeight}" +
                     "&seed=$seed&nologo=true&enhance=false"
                 downloadAndDecodeBitmap(url)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Pollinations FLUX request failed: ${e.message}")
+                Log.w(TAG, "Pollinations ($model) request failed: ${e.message}")
                 null
             }
         }
@@ -1360,9 +1445,14 @@ class RabbitEnterpriseAiEngine {
         history: List<RabbitChatMessage> = emptyList(),
         isVoiceWakeMode: Boolean = false,
         isProMode: Boolean = false,
-        selectedModelId: String = MODEL_RABBIT_PRO_MAX
+        selectedModelId: String = MODEL_RABBIT_PRO_MAX,
+        isVerifiedOwner: Boolean = false
     ): String {
-        val cleanUserName = if (userName.isNotBlank() && !userName.equals("Guest", ignoreCase = true)) {
+        val cleanUserName = if (
+            userName.isNotBlank() &&
+            !userName.equals("Guest", ignoreCase = true) &&
+            !userName.equals("User", ignoreCase = true)
+        ) {
             userName.trim()
         } else {
             ""
@@ -1377,10 +1467,13 @@ class RabbitEnterpriseAiEngine {
             "Respond in crisp, sharp, executive-grade English (or switch seamlessly to Arabic whenever the user writes or speaks Arabic)."
         }
 
-        val userAddressingDirective = if (cleanUserName.isNotBlank()) {
-            "- Active user name: \"$cleanUserName\". Address them naturally by name when appropriate; never call them \"Owner\"."
-        } else {
-            "- Guest session (not signed in). Address the user professionally without calling them \"Mahmoud\" or \"Owner\"."
+        val userAddressingDirective = when {
+            isVerifiedOwner && cleanUserName.isNotBlank() ->
+                "- Active user Display Name: \"$cleanUserName\" (Verified Owner @hooda). Always recognize and greet them warmly by their Display Name \"$cleanUserName\"."
+            cleanUserName.isNotBlank() ->
+                "- Active user Display Name: \"$cleanUserName\". Always recognize this user by their Display Name \"$cleanUserName\" and greet them naturally by name; never call them \"Owner\" or generic \"User\"."
+            else ->
+                "- Guest session (not signed in). Address the user professionally without calling them \"Mahmoud\" or \"Owner\"."
         }
 
         val combinedText = (userQuery + " " + history.takeLast(4).joinToString(" ") { it.text }).lowercase()

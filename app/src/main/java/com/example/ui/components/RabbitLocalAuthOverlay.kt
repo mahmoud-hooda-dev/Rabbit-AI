@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -41,7 +40,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Verified
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +74,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -87,11 +92,26 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.ZynxCyanGlow
 import com.example.ui.theme.ZynxElectricBlue
 import com.example.ui.theme.ZynxVioletGlow
+import com.example.util.EmailAuthStartOutcome
+import com.example.util.EmailResendOutcome
+import com.example.util.EmailVerifyCheckOutcome
+import com.example.util.FirebaseEmailAuthHelper
 import com.example.util.LocalAccountAuthManager
 import com.example.util.LocalAuthResult
 import com.example.util.LocalUserAccount
 import com.example.util.SavedLoginEntry
 import com.example.util.rememberLiquidHaptics
+
+private sealed interface AuthOverlayStep {
+    data object Form : AuthOverlayStep
+    data class EmailVerification(
+        val email: String,
+        val displayName: String,
+        val username: String,
+        val password: String
+    ) : AuthOverlayStep
+    data class Suspended(val username: String) : AuthOverlayStep
+}
 
 /**
  * Glowing cyan-to-purple Verified Owner badge used in the drawer, profile card, and saved switcher.
@@ -147,9 +167,11 @@ fun VerifiedOwnerBadge(
 
 /**
  * Full-screen frosted Liquid Glass Create Account / Log In & Switch Account overlay.
+ * - Real Firebase Email & Password authentication + mandatory inbox email verification.
+ * - Create Account requires Display Name, real Email Address, unique @username, and Password (>= 6 chars).
+ * - Log In accepts Email Address OR linked @username + Password (preserving @hooda Owner & @1234 ban).
  * - Pure #000000 OLED black background in Dark Mode with zero blue tint.
- * - Displays one-tap Instagram-style "Saved" account cards ONLY for accounts previously logged in and saved.
- * - Blocks @1234 immediately with a crimson frosted-glass "Account Suspended" card & pulsing shield icon.
+ * - Instagram-style "Saved" account cards ONLY for accounts previously logged in and saved.
  * - Preserves all existing app font sizes and text weights.
  */
 @Composable
@@ -158,19 +180,44 @@ fun RabbitLocalAuthOverlay(
     isArabic: Boolean,
     savedLogins: List<SavedLoginEntry>,
     showCloseButton: Boolean,
-    onCreateAccount: (username: String, password: String) -> LocalAuthResult,
-    onLogin: (username: String, password: String) -> LocalAuthResult,
+    onValidateNewAccount: (
+        displayName: String,
+        email: String,
+        username: String,
+        password: String
+    ) -> LocalAuthResult?,
+    onFindEmailForUsername: (username: String) -> String?,
+    onCompleteVerifiedFirebaseLogin: (
+        email: String,
+        preferredUsername: String,
+        displayName: String,
+        password: String
+    ) -> LocalAuthResult,
+    onOwnerLogin: (password: String, displayName: String) -> LocalAuthResult,
     onLoginWithSaved: (username: String) -> LocalAuthResult,
     onRemoveSaved: (username: String) -> Unit,
     onClose: () -> Unit = {}
 ) {
     val haptics = rememberLiquidHaptics()
+
     var isCreateMode by remember { mutableStateOf(savedLogins.isEmpty()) }
+    var displayNameInput by remember { mutableStateOf("") }
+    var loginDisplayNameInput by remember { mutableStateOf("") }
+    var emailInput by remember { mutableStateOf("") }
     var usernameInput by remember { mutableStateOf("") }
+    var loginIdentifierInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var suspendedUsername by remember { mutableStateOf<String?>(null) }
+
+    var formError by remember { mutableStateOf<String?>(null) }
+    var authStep by remember { mutableStateOf<AuthOverlayStep>(AuthOverlayStep.Form) }
+
+    var isSubmitting by remember { mutableStateOf(false) }
+    var isCheckingVerified by remember { mutableStateOf(false) }
+    var isResendingEmail by remember { mutableStateOf(false) }
+    var verifyError by remember { mutableStateOf<String?>(null) }
+    var verifySuccess by remember { mutableStateOf<String?>(null) }
+    var resendNonce by remember { mutableIntStateOf(0) }
 
     val bgColor = if (isDark) Color(0xFF000000) else Color(0xFFECEEF2)
     val cardBg = if (isDark) Color(0xD4131314) else Color(0xDBE4E7EC)
@@ -182,37 +229,188 @@ fun RabbitLocalAuthOverlay(
         Brush.horizontalGradient(listOf(ZynxCyanGlow, ZynxElectricBlue, ZynxVioletGlow))
     }
 
-    val handleResult: (LocalAuthResult) -> Unit = { result ->
+    val handleFinalResult: (LocalAuthResult, Boolean) -> Unit = { result, fromVerify ->
         when (result) {
             is LocalAuthResult.Success -> {
-                errorMessage = null
-                suspendedUsername = null
+                formError = null
+                verifyError = null
+                verifySuccess = null
+                isSubmitting = false
+                isCheckingVerified = false
                 haptics.messageDelivered()
             }
             is LocalAuthResult.Suspended -> {
-                errorMessage = null
-                suspendedUsername = result.username
+                formError = null
+                verifyError = null
+                verifySuccess = null
+                isSubmitting = false
+                isCheckingVerified = false
+                authStep = AuthOverlayStep.Suspended(result.username)
                 haptics.click()
             }
             is LocalAuthResult.Error -> {
-                errorMessage = if (isArabic) result.messageAr else result.messageEn
+                val msg = if (isArabic) result.messageAr else result.messageEn
+                if (fromVerify) verifyError = msg else formError = msg
+                isSubmitting = false
+                isCheckingVerified = false
                 haptics.click()
             }
         }
     }
 
-    val submitForm: () -> Unit = {
+    val submitCreateAccount: () -> Unit = {
         val cleanUser = LocalAccountAuthManager.normalizeUsername(usernameInput)
         if (LocalAccountAuthManager.isBannedUsername(cleanUser)) {
-            errorMessage = null
-            suspendedUsername = cleanUser
+            formError = null
+            authStep = AuthOverlayStep.Suspended(cleanUser)
             haptics.click()
-        } else if (isCreateMode) {
-            handleResult(onCreateAccount(usernameInput, passwordInput))
         } else {
-            handleResult(onLogin(usernameInput, passwordInput))
+            val validationError = onValidateNewAccount(
+                displayNameInput,
+                emailInput,
+                usernameInput,
+                passwordInput
+            )
+            if (validationError != null) {
+                handleFinalResult(validationError, false)
+            } else {
+                val cleanEmail = FirebaseEmailAuthHelper.normalizeEmail(emailInput)
+                val cleanName = displayNameInput.trim()
+                isSubmitting = true
+                formError = null
+                FirebaseEmailAuthHelper.createAccountAndSendVerification(
+                    email = cleanEmail,
+                    password = passwordInput,
+                    displayName = cleanName
+                ) { outcome ->
+                    isSubmitting = false
+                    when (outcome) {
+                        is EmailAuthStartOutcome.VerificationEmailSent -> {
+                            verifyError = null
+                            verifySuccess = null
+                            resendNonce += 1
+                            authStep = AuthOverlayStep.EmailVerification(
+                                email = outcome.email,
+                                displayName = cleanName,
+                                username = cleanUser,
+                                password = passwordInput
+                            )
+                            haptics.successRipple()
+                        }
+                        is EmailAuthStartOutcome.AlreadyVerified -> {
+                            val result = onCompleteVerifiedFirebaseLogin(
+                                outcome.email,
+                                cleanUser,
+                                cleanName,
+                                passwordInput
+                            )
+                            handleFinalResult(result, false)
+                        }
+                        is EmailAuthStartOutcome.Error -> {
+                            formError = if (isArabic) outcome.messageAr else outcome.messageEn
+                            haptics.click()
+                        }
+                    }
+                }
+            }
         }
     }
+
+    val submitLogin: () -> Unit = {
+        val rawId = loginIdentifierInput.trim()
+        val normUser = LocalAccountAuthManager.normalizeUsername(rawId)
+        when {
+            LocalAccountAuthManager.isBannedUsername(normUser) -> {
+                formError = null
+                authStep = AuthOverlayStep.Suspended(normUser)
+                haptics.click()
+            }
+            LocalAccountAuthManager.isReservedOwnerUsername(normUser) -> {
+                handleFinalResult(onOwnerLogin(passwordInput, loginDisplayNameInput.trim()), false)
+            }
+            rawId.isBlank() -> {
+                formError = if (isArabic) {
+                    "أدخل بريدك الإلكتروني أو اسم المستخدم."
+                } else {
+                    "Enter your email address or linked @username."
+                }
+                haptics.click()
+            }
+            passwordInput.isBlank() -> {
+                formError = if (isArabic) "أدخل كلمة المرور." else "Please enter your password."
+                haptics.click()
+            }
+            else -> {
+                val resolvedEmail = if (FirebaseEmailAuthHelper.looksLikeEmail(rawId)) {
+                    FirebaseEmailAuthHelper.normalizeEmail(rawId)
+                } else {
+                    onFindEmailForUsername(normUser)
+                }
+                if (resolvedEmail.isNullOrBlank()) {
+                    formError = if (isArabic) {
+                        "لا يوجد بريد إلكتروني مرتبط بـ @$normUser على هذا الجهاز. سجّل الدخول ببريدك الإلكتروني."
+                    } else {
+                        "No email linked to @$normUser on this device. Sign in with your Email Address."
+                    }
+                    haptics.click()
+                } else {
+                    isSubmitting = true
+                    formError = null
+                    FirebaseEmailAuthHelper.signInWithEmail(
+                        email = resolvedEmail,
+                        password = passwordInput
+                    ) { outcome ->
+                        isSubmitting = false
+                        when (outcome) {
+                            is EmailAuthStartOutcome.AlreadyVerified -> {
+                                val resolvedDisplayName = loginDisplayNameInput.trim().ifBlank { outcome.displayName }
+                                val result = onCompleteVerifiedFirebaseLogin(
+                                    outcome.email,
+                                    if (FirebaseEmailAuthHelper.looksLikeEmail(rawId)) "" else normUser,
+                                    resolvedDisplayName,
+                                    passwordInput
+                                )
+                                handleFinalResult(result, false)
+                            }
+                            is EmailAuthStartOutcome.VerificationEmailSent -> {
+                                verifyError = if (isArabic) {
+                                    "لم يتم تفعيل هذا البريد الإلكتروني بعد. تحقق من بريدك الوارد وتحقق من مجلد الرسائل غير المرغوب فيها (Spam) في تطبيق Gmail لإكمال الدخول."
+                                } else {
+                                    "This email is not verified yet. Click the link in your inbox (or tap Resend Email) to continue. And check the Spam Folder in your Gmail App."
+                                }
+                                verifySuccess = null
+                                authStep = AuthOverlayStep.EmailVerification(
+                                    email = outcome.email,
+                                    displayName = loginDisplayNameInput.trim(),
+                                    username = if (FirebaseEmailAuthHelper.looksLikeEmail(rawId)) "" else normUser,
+                                    password = passwordInput
+                                )
+                                haptics.click()
+                            }
+                            is EmailAuthStartOutcome.Error -> {
+                                formError = if (isArabic) outcome.messageAr else outcome.messageEn
+                                haptics.click()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val submitForm: () -> Unit = {
+        if (isCreateMode) submitCreateAccount() else submitLogin()
+    }
+
+    val textFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = textPrimary,
+        unfocusedTextColor = textPrimary,
+        focusedBorderColor = ZynxCyanGlow,
+        unfocusedBorderColor = cardBorder,
+        focusedLabelColor = ZynxCyanGlow,
+        unfocusedLabelColor = textSecondary,
+        cursorColor = ZynxCyanGlow
+    )
 
     Box(
         modifier = Modifier
@@ -264,7 +462,18 @@ fun RabbitLocalAuthOverlay(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (isArabic) "سجّل الدخول باسم المستخدم فقط" else "Sign in with your @username",
+                text = when (authStep) {
+                    is AuthOverlayStep.EmailVerification ->
+                        if (isArabic) "تفعيل البريد الإلكتروني" else "Email Verification Required"
+                    is AuthOverlayStep.Suspended ->
+                        if (isArabic) "تم إيقاف الوصول" else "Access Blocked"
+                    AuthOverlayStep.Form ->
+                        if (isCreateMode) {
+                            if (isArabic) "أنشئ حسابك ببريدك الإلكتروني" else "Create your verified account"
+                        } else {
+                            if (isArabic) "سجّل الدخول بالبريد أو @username" else "Sign in with Email or @username"
+                        }
+                },
                 color = textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -273,258 +482,486 @@ fun RabbitLocalAuthOverlay(
             Spacer(modifier = Modifier.height(20.dp))
 
             AnimatedContent(
-                targetState = suspendedUsername,
+                targetState = authStep,
                 transitionSpec = {
-                    (fadeIn(tween(240)) + scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.78f)))
-                        .togetherWith(fadeOut(tween(180)) + scaleOut(targetScale = 0.94f))
+                    (fadeIn(tween(240)) + scaleIn(initialScale = 0.93f, animationSpec = spring(dampingRatio = 0.78f)))
+                        .togetherWith(fadeOut(tween(180)) + scaleOut(targetScale = 0.95f))
                 },
-                label = "AuthOrSuspendedContent"
-            ) { bannedUser ->
-                if (bannedUser != null) {
-                    SuspendedAccountCard(
-                        username = bannedUser,
-                        isDark = isDark,
-                        isArabic = isArabic,
-                        onTryAnother = {
-                            haptics.click()
-                            suspendedUsername = null
-                            usernameInput = ""
-                            passwordInput = ""
-                            errorMessage = null
-                        }
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        // Instagram-style Saved Logins (ONLY accounts that actually logged in and saved!)
-                        if (savedLogins.isNotEmpty()) {
+                label = "AuthStepTransition"
+            ) { step ->
+                when (step) {
+                    is AuthOverlayStep.Suspended -> {
+                        SuspendedAccountCard(
+                            username = step.username,
+                            isDark = isDark,
+                            isArabic = isArabic,
+                            onTryAnother = {
+                                haptics.click()
+                                authStep = AuthOverlayStep.Form
+                                usernameInput = ""
+                                loginIdentifierInput = ""
+                                passwordInput = ""
+                                formError = null
+                            }
+                        )
+                    }
+
+                    is AuthOverlayStep.EmailVerification -> {
+                        EmailVerificationCard(
+                            email = step.email,
+                            isDark = isDark,
+                            isArabic = isArabic,
+                            isChecking = isCheckingVerified,
+                            isResending = isResendingEmail,
+                            errorMessage = verifyError,
+                            successMessage = verifySuccess,
+                            resendNonce = resendNonce,
+                            onCheckVerified = {
+                                isCheckingVerified = true
+                                verifyError = null
+                                verifySuccess = null
+                                FirebaseEmailAuthHelper.checkCurrentUserVerified { outcome ->
+                                    isCheckingVerified = false
+                                    when (outcome) {
+                                        is EmailVerifyCheckOutcome.Verified -> {
+                                            val result = onCompleteVerifiedFirebaseLogin(
+                                                outcome.email.ifBlank { step.email },
+                                                step.username,
+                                                step.displayName.ifBlank { outcome.displayName },
+                                                step.password
+                                            )
+                                            handleFinalResult(result, true)
+                                        }
+                                        is EmailVerifyCheckOutcome.NotVerifiedYet -> {
+                                            verifyError = if (isArabic) outcome.messageAr else outcome.messageEn
+                                            haptics.click()
+                                        }
+                                        is EmailVerifyCheckOutcome.Error -> {
+                                            verifyError = if (isArabic) outcome.messageAr else outcome.messageEn
+                                            haptics.click()
+                                        }
+                                    }
+                                }
+                            },
+                            onResendEmail = {
+                                isResendingEmail = true
+                                verifyError = null
+                                verifySuccess = null
+                                FirebaseEmailAuthHelper.resendVerificationEmail { outcome ->
+                                    isResendingEmail = false
+                                    when (outcome) {
+                                        EmailResendOutcome.Sent -> {
+                                            resendNonce += 1
+                                            verifySuccess = if (isArabic) {
+                                                "تم إرسال رابط تفعيل جديد إلى بريدك الإلكتروني. وتحقق من مجلد الرسائل غير المرغوب فيها (Spam) في تطبيق Gmail."
+                                            } else {
+                                                "Verification email sent! And check the Spam Folder in your Gmail App."
+                                            }
+                                            haptics.successRipple()
+                                        }
+                                        is EmailResendOutcome.Error -> {
+                                            verifyError = if (isArabic) outcome.messageAr else outcome.messageEn
+                                            haptics.click()
+                                        }
+                                    }
+                                }
+                            },
+                            onEditDetails = {
+                                FirebaseEmailAuthHelper.signOutFirebaseSession()
+                                verifyError = null
+                                verifySuccess = null
+                                isCheckingVerified = false
+                                isResendingEmail = false
+                                authStep = AuthOverlayStep.Form
+                            }
+                        )
+                    }
+
+                    AuthOverlayStep.Form -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            // Instagram-style Saved Logins (ONLY accounts that actually logged in and saved!)
+                            if (savedLogins.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(cardBg)
+                                        .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
+                                        .padding(14.dp)
+                                        .testTag("saved_logins_section"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "الحسابات المحفوظة" else "Saved Accounts",
+                                        color = textMuted,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp
+                                    )
+
+                                    savedLogins.forEach { entry ->
+                                        SavedLoginRowCard(
+                                            entry = entry,
+                                            isDark = isDark,
+                                            isArabic = isArabic,
+                                            onTap = {
+                                                haptics.click()
+                                                handleFinalResult(onLoginWithSaved(entry.username), false)
+                                            },
+                                            onRemove = {
+                                                haptics.lightTick()
+                                                onRemoveSaved(entry.username)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Frosted Liquid Glass Create Account / Log In Card
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(24.dp))
                                     .background(cardBg)
-                                    .border(1.dp, cardBorder, RoundedCornerShape(22.dp))
-                                    .padding(14.dp)
-                                    .testTag("saved_logins_section"),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = if (isArabic) "الحسابات المحفوظة" else "Saved Accounts",
-                                    color = textMuted,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp
+                                // Segmented Mode Switcher
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isDark) Color(0xFF0A0A0B) else Color(0xFFD5D9E2))
+                                        .padding(4.dp)
+                                ) {
+                                    listOf(
+                                        false to (if (isArabic) "تسجيل الدخول" else "Log In"),
+                                        true to (if (isArabic) "إنشاء حساب" else "Create Account")
+                                    ).forEach { (createTab, label) ->
+                                        val selected = isCreateMode == createTab
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(
+                                                    if (selected) {
+                                                        if (isDark) Color(0xFF232326) else Color.White
+                                                    } else {
+                                                        Color.Transparent
+                                                    }
+                                                )
+                                                .clickable(enabled = !isSubmitting) {
+                                                    haptics.lightTick()
+                                                    isCreateMode = createTab
+                                                    formError = null
+                                                }
+                                                .padding(vertical = 10.dp)
+                                                .testTag(if (createTab) "auth_tab_create" else "auth_tab_login"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (selected) textPrimary else textSecondary,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (isCreateMode) {
+                                    // Mandatory Display Name
+                                    OutlinedTextField(
+                                        value = displayNameInput,
+                                        onValueChange = {
+                                            displayNameInput = it.take(32)
+                                            formError = null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (isArabic) "اسم العرض *" else "Display Name *",
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Badge,
+                                                contentDescription = "Display Name",
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Words,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        colors = textFieldColors,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("auth_display_name_input")
+                                    )
+
+                                    // Real Email Address
+                                    OutlinedTextField(
+                                        value = emailInput,
+                                        onValueChange = { raw ->
+                                            emailInput = raw.replace(" ", "")
+                                            formError = null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (isArabic) "البريد الإلكتروني *" else "Email Address *",
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Email,
+                                                contentDescription = "Email Address",
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Email,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        colors = textFieldColors,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("auth_email_input")
+                                    )
+
+                                    // Unique @username
+                                    OutlinedTextField(
+                                        value = usernameInput,
+                                        onValueChange = { raw ->
+                                            usernameInput = raw.replace(" ", "")
+                                            formError = null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (isArabic) "اسم المستخدم *" else "Username *",
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        prefix = {
+                                            Text(
+                                                text = "@",
+                                                color = ZynxCyanGlow,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp
+                                            )
+                                        },
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Ascii,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        colors = textFieldColors,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("auth_username_input")
+                                    )
+                                } else {
+                                    // Optional Display Name shown in animated header (| By Mahmoud -> | Display Name)
+                                    OutlinedTextField(
+                                        value = loginDisplayNameInput,
+                                        onValueChange = {
+                                            loginDisplayNameInput = it.take(LocalAccountAuthManager.MAX_DISPLAY_NAME_LENGTH)
+                                            formError = null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (isArabic) "اسم العرض (اختياري)" else "Display Name (optional)",
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.Badge,
+                                                contentDescription = "Display Name",
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Words,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        colors = textFieldColors,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("auth_login_display_name_input")
+                                    )
+
+                                    // Log In by Email or linked @username
+                                    OutlinedTextField(
+                                        value = loginIdentifierInput,
+                                        onValueChange = { raw ->
+                                            loginIdentifierInput = raw.replace(" ", "")
+                                            formError = null
+                                        },
+                                        label = {
+                                            Text(
+                                                text = if (isArabic) "البريد الإلكتروني أو @username" else "Email or @username",
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.AlternateEmail,
+                                                contentDescription = "Email or username",
+                                                tint = ZynxCyanGlow,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        singleLine = true,
+                                        enabled = !isSubmitting,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Email,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        colors = textFieldColors,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("auth_login_identifier_input")
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = passwordInput,
+                                    onValueChange = {
+                                        passwordInput = it
+                                        formError = null
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (isCreateMode) {
+                                                if (isArabic) "كلمة المرور (6 أحرف فأكثر)" else "Password (min 6 chars)"
+                                            } else {
+                                                if (isArabic) "كلمة المرور" else "Password"
+                                            },
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Password",
+                                            tint = textSecondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = { passwordVisible = !passwordVisible },
+                                            modifier = Modifier.testTag("auth_toggle_password_visibility")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                                tint = textSecondary,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                    },
+                                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    enabled = !isSubmitting,
+                                    keyboardOptions = KeyboardOptions(
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = ImeAction.Done
+                                    ),
+                                    keyboardActions = KeyboardActions(onDone = { submitForm() }),
+                                    colors = textFieldColors,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("auth_password_input")
                                 )
 
-                                savedLogins.forEach { entry ->
-                                    SavedLoginRowCard(
-                                        entry = entry,
-                                        isDark = isDark,
-                                        isArabic = isArabic,
-                                        onTap = {
-                                            haptics.click()
-                                            handleResult(onLoginWithSaved(entry.username))
-                                        },
-                                        onRemove = {
-                                            haptics.lightTick()
-                                            onRemoveSaved(entry.username)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        // Frosted Liquid Glass Create Account / Log In Card
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(cardBg)
-                                .border(1.dp, cardBorder, RoundedCornerShape(24.dp))
-                                .padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // Segmented Mode Switcher
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isDark) Color(0xFF0A0A0B) else Color(0xFFD5D9E2))
-                                    .padding(4.dp)
-                            ) {
-                                listOf(
-                                    false to (if (isArabic) "تسجيل الدخول" else "Log In"),
-                                    true to (if (isArabic) "إنشاء حساب" else "Create Account")
-                                ).forEach { (createTab, label) ->
-                                    val selected = isCreateMode == createTab
+                                AnimatedVisibility(visible = !formError.isNullOrBlank()) {
                                     Box(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize()
-                                            .clip(RoundedCornerShape(11.dp))
-                                            .background(
-                                                if (selected) {
-                                                    if (isDark) Color(0xFF232326) else Color.White
-                                                } else {
-                                                    Color.Transparent
-                                                }
-                                            )
-                                            .clickable {
-                                                haptics.lightTick()
-                                                isCreateMode = createTab
-                                                errorMessage = null
-                                            }
-                                            .padding(vertical = 10.dp)
-                                            .testTag(if (createTab) "auth_tab_create" else "auth_tab_login"),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x26EF4444))
+                                            .border(1.dp, Color(0x66EF4444), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 12.dp, vertical = 9.dp)
+                                            .testTag("auth_error_banner")
                                     ) {
                                         Text(
-                                            text = label,
-                                            color = if (selected) textPrimary else textSecondary,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            text = formError.orEmpty(),
+                                            color = if (isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
-                            }
 
-                            OutlinedTextField(
-                                value = usernameInput,
-                                onValueChange = { raw ->
-                                    usernameInput = raw.replace(" ", "")
-                                    errorMessage = null
-                                },
-                                label = {
-                                    Text(
-                                        text = if (isArabic) "اسم المستخدم (@username)" else "Username",
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                prefix = {
-                                    Text(
-                                        text = "@",
-                                        color = ZynxCyanGlow,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Ascii,
-                                    imeAction = ImeAction.Next
-                                ),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = textPrimary,
-                                    unfocusedTextColor = textPrimary,
-                                    focusedBorderColor = ZynxCyanGlow,
-                                    unfocusedBorderColor = cardBorder,
-                                    focusedLabelColor = ZynxCyanGlow,
-                                    unfocusedLabelColor = textSecondary,
-                                    cursorColor = ZynxCyanGlow
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_username_input")
-                            )
-
-                            OutlinedTextField(
-                                value = passwordInput,
-                                onValueChange = {
-                                    passwordInput = it
-                                    errorMessage = null
-                                },
-                                label = {
-                                    Text(
-                                        text = if (isArabic) "كلمة المرور" else "Password",
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = "Password",
-                                        tint = textSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                trailingIcon = {
-                                    IconButton(
-                                        onClick = { passwordVisible = !passwordVisible },
-                                        modifier = Modifier.testTag("auth_toggle_password_visibility")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                            tint = textSecondary,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                },
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Password,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { submitForm() }),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = textPrimary,
-                                    unfocusedTextColor = textPrimary,
-                                    focusedBorderColor = ZynxCyanGlow,
-                                    unfocusedBorderColor = cardBorder,
-                                    focusedLabelColor = ZynxCyanGlow,
-                                    unfocusedLabelColor = textSecondary,
-                                    cursorColor = ZynxCyanGlow
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("auth_password_input")
-                            )
-
-                            AnimatedVisibility(visible = !errorMessage.isNullOrBlank()) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0x26EF4444))
-                                        .border(1.dp, Color(0x66EF4444), RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                                        .testTag("auth_error_banner")
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(accentGradient)
+                                        .clickable(enabled = !isSubmitting) { submitForm() }
+                                        .testTag("auth_submit_button"),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = errorMessage.orEmpty(),
-                                        color = Color(0xFFFCA5A5),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(accentGradient)
-                                    .clickable { submitForm() }
-                                    .testTag("auth_submit_button"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (isCreateMode) {
-                                        if (isArabic) "إنشاء الحساب" else "Create Account"
+                                    if (isSubmitting) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = Color(0xFF000000),
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = if (isCreateMode) {
+                                                    if (isArabic) "جارٍ إرسال رابط التفعيل..." else "Sending Verification Email..."
+                                                } else {
+                                                    if (isArabic) "جارٍ تسجيل الدخول..." else "Signing In..."
+                                                },
+                                                color = Color(0xFF000000),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     } else {
-                                        if (isArabic) "تسجيل الدخول" else "Log In"
-                                    },
-                                    color = Color(0xFF000000),
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Black
-                                )
+                                        Text(
+                                            text = if (isCreateMode) {
+                                                if (isArabic) "إنشاء الحساب والتحقق" else "Create Account & Verify"
+                                            } else {
+                                                if (isArabic) "تسجيل الدخول" else "Log In"
+                                            },
+                                            color = Color(0xFF000000),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -577,7 +1014,7 @@ private fun SavedLoginRowCard(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = entry.username.take(1).uppercase(),
+                text = entry.effectiveDisplayName.take(1).uppercase(),
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Black
@@ -590,7 +1027,7 @@ private fun SavedLoginRowCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = entry.handle,
+                    text = entry.effectiveDisplayName,
                     color = textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -602,10 +1039,12 @@ private fun SavedLoginRowCard(
                 }
             }
             Text(
-                text = if (isArabic) "اضغط للدخول الفوري" else "Saved · Tap to log in",
+                text = if (isArabic) "${entry.handle} · اضغط للدخول" else "${entry.handle} · Saved",
                 color = textSecondary,
                 fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         IconButton(
@@ -798,7 +1237,7 @@ fun SaveLoginPromptDialog(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = account.handle,
+                    text = account.effectiveDisplayName,
                     color = ZynxCyanGlow,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold
@@ -807,6 +1246,12 @@ fun SaveLoginPromptDialog(
                     VerifiedOwnerBadge(compact = true)
                 }
             }
+            Text(
+                text = account.handle,
+                color = textSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
             Text(
                 text = if (isArabic) {
                     "سنحفظ بيانات دخولك بشكل آمن على هذا الجهاز لتبديل الحساب بنقرة واحدة."

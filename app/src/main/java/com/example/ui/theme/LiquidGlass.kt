@@ -123,7 +123,6 @@ fun LiquidGlassFrostedBacking(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .frostedBackingBlur(radiusPx = resolvedBlurPx.coerceIn(18f, 64f))
                 .background(fillBrush)
         )
         Box(
@@ -163,7 +162,6 @@ fun EdgelessGradientFade(
     }
     Box(
         modifier = modifier
-            .frostedBackingBlur(radiusPx = blurRadiusPx)
             .background(Brush.verticalGradient(colors))
     )
 }

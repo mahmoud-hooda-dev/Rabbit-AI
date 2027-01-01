@@ -104,6 +104,61 @@ jobs:
           fail_on_unmatched_files: true
           files: app/build/outputs/apk/release/*.apk
 
+      - name: Update version.json on dedicated updates branch (10% rollout)
+        env:
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          APK_FILE=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          APK_NAME=$(basename "$APK_FILE")
+          APK_SIZE_BYTES=$(stat -c%s "$APK_FILE")
+          APK_URL="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION_NAME}/${APK_NAME}"
+          RELEASE_NOTES_FILE="$GITHUB_WORKSPACE/.release_notes.md"
+          VERSION_JSON_TMP="$GITHUB_WORKSPACE/.version_manifest_tmp.json"
+
+          python3 - "$VERSION_JSON_TMP" "$VERSION_CODE" "$VERSION_NAME" "$RELEASE_TITLE" "$APK_URL" "$APK_SIZE_BYTES" "$RELEASE_NOTES_FILE" << 'EOF'
+          import datetime, json, sys
+          out_path, v_code, v_name, title, apk_url, size_bytes, notes_path = sys.argv[1:8]
+          with open(notes_path, "r", encoding="utf-8") as f:
+              notes = f.read().strip()
+          manifest = {
+              "latestVersionCode": int(v_code),
+              "versionName": v_name,
+              "title": title,
+              "rolloutPercent": 10,
+              "apkUrl": apk_url,
+              "apkSizeMb": round(int(size_bytes) / (1024 * 1024), 1),
+              "releaseNotes": notes,
+              "publishedAt": datetime.datetime.utcnow().strftime("%Y-%m-%d")
+          }
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin updates > /dev/null 2>&1; then
+            git fetch origin updates
+            git checkout -B updates origin/updates
+          else
+            git checkout --orphan updates
+            git rm -rf . > /dev/null 2>&1 || true
+          fi
+
+          cp "$VERSION_JSON_TMP" version.json
+          rm -f "$VERSION_JSON_TMP"
+          git add version.json
+          if git diff --cached --quiet; then
+            echo "version.json already up to date on updates branch."
+          else
+            git commit -m "chore(updates): publish v${VERSION_NAME} (build ${VERSION_CODE}, rollout 10%)"
+            git push origin updates
+          fi
+
       - name: Clean up temporary release notes
         if: always()
-        run: rm -f "$GITHUB_WORKSPACE/.release_notes.md"
+        run: rm -f "$GITHUB_WORKSPACE/.release_notes.md" "$GITHUB_WORKSPACE/.version_manifest_tmp.json"

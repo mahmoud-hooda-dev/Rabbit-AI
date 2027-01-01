@@ -133,6 +133,7 @@ fun AboutAppScreen(
     val gitHubTotalMb by viewModel.gitHubTotalMb.collectAsState()
     val gitHubStatusMsg by viewModel.gitHubUpdateStatusMessage.collectAsState()
     val downloadedUpdateVersion by viewModel.downloadedUpdateVersion.collectAsState()
+    val userBucket by viewModel.userBucket.collectAsState()
 
     val haptics = rememberLiquidHaptics()
     var ownerTapCount by remember { mutableIntStateOf(0) }
@@ -394,7 +395,7 @@ fun AboutAppScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "v${OneOsGitHubUpdater.installedVersionName()} · $effectiveRepo",
+                                        text = "v${OneOsGitHubUpdater.installedVersionName()} (Build ${OneOsGitHubUpdater.installedVersionCode()}) · Bucket #$userBucket · $effectiveRepo",
                                         color = textSecondary,
                                         fontSize = 10.sp,
                                         fontFamily = JetBrainsMonoFontFamily,
@@ -475,6 +476,43 @@ fun AboutAppScreen(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.ExtraBold
                                         )
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (isDark) Color(0x1FFFFFFF) else Color(0x14131314))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) {
+                                                    "إطلاق ${newerRelease.rolloutPercent}%"
+                                                } else {
+                                                    "Rollout ${newerRelease.rolloutPercent}%"
+                                                },
+                                                color = mintAccent,
+                                                fontSize = 9.5.sp,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        if (!newerRelease.isEligibleForBucket(userBucket)) {
+                                            Text(
+                                                text = if (isArabic) {
+                                                    "فحص يدوي يتجاوز التدرج"
+                                                } else {
+                                                    "Manual check bypasses rollout"
+                                                },
+                                                color = textSecondary,
+                                                fontSize = 9.5.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
 
                                     Text(
@@ -757,7 +795,7 @@ fun AboutAppScreen(
                             .clickable {
                                 haptics.click()
                                 viewModel.setTab(RabbitNavTab.ADVISOR)
-                                viewModel.replaySplashScreen()
+                                viewModel.replayVersion21Intro()
                             }
                             .testTag("about_replay_intro_button")
                     ) {
@@ -797,7 +835,7 @@ fun AboutAppScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (isArabic) "معاينة حركة إطلاق شعار Rabbit AI" else "Preview the Rabbit AI launch logo animation",
+                                        text = if (isArabic) "معاينة حركة اكتمال التحديث · ZynxOS 3.1" else "Preview Update Complete · ZynxOS 3.1 animation",
                                         color = textSecondary,
                                         fontSize = 10.sp
                                     )

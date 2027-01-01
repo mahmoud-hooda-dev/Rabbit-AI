@@ -314,6 +314,8 @@ fun RabbitAiApp(
     val downloadedUpdateVersion by viewModel.downloadedUpdateVersion.collectAsState()
     val awaitingInstallPermission by viewModel.awaitingInstallPermission.collectAsState()
     val updateDialogError by viewModel.updateDialogError.collectAsState()
+    val userBucket by viewModel.userBucket.collectAsState()
+    val installStatus by viewModel.installStatus.collectAsState()
     val activeLocalAccount by viewModel.activeLocalAccount.collectAsState()
     val savedLocalLogins by viewModel.savedLocalLogins.collectAsState()
     val showLocalAuthSwitcher by viewModel.showLocalAuthSwitcher.collectAsState()
@@ -454,10 +456,12 @@ fun RabbitAiApp(
 
     var heroLogoCenterInRoot by remember { mutableStateOf<Offset?>(null) }
     var heroLogoSizePx by remember { mutableFloatStateOf(0f) }
-    var splashHomeRevealProgress by remember { mutableFloatStateOf(if (showSplashScreen) 0f else 1f) }
+    var splashHomeRevealProgress by remember {
+        mutableFloatStateOf(if (showVersion21Intro || showSplashScreen) 0f else 1f)
+    }
 
-    LaunchedEffect(showSplashScreen) {
-        splashHomeRevealProgress = if (showSplashScreen) 0f else 1f
+    LaunchedEffect(showVersion21Intro, showSplashScreen) {
+        splashHomeRevealProgress = if (showVersion21Intro || showSplashScreen) 0f else 1f
     }
 
     val isDrawerTargetOpen = drawerState.targetValue == DrawerValue.Open || drawerState.isOpen
@@ -485,7 +489,7 @@ fun RabbitAiApp(
                 (!isSplitClusterLayout && drawerState.isOpen)
         ) {
             if (showVersion21Intro) {
-                viewModel.dismissVersion21Intro()
+                viewModel.dismissVersion21Intro(launchSplash = false)
             } else if (showSplashScreen) {
                 viewModel.dismissSplashScreen()
             } else if (showOwnerPinStudioModal) {
@@ -523,14 +527,14 @@ fun RabbitAiApp(
             animationSpec = tween(durationMillis = 220),
             label = "OverlayBackdropBlurPx"
         )
-        val splashBackdropBlurPx = if (splashHomeRevealProgress < 0.995f) {
-            (1f - splashHomeRevealProgress) * 30f
+        val splashBackdropBlurPx = if (splashHomeRevealProgress > 0.02f && splashHomeRevealProgress < 0.995f) {
+            (1f - splashHomeRevealProgress) * 16f
         } else {
             0f
         }
         val effectiveBackdropBlurPx = maxOf(overlayBackdropBlurPx, splashBackdropBlurPx)
         val effectiveHomeAlpha = splashHomeRevealProgress.coerceIn(0f, 1f)
-        val heroLogoAlpha = if (showSplashScreen && heroLogoCenterInRoot != null) 0f else 1f
+        val heroLogoAlpha = if ((showSplashScreen || showVersion21Intro) && heroLogoCenterInRoot != null) 0f else 1f
 
         val animBgColor1 by animateColorAsState(
             targetValue = if (isDarkTheme) Color(0xFF000000) else LightBackground,
@@ -762,12 +766,19 @@ fun RabbitAiApp(
             com.example.ui.screens.Version21IntroScreen(
                 viewModel = viewModel,
                 isDarkTheme = isDarkTheme,
+                targetLogoCenterInRoot = heroLogoCenterInRoot,
+                targetLogoSizePx = heroLogoSizePx,
+                onRevealProgressChange = { progress ->
+                    splashHomeRevealProgress = progress
+                },
                 onFinish = {
-                    viewModel.dismissVersion21Intro() // Dismisses v3.0 intro and launches the App opening animation!
+                    splashHomeRevealProgress = 1f
+                    // Docks directly into the home header without a second splash screen
+                    viewModel.dismissVersion21Intro(launchSplash = false)
                 }
             )
         } else if (showSplashScreen) {
-            // App Starting Animation: Solid canvas -> stepped-angle line + logo scale-up -> glide into home hero logo
+            // App Starting Animation: transparent logo pop & glide into top header logo slot
             com.example.ui.screens.GalaxyAiSplashScreen(
                 viewModel = viewModel,
                 isDarkTheme = isDarkTheme,
@@ -847,7 +858,9 @@ fun RabbitAiApp(
                 },
                 onDismiss = {
                     viewModel.dismissUpdateDialog()
-                }
+                },
+                userBucket = userBucket,
+                isInstalling = installStatus is com.example.util.PackageInstallStatus.Installing
             )
         }
 
@@ -860,8 +873,14 @@ fun RabbitAiApp(
                 isArabic = isArabic,
                 savedLogins = savedLocalLogins,
                 showCloseButton = activeLocalAccount != null,
-                onCreateAccount = { user, pass -> viewModel.createLocalAccount(user, pass) },
-                onLogin = { user, pass -> viewModel.loginLocalAccount(user, pass) },
+                onValidateNewAccount = { displayName, email, user, pass ->
+                    viewModel.validateNewAccountDraft(displayName, email, user, pass)
+                },
+                onFindEmailForUsername = { user -> viewModel.findEmailForUsername(user) },
+                onCompleteVerifiedFirebaseLogin = { email, preferredUser, displayName, pass ->
+                    viewModel.completeVerifiedFirebaseLogin(email, preferredUser, displayName, pass)
+                },
+                onOwnerLogin = { pass, displayName -> viewModel.loginOwnerAccount(pass, displayName) },
                 onLoginWithSaved = { user -> viewModel.loginWithSavedLocalAccount(user) },
                 onRemoveSaved = { user -> viewModel.removeSavedLocalLogin(user) },
                 onClose = { viewModel.closeSwitchAccountOverlay() }
@@ -908,6 +927,27 @@ private fun MainViewportScaffold(
     haptics: com.example.util.LiquidHaptics
 ) {
     val googleAccount by viewModel.googleAccount.collectAsState()
+    val activeLocalAccount by viewModel.activeLocalAccount.collectAsState()
+
+    val roundedBlurPx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        homeRevealAlpha > 0.02f &&
+        backdropBlurPx > 0.5f
+    ) {
+        backdropBlurPx.toInt().coerceAtLeast(1)
+    } else {
+        0
+    }
+    val cachedBlurEffect = remember(roundedBlurPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && roundedBlurPx > 0) {
+            AndroidRenderEffect.createBlurEffect(
+                roundedBlurPx.toFloat(),
+                roundedBlurPx.toFloat(),
+                Shader.TileMode.CLAMP
+            ).asComposeRenderEffect()
+        } else {
+            null
+        }
+    }
 
     Scaffold(
         modifier = Modifier
@@ -918,15 +958,7 @@ private fun MainViewportScaffold(
                 scaleY = backdropScale
                 translationX = backdropShiftPx
                 alpha = homeRevealAlpha
-                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlurPx > 0.5f) {
-                    AndroidRenderEffect.createBlurEffect(
-                        backdropBlurPx,
-                        backdropBlurPx,
-                        Shader.TileMode.CLAMP
-                    ).asComposeRenderEffect()
-                } else {
-                    null
-                }
+                renderEffect = cachedBlurEffect
             },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -1004,14 +1036,14 @@ private fun MainViewportScaffold(
 
                                         Spacer(modifier = Modifier.width(6.dp))
 
-                                        val secondaryBadgeLabels = remember(googleAccount) {
-                                            com.example.ui.components.buildHeaderSignatureLabels(googleAccount)
+                                        val secondaryBadgeLabels = remember(googleAccount, activeLocalAccount) {
+                                            com.example.ui.components.buildHeaderSignatureLabels(googleAccount, activeLocalAccount)
                                         }
 
                                         com.example.ui.components.ByMahmoudCompactLiveBadge(
-                                            text = "By Mahmoud",
+                                            text = "| By Mahmoud",
                                             cycleLabels = secondaryBadgeLabels,
-                                            cycleIntervalMs = 3200L,
+                                            cycleIntervalMs = 2800L,
                                             isDark = isDarkTheme,
                                             fontSize = 11.sp,
                                             showSparkle = false,

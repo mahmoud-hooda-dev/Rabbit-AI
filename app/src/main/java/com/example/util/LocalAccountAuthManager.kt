@@ -12,20 +12,36 @@ import javax.crypto.spec.PBEKeySpec
 
 data class LocalUserAccount(
     val username: String, // Normalized lowercase without leading '@'
+    val displayName: String = "",
+    val email: String = "",
     val isVerifiedOwner: Boolean = false,
     val isSaved: Boolean = false,
     val lastLoginMs: Long = 0L
 ) {
     val handle: String get() = "@$username"
+    val effectiveDisplayName: String
+        get() = when {
+            displayName.isNotBlank() -> displayName.trim()
+            isVerifiedOwner -> "Mahmoud"
+            else -> username
+        }
 }
 
 data class SavedLoginEntry(
     val username: String,
+    val displayName: String = "",
+    val email: String = "",
     val isVerifiedOwner: Boolean,
     val savedAtMs: Long,
     val token: String
 ) {
     val handle: String get() = "@$username"
+    val effectiveDisplayName: String
+        get() = when {
+            displayName.isNotBlank() -> displayName.trim()
+            isVerifiedOwner -> "Mahmoud"
+            else -> username
+        }
 }
 
 sealed class LocalAuthResult {
@@ -43,9 +59,10 @@ sealed class LocalAuthResult {
 }
 
 /**
- * Local username-and-password authentication engine with:
+ * Local session, @username uniqueness & saved-login manager paired with real Firebase Email & Password auth:
+ * - Mandatory Display Name + Firebase-verified Email Address on Create Account
+ * - Case-insensitive @username uniqueness enforcement across accounts
  * - Per-user salted PBKDF2-HMAC-SHA256 password hashing (no plaintext passwords stored)
- * - Case-insensitive uniqueness enforcement across accounts
  * - Reserved @hooda Verified Owner account verification
  * - @1234 suspended account blocking
  * - Persistent auto-login session storage across force-closes
@@ -65,9 +82,16 @@ class LocalAccountAuthManager(context: Context) {
             return null
         }
         val isOwner = norm == OWNER_USERNAME && prefs.getBoolean(KEY_ACTIVE_IS_OWNER, false)
+        val storedRecordName = readUsersMap()[norm]?.optString("displayName", "")?.trim().orEmpty()
+        val displayName = prefs.getString(KEY_ACTIVE_DISPLAY_NAME, null)?.trim().orEmpty()
+            .ifBlank { storedRecordName }
+            .ifBlank { if (isOwner) "Mahmoud" else norm }
+        val email = prefs.getString(KEY_ACTIVE_EMAIL, null)?.trim().orEmpty()
         val lastLogin = prefs.getLong(KEY_ACTIVE_LAST_LOGIN_MS, 0L)
         return LocalUserAccount(
             username = norm,
+            displayName = displayName,
+            email = email,
             isVerifiedOwner = isOwner,
             isSaved = isAccountSaved(norm),
             lastLoginMs = lastLogin
@@ -84,9 +108,15 @@ class LocalAccountAuthManager(context: Context) {
                 val user = normalizeUsername(obj.optString("username", ""))
                 val token = obj.optString("token", "")
                 if (user.isBlank() || token.isBlank() || isBannedUsername(user)) continue
+                val isOwner = user == OWNER_USERNAME && obj.optBoolean("isVerifiedOwner", false)
+                val displayName = obj.optString("displayName", "").trim()
+                    .ifBlank { if (isOwner) "Mahmoud" else user }
+                val email = obj.optString("email", "").trim()
                 result += SavedLoginEntry(
                     username = user,
-                    isVerifiedOwner = user == OWNER_USERNAME && obj.optBoolean("isVerifiedOwner", false),
+                    displayName = displayName,
+                    email = email,
+                    isVerifiedOwner = isOwner,
                     savedAtMs = obj.optLong("savedAtMs", 0L),
                     token = token
                 )
@@ -101,10 +131,64 @@ class LocalAccountAuthManager(context: Context) {
         return getSavedLogins().any { it.username == norm }
     }
 
-    fun createAccount(rawUsername: String, password: String): LocalAuthResult {
+    fun findEmailForUsername(rawUsername: String): String? {
+        val norm = normalizeUsername(rawUsername)
+        if (norm.isBlank()) return null
+        val record = readUsersMap()[norm] ?: return null
+        return record.optString("email", "").trim().takeIf { it.isNotBlank() }
+    }
+
+    fun findUsernameByEmail(rawEmail: String): String? {
+        val cleanEmail = FirebaseEmailAuthHelper.normalizeEmail(rawEmail)
+        if (cleanEmail.isBlank()) return null
+        return readUsersMap().entries
+            .firstOrNull { (_, obj) ->
+                FirebaseEmailAuthHelper.normalizeEmail(obj.optString("email", "")) == cleanEmail
+            }?.key
+    }
+
+    fun findDisplayNameByEmail(rawEmail: String): String? {
+        val cleanEmail = FirebaseEmailAuthHelper.normalizeEmail(rawEmail)
+        if (cleanEmail.isBlank()) return null
+        return readUsersMap().values
+            .firstOrNull { obj ->
+                FirebaseEmailAuthHelper.normalizeEmail(obj.optString("email", "")) == cleanEmail
+            }?.optString("displayName", "")?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Validates Create Account inputs BEFORE calling Firebase createUserWithEmailAndPassword.
+     * Returns null when valid, or a LocalAuthResult (Suspended / Error) describing the issue.
+     */
+    fun validateNewAccountDraft(
+        rawDisplayName: String,
+        rawEmail: String,
+        rawUsername: String,
+        password: String
+    ): LocalAuthResult? {
         val norm = normalizeUsername(rawUsername)
         if (isBannedUsername(norm)) {
             return LocalAuthResult.Suspended(norm)
+        }
+        val cleanName = rawDisplayName.trim()
+        if (cleanName.isBlank()) {
+            return LocalAuthResult.Error(
+                messageEn = "Please enter your Display Name (required).",
+                messageAr = "يرجى إدخال اسم العرض (حقل إلزامي)."
+            )
+        }
+        if (cleanName.length < 2) {
+            return LocalAuthResult.Error(
+                messageEn = "Display Name must be at least 2 characters.",
+                messageAr = "يجب أن يتكون اسم العرض من حرفين على الأقل."
+            )
+        }
+        val cleanEmail = FirebaseEmailAuthHelper.normalizeEmail(rawEmail)
+        if (!FirebaseEmailAuthHelper.isValidEmail(cleanEmail)) {
+            return LocalAuthResult.Error(
+                messageEn = "Please enter a valid email address.",
+                messageAr = "يرجى إدخال بريد إلكتروني صحيح."
+            )
         }
         if (!isValidUsernameFormat(norm)) {
             return LocalAuthResult.Error(
@@ -124,7 +208,6 @@ class LocalAccountAuthManager(context: Context) {
                 messageAr = "يجب أن تتكون كلمة المرور من $MIN_PASSWORD_LENGTH أحرف على الأقل."
             )
         }
-
         val users = readUsersMap()
         if (users.containsKey(norm)) {
             return LocalAuthResult.Error(
@@ -132,101 +215,178 @@ class LocalAccountAuthManager(context: Context) {
                 messageAr = "اسم المستخدم @$norm مستخدم بالفعل. اختر اسماً آخر."
             )
         }
-
-        val salt = ByteArray(SALT_BYTES).also { secureRandom.nextBytes(it) }
-        val hash = hashPasswordPbkdf2(password, salt)
-        val now = System.currentTimeMillis()
-        users[norm] = JSONObject().apply {
-            put("username", norm)
-            put("salt", encodeBase64(salt))
-            put("passwordHash", hash)
-            put("isVerifiedOwner", false)
-            put("createdAtMs", now)
+        if (users.values.any { FirebaseEmailAuthHelper.normalizeEmail(it.optString("email", "")) == cleanEmail }) {
+            return LocalAuthResult.Error(
+                messageEn = "This email is already linked to an account. Switch to Log In instead.",
+                messageAr = "هذا البريد الإلكتروني مرتبط بحساب بالفعل. انتقل إلى تسجيل الدخول."
+            )
         }
-        writeUsersMap(users)
-
-        val account = LocalUserAccount(
-            username = norm,
-            isVerifiedOwner = false,
-            isSaved = false,
-            lastLoginMs = now
-        )
-        persistActiveSession(account)
-        return LocalAuthResult.Success(account = account, shouldPromptSave = true)
+        return null
     }
 
-    fun login(rawUsername: String, password: String): LocalAuthResult {
-        val norm = normalizeUsername(rawUsername)
-        if (isBannedUsername(norm)) {
-            return LocalAuthResult.Suspended(norm)
-        }
-        if (norm.isBlank()) {
+    /**
+     * Called strictly AFTER Firebase confirms currentUser.isEmailVerified == true.
+     * Creates or refreshes the local profile and persists the active session.
+     */
+    fun upsertVerifiedFirebaseAccount(
+        rawEmail: String,
+        preferredUsername: String = "",
+        displayName: String = "",
+        password: String = ""
+    ): LocalAuthResult {
+        val cleanEmail = FirebaseEmailAuthHelper.normalizeEmail(rawEmail)
+        if (cleanEmail.isBlank()) {
             return LocalAuthResult.Error(
-                messageEn = "Please enter your @username.",
-                messageAr = "يرجى إدخال اسم المستخدم."
+                messageEn = "Verified email could not be determined.",
+                messageAr = "تعذر التحقق من البريد الإلكتروني."
             )
         }
-        if (password.isBlank()) {
+        val users = readUsersMap()
+        val existingEntry = users.entries.firstOrNull { (_, obj) ->
+            FirebaseEmailAuthHelper.normalizeEmail(obj.optString("email", "")) == cleanEmail
+        }
+
+        val resolvedUsername = when {
+            existingEntry != null -> existingEntry.key
+            preferredUsername.isNotBlank() -> normalizeUsername(preferredUsername)
+            else -> deriveUniqueUsernameFromEmail(cleanEmail, users)
+        }
+
+        if (isBannedUsername(resolvedUsername)) {
+            return LocalAuthResult.Suspended(resolvedUsername)
+        }
+        if (isReservedOwnerUsername(resolvedUsername) && existingEntry == null) {
             return LocalAuthResult.Error(
-                messageEn = "Please enter your password.",
-                messageAr = "يرجى إدخال كلمة المرور."
+                messageEn = "@hooda is reserved for the Verified Owner. Switch to Log In instead.",
+                messageAr = "اسم المستخدم @hooda محجوز للمالك الموثّق. يرجى تسجيل الدخول بدلاً من ذلك."
+            )
+        }
+        if (!isValidUsernameFormat(resolvedUsername)) {
+            return LocalAuthResult.Error(
+                messageEn = "Use 3–24 characters: letters, numbers, dots, or underscores.",
+                messageAr = "استخدم من 3 إلى 24 حرفاً: أحرف إنجليزية، أرقام، نقطة، أو شرطة سفلية."
             )
         }
 
-        // Reserved Verified Owner login (@hooda)
-        if (isReservedOwnerUsername(norm)) {
-            return if (verifyOwnerPassword(password)) {
-                val now = System.currentTimeMillis()
-                val alreadySaved = isAccountSaved(OWNER_USERNAME)
-                val account = LocalUserAccount(
-                    username = OWNER_USERNAME,
-                    isVerifiedOwner = true,
-                    isSaved = alreadySaved,
-                    lastLoginMs = now
-                )
-                persistActiveSession(account)
-                LocalAuthResult.Success(account = account, shouldPromptSave = !alreadySaved)
-            } else {
-                LocalAuthResult.Error(
-                    messageEn = "Incorrect password for @hooda.",
-                    messageAr = "كلمة المرور غير صحيحة لحساب @hooda."
-                )
+        val cleanName = displayName.trim()
+            .ifBlank { existingEntry?.value?.optString("displayName", "")?.trim().orEmpty() }
+            .ifBlank { resolvedUsername }
+        val now = System.currentTimeMillis()
+        val existingObj = existingEntry?.value ?: JSONObject()
+
+        val recordObj = JSONObject(existingObj.toString()).apply {
+            put("username", resolvedUsername)
+            put("displayName", cleanName)
+            put("email", cleanEmail)
+            put("isVerifiedOwner", false)
+            put("emailVerified", true)
+            if (existingEntry == null) put("createdAtMs", now)
+            if (password.isNotBlank()) {
+                val salt = ByteArray(SALT_BYTES).also { secureRandom.nextBytes(it) }
+                put("salt", encodeBase64(salt))
+                put("passwordHash", hashPasswordPbkdf2(password, salt))
             }
         }
+        users[resolvedUsername] = recordObj
+        writeUsersMap(users)
 
-        val users = readUsersMap()
-        val record = users[norm]
-            ?: return LocalAuthResult.Error(
-                messageEn = "No account found for @$norm. Try Create Account.",
-                messageAr = "لا يوجد حساب باسم @$norm. يمكنك إنشاء حساب جديد."
-            )
-
-        val salt = decodeBase64(record.optString("salt", ""))
-        val storedHash = record.optString("passwordHash", "")
-        if (salt.isEmpty() || storedHash.isBlank()) {
-            return LocalAuthResult.Error(
-                messageEn = "Account credentials could not be verified.",
-                messageAr = "تعذر التحقق من بيانات الحساب."
-            )
-        }
-        val computedHash = hashPasswordPbkdf2(password, salt)
-        if (!constantTimeEquals(computedHash, storedHash)) {
-            return LocalAuthResult.Error(
-                messageEn = "Incorrect password for @$norm.",
-                messageAr = "كلمة المرور غير صحيحة لحساب @$norm."
-            )
-        }
-
-        val now = System.currentTimeMillis()
-        val alreadySaved = isAccountSaved(norm)
+        val alreadySaved = isAccountSaved(resolvedUsername)
         val account = LocalUserAccount(
-            username = norm,
+            username = resolvedUsername,
+            displayName = cleanName,
+            email = cleanEmail,
             isVerifiedOwner = false,
             isSaved = alreadySaved,
             lastLoginMs = now
         )
         persistActiveSession(account)
         return LocalAuthResult.Success(account = account, shouldPromptSave = !alreadySaved)
+    }
+
+    /**
+     * Handles the reserved @hooda Verified Owner login (and preserves or updates the Owner's Display Name).
+     */
+    fun loginOwner(password: String, displayNameOverride: String = ""): LocalAuthResult {
+        if (password.isBlank()) {
+            return LocalAuthResult.Error(
+                messageEn = "Please enter your password.",
+                messageAr = "يرجى إدخال كلمة المرور."
+            )
+        }
+        return if (verifyOwnerPassword(password)) {
+            val now = System.currentTimeMillis()
+            val users = readUsersMap()
+            val existingOwnerObj = users[OWNER_USERNAME]
+            val cleanOverride = displayNameOverride.trim().take(MAX_DISPLAY_NAME_LENGTH)
+            val resolvedName = cleanOverride
+                .ifBlank { existingOwnerObj?.optString("displayName", "")?.trim().orEmpty() }
+                .ifBlank { "Mahmoud" }
+
+            if (cleanOverride.length >= 2) {
+                val updatedObj = (existingOwnerObj?.let { JSONObject(it.toString()) } ?: JSONObject()).apply {
+                    put("username", OWNER_USERNAME)
+                    put("displayName", resolvedName)
+                    put("email", "owner@rabbitai.app")
+                    put("isVerifiedOwner", true)
+                }
+                users[OWNER_USERNAME] = updatedObj
+                writeUsersMap(users)
+                val refreshedSaved = getSavedLogins().map { entry ->
+                    if (entry.username == OWNER_USERNAME) entry.copy(displayName = resolvedName) else entry
+                }
+                writeSavedLogins(refreshedSaved)
+            }
+
+            val alreadySaved = isAccountSaved(OWNER_USERNAME)
+            val account = LocalUserAccount(
+                username = OWNER_USERNAME,
+                displayName = resolvedName,
+                email = "owner@rabbitai.app",
+                isVerifiedOwner = true,
+                isSaved = alreadySaved,
+                lastLoginMs = now
+            )
+            persistActiveSession(account)
+            LocalAuthResult.Success(account = account, shouldPromptSave = !alreadySaved)
+        } else {
+            LocalAuthResult.Error(
+                messageEn = "Incorrect password for @hooda.",
+                messageAr = "كلمة المرور غير صحيحة لحساب @hooda."
+            )
+        }
+    }
+
+    /**
+     * Updates the Display Name for the currently signed-in account and syncs it to
+     * active session preferences, local user records, and saved logins.
+     */
+    fun updateActiveDisplayName(rawDisplayName: String): LocalUserAccount? {
+        val current = getActiveSession() ?: return null
+        val cleanName = rawDisplayName.trim().take(MAX_DISPLAY_NAME_LENGTH)
+        if (cleanName.length < 2) return null
+
+        val norm = normalizeUsername(current.username)
+        val users = readUsersMap()
+        val existingObj = users[norm]
+        val updatedObj = (existingObj?.let { JSONObject(it.toString()) } ?: JSONObject()).apply {
+            put("username", norm)
+            put("email", current.email)
+            put("isVerifiedOwner", current.isVerifiedOwner)
+            put("displayName", cleanName)
+        }
+        users[norm] = updatedObj
+        writeUsersMap(users)
+
+        val saved = getSavedLogins()
+        if (saved.any { it.username == norm }) {
+            writeSavedLogins(saved.map { entry ->
+                if (entry.username == norm) entry.copy(displayName = cleanName) else entry
+            })
+        }
+
+        val updatedAccount = current.copy(displayName = cleanName)
+        persistActiveSession(updatedAccount)
+        return updatedAccount
     }
 
     fun saveLoginFor(account: LocalUserAccount): SavedLoginEntry {
@@ -236,7 +396,6 @@ class LocalAccountAuthManager(context: Context) {
         val tokenHash = sha256Base64(token)
         val now = System.currentTimeMillis()
 
-        // Store token hash for verification on one-tap saved login
         val tokenHashes = readSavedTokenHashes()
         tokenHashes[norm] = tokenHash
         writeSavedTokenHashes(tokenHashes)
@@ -244,6 +403,8 @@ class LocalAccountAuthManager(context: Context) {
         val updated = getSavedLogins().filterNot { it.username == norm }.toMutableList()
         val entry = SavedLoginEntry(
             username = norm,
+            displayName = account.effectiveDisplayName,
+            email = account.email,
             isVerifiedOwner = norm == OWNER_USERNAME && account.isVerifiedOwner,
             savedAtMs = now,
             token = token
@@ -276,11 +437,12 @@ class LocalAccountAuthManager(context: Context) {
         val now = System.currentTimeMillis()
         val account = LocalUserAccount(
             username = norm,
+            displayName = entry.effectiveDisplayName,
+            email = entry.email,
             isVerifiedOwner = norm == OWNER_USERNAME && entry.isVerifiedOwner,
             isSaved = true,
             lastLoginMs = now
         )
-        // Refresh recency ordering
         val refreshed = getSavedLogins().map {
             if (it.username == norm) it.copy(savedAtMs = now) else it
         }
@@ -301,14 +463,42 @@ class LocalAccountAuthManager(context: Context) {
     fun clearActiveSession() {
         prefs.edit()
             .remove(KEY_ACTIVE_USERNAME)
+            .remove(KEY_ACTIVE_DISPLAY_NAME)
+            .remove(KEY_ACTIVE_EMAIL)
             .remove(KEY_ACTIVE_IS_OWNER)
             .remove(KEY_ACTIVE_LAST_LOGIN_MS)
             .apply()
     }
 
+    private fun deriveUniqueUsernameFromEmail(
+        cleanEmail: String,
+        users: Map<String, JSONObject>
+    ): String {
+        val baseRaw = cleanEmail.substringBefore('@')
+            .lowercase()
+            .replace(Regex("[^a-z0-9_.]"), "")
+            .take(18)
+            .ifBlank { "member" }
+        val base = if (baseRaw.length < 3) "${baseRaw}ai" else baseRaw
+        if (!users.containsKey(base) && !isReservedOwnerUsername(base) && !isBannedUsername(base)) {
+            return base
+        }
+        var suffix = 2
+        while (suffix < 9999) {
+            val candidate = "${base.take(18)}$suffix"
+            if (!users.containsKey(candidate) && !isReservedOwnerUsername(candidate) && !isBannedUsername(candidate)) {
+                return candidate
+            }
+            suffix++
+        }
+        return "user_${System.currentTimeMillis() % 100000}"
+    }
+
     private fun persistActiveSession(account: LocalUserAccount) {
         prefs.edit()
             .putString(KEY_ACTIVE_USERNAME, account.username)
+            .putString(KEY_ACTIVE_DISPLAY_NAME, account.effectiveDisplayName)
+            .putString(KEY_ACTIVE_EMAIL, account.email)
             .putBoolean(KEY_ACTIVE_IS_OWNER, account.isVerifiedOwner)
             .putLong(KEY_ACTIVE_LAST_LOGIN_MS, account.lastLoginMs)
             .apply()
@@ -361,6 +551,8 @@ class LocalAccountAuthManager(context: Context) {
             arr.put(
                 JSONObject().apply {
                     put("username", entry.username)
+                    put("displayName", entry.effectiveDisplayName)
+                    put("email", entry.email)
                     put("isVerifiedOwner", entry.isVerifiedOwner)
                     put("savedAtMs", entry.savedAtMs)
                     put("token", entry.token)
@@ -374,6 +566,8 @@ class LocalAccountAuthManager(context: Context) {
         private const val PREFS_NAME = "rabbit_local_auth_prefs"
         private const val KEY_USERS_JSON = "users_json"
         private const val KEY_ACTIVE_USERNAME = "active_username"
+        private const val KEY_ACTIVE_DISPLAY_NAME = "active_display_name"
+        private const val KEY_ACTIVE_EMAIL = "active_email"
         private const val KEY_ACTIVE_IS_OWNER = "active_is_owner"
         private const val KEY_ACTIVE_LAST_LOGIN_MS = "active_last_login_ms"
         private const val KEY_SAVED_LOGINS_JSON = "saved_logins_json"
@@ -381,7 +575,8 @@ class LocalAccountAuthManager(context: Context) {
 
         const val OWNER_USERNAME = "hooda"
         const val BANNED_USERNAME = "1234"
-        const val MIN_PASSWORD_LENGTH = 4
+        const val MIN_PASSWORD_LENGTH = 6
+        const val MAX_DISPLAY_NAME_LENGTH = 32
 
         private const val SALT_BYTES = 16
         private const val TOKEN_BYTES = 32

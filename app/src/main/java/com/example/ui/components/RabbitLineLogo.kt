@@ -122,7 +122,7 @@ fun rabbitRibbonBrush(canvasW: Float, canvasH: Float): Brush = Brush.linearGradi
 )
 
 /**
- * Unified Rabbit AI Brand Emblem using the exact traced VectorDrawable (`ic_rabbit_logo`)
+ * Unified Rabbit AI Brand Emblem using the transparent `rabbit_official_logo` asset
  * matching the adaptive launcher icon across all app UI surfaces.
  */
 @Composable
@@ -177,7 +177,7 @@ fun RabbitBrandLogo(
         }
 
         Image(
-            painter = painterResource(id = R.drawable.ic_rabbit_logo),
+            painter = painterResource(id = R.drawable.rabbit_official_logo),
             contentDescription = "Rabbit AI Logo",
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()

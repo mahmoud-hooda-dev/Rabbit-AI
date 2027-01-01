@@ -164,11 +164,18 @@ fun AssistantWakeOverlayContent(
         prefs.getString("custom_ai_model", RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX)
             ?: RabbitEnterpriseAiEngine.MODEL_RABBIT_PRO_MAX
     }
-    val userEmail = remember(prefs) { prefs.getString("google_email", "").orEmpty() }
-    val userDisplayName = remember(prefs) {
-        val isSigned = prefs.getBoolean("google_is_signed_in", false)
-        val raw = prefs.getString("google_display_name", "") ?: ""
-        if (isSigned && raw.isNotBlank() && !raw.equals("Guest", ignoreCase = true)) raw else ""
+    val localAuthManager = remember(context) { com.example.util.LocalAccountAuthManager(context) }
+    val activeLocalSession = remember(localAuthManager) { localAuthManager.getActiveSession() }
+    val userEmail = remember(prefs, activeLocalSession) {
+        activeLocalSession?.handle ?: prefs.getString("google_email", "").orEmpty()
+    }
+    val userDisplayName = remember(prefs, activeLocalSession) {
+        activeLocalSession?.effectiveDisplayName?.takeIf { it.isNotBlank() }
+            ?: run {
+                val isSigned = prefs.getBoolean("google_is_signed_in", false)
+                val raw = prefs.getString("google_display_name", "") ?: ""
+                if (isSigned && raw.isNotBlank() && !raw.equals("Guest", ignoreCase = true)) raw else ""
+            }
     }
     var voiceProfile by remember(prefs) {
         val id = prefs.getString("rabbit_ai_voice_profile", AiVoiceProfile.AOEDE.id) ?: AiVoiceProfile.AOEDE.id
@@ -281,6 +288,7 @@ fun AssistantWakeOverlayContent(
                     userName = userDisplayName,
                     preferredModel = preferredModel,
                     isVoiceWakeMode = true,
+                    isVerifiedOwner = activeLocalSession?.isVerifiedOwner == true,
                     onPartialText = { partial ->
                         val cleanPartial = partial
                             .replace(Regex("""\[\[ACTION:[^\]]*(?:\]\]|$)"""), "")
